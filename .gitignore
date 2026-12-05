@@ -1,0 +1,76 @@
+# ==============================================================================
+# GlassIsland Music — .gitignore (Tauri v2 + Rust + React/Vite + SQLite + Win)
+# Note: .agent/ rules & skills, docs/, and lockfiles (Cargo.lock / package-lock)
+#       ARE intentionally tracked in Git for reproducible builds & AI governance.
+# ==============================================================================
+
+# --- Rust / Cargo / Tauri v2 ---
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+**/*.rs.bk
+*.pdb
+*.dSYM/
+
+# Downloaded external sidecar binaries (keep folder structure via .gitkeep)
+src-tauri/binaries/*.exe
+!src-tauri/binaries/.gitkeep
+
+# --- Node / Frontend / Vite / TypeScript ---
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Local Databases & Cache (SQLite WAL + Backups) ---
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.db.bak
+*.sqlite
+*.sqlite3
+
+# --- Secrets, Tokens, Environment & Signing Keys (NFR-04) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.sig
+cookies.txt
+credentials.json
+*secret*.json
+
+# --- Logs, Testing & Coverage ---
+logs/
+*.log
+coverage/
+test-results/
+playwright-report/
+.playwright/
+
+# --- Temporary Staging Archives ---
+GlassIsland_Antigravity_Agent_Kit.zip
+
+# --- OS & IDE Files ---
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.swp
+*.swo
+*~
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
