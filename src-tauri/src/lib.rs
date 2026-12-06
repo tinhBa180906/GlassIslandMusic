@@ -36,8 +36,8 @@ use crate::platform::windows::smtc::spawn_smtc_bridge;
 use crate::platform::windows::win32_window::{configure_island_window, hwnd_from_raw};
 use crate::playback::{PlaybackOrchestrator, TauriPlaybackEventSink};
 use crate::providers::{
-    AccountService, CrossMatcher, LibrespotPcmStreamer, ProviderRegistry, SoundCloudProvider,
-    SpotifyApiClient, SpotifyHybridProvider, YtDlpFallback, YtmProvider,
+    AccountService, CrossMatcher, LibrespotPcmStreamer, LrclibClient, ProviderRegistry,
+    SoundCloudProvider, SpotifyApiClient, SpotifyHybridProvider, YtDlpFallback, YtmProvider,
 };
 use crate::storage::{Database, DpapiVault, SecretVault};
 
@@ -46,6 +46,7 @@ pub struct AppState {
     pub vault: Arc<dyn SecretVault>,
     pub accounts: Arc<AccountService>,
     pub providers: Arc<ProviderRegistry>,
+    pub lrclib: Arc<LrclibClient>,
     pub audio_engine: Arc<AudioEngine>,
     pub fft_analyzer: Arc<FftAnalyzer>,
     pub dxgi_capture: Arc<DxgiCaptureController>,
@@ -158,6 +159,8 @@ pub fn run() {
             registry.register(spotify_provider);
             let providers = Arc::new(registry);
 
+            let lrclib = Arc::new(LrclibClient::new(Arc::clone(&db), http_client.clone()));
+
             let event_sink = Arc::new(TauriPlaybackEventSink::new(app.handle().clone()));
             let orchestrator = PlaybackOrchestrator::new(
                 Arc::clone(&audio_engine),
@@ -208,6 +211,7 @@ pub fn run() {
                 vault,
                 accounts,
                 providers,
+                lrclib,
                 audio_engine,
                 fft_analyzer,
                 dxgi_capture,
@@ -312,6 +316,7 @@ pub fn run() {
             commands::playback::queue_play_item,
             commands::playback::toggle_like_track,
             commands::search::search_unified,
+            commands::lyrics::lyrics_fetch,
             commands::auth::auth_connect_provider,
             commands::auth::auth_disconnect,
             commands::auth::auth_list_accounts,

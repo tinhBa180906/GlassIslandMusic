@@ -6,6 +6,7 @@ pub mod auth_pkce;
 pub mod color;
 pub mod cross_match;
 pub mod http_source;
+pub mod lrclib;
 pub mod soundcloud;
 pub mod spotify;
 pub mod spotify_api;
@@ -29,6 +30,7 @@ pub use cross_match::{
     VersionFlags,
 };
 pub use http_source::{open_resolved_stream_source, HlsSegmentSource, HttpMediaSource};
+pub use lrclib::{normalize_lyrics_query, parse_lrc, LrclibClient};
 pub use soundcloud::SoundCloudProvider;
 pub use spotify::SpotifyHybridProvider;
 pub use spotify_api::{parse_spotify_search_response, SpotifyApiClient};

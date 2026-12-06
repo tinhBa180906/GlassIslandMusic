@@ -13,6 +13,7 @@ import type { IslandPanelTab } from "../../store";
 import type { PlaybackSnapshot } from "../../types";
 import { QueuePanel } from "../panels/QueuePanel";
 import { QuickSearchPanel } from "../panels/QuickSearchPanel";
+import { SyncedLyricsPanel } from "../panels/SyncedLyricsPanel";
 import { getProviderTheme, SourceBadge } from "../player/SourceBadge";
 import { InlineSplitPillBadge } from "./SplitPill";
 import type { SplitActivityEvent } from "./splitPillLogic";
@@ -158,16 +159,7 @@ export function ExtendedView({
           />
         )}
 
-        {activePanel === "LYRICS" && (
-          <div className="flex h-full flex-col justify-center gap-1.5 rounded-xl bg-black/20 px-4 text-center">
-            <p className="text-xs font-medium text-white/95">
-              Synced Lyrics{track ? ` — ${track.title}` : ""}
-            </p>
-            <p className="text-[11px] text-slate-200/75">
-              LRCLIB & real-time timestamp highlighting arrive in Milestone 4 (WBS-4.2).
-            </p>
-          </div>
-        )}
+        {activePanel === "LYRICS" && <SyncedLyricsPanel />}
 
         {activePanel === "QUEUE" && <QueuePanel />}
       </div>

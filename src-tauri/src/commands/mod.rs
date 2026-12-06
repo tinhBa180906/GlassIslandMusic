@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod auth;
 pub mod graphics;
+pub mod lyrics;
 pub mod playback;
 pub mod search;
 pub mod settings;
