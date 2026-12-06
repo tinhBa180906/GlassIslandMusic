@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use reqwest::{Client, StatusCode};
 use serde_json::Value;
 use tracing::{debug, warn};
+use url::Url;
 
 use crate::core::{CoreError, ProviderKind, UnifiedPlaylist, UnifiedTrack};
 use crate::providers::traits::{
@@ -78,16 +79,17 @@ impl SoundCloudProvider {
         ))
     }
 
-    async fn fetch_json_with_client_id(&self, base_endpoint: &str) -> Result<Value, CoreError> {
+    async fn fetch_json_with_client_id(
+        &self,
+        base_endpoint: &str,
+        track_authorization: Option<&str>,
+    ) -> Result<Value, CoreError> {
         let mut client_id = self.get_or_discover_client_id(false).await?;
         for attempt in 0..2 {
-            let sep = if base_endpoint.contains('?') {
-                '&'
-            } else {
-                '?'
-            };
-            let url = format!("{base_endpoint}{sep}client_id={client_id}");
+            let url =
+                build_soundcloud_transcoding_url(base_endpoint, &client_id, track_authorization)?;
             let resp = self.client.get(&url).send().await.map_err(|err| {
+                warn!(error = %err, "SoundCloud API request network failure");
                 CoreError::Network(format!("SoundCloud API request failed: {err}"))
             })?;
 
@@ -96,19 +98,22 @@ impl SoundCloudProvider {
                 StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
             ) && attempt == 0
             {
-                debug!("SoundCloud client_id expired; refreshing automatically");
+                debug!(
+                    status = %resp.status(),
+                    "SoundCloud client_id rejected; refreshing automatically"
+                );
                 client_id = self.get_or_discover_client_id(true).await?;
                 continue;
             }
 
             if !resp.status().is_success() {
-                return Err(CoreError::Provider(format!(
-                    "SoundCloud API HTTP {}",
-                    resp.status()
-                )));
+                let status = resp.status();
+                warn!(status = %status, "SoundCloud API returned non-success HTTP status");
+                return Err(CoreError::Provider(format!("SoundCloud API HTTP {status}")));
             }
 
             return resp.json::<Value>().await.map_err(|err| {
+                warn!(error = %err, "SoundCloud JSON response decode failed");
                 CoreError::Provider(format!("SoundCloud JSON decode failed: {err}"))
             });
         }
@@ -118,36 +123,94 @@ impl SoundCloudProvider {
         ))
     }
 
-    async fn resolve_native_stream(&self, track_id: &str) -> Result<ResolvedStream, CoreError> {
+    async fn resolve_native_stream(
+        &self,
+        track_id: &str,
+    ) -> (Option<String>, Result<ResolvedStream, CoreError>) {
         let meta_url = format!("{SC_API_V2_BASE}/tracks/{track_id}");
-        let meta_json = self.fetch_json_with_client_id(&meta_url).await?;
+        let meta_json = match self.fetch_json_with_client_id(&meta_url, None).await {
+            Ok(json) => json,
+            Err(err) => {
+                warn!(track_id = track_id, error = %err, "SoundCloud track metadata fetch failed");
+                return (None, Err(err));
+            }
+        };
+
+        let permalink_url = meta_json
+            .get("permalink_url")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let track_authorization = meta_json
+            .get("track_authorization")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
         let duration_ms = meta_json
             .get("full_duration")
             .or_else(|| meta_json.get("duration"))
             .and_then(Value::as_u64);
 
         let (transcoding_url, transport, hint_ext, is_preview_only) =
-            select_soundcloud_transcoding(&meta_json)?;
+            match select_soundcloud_transcoding(&meta_json) {
+                Ok(selected) => selected,
+                Err(err) => {
+                    warn!(
+                        track_id = track_id,
+                        error = %err,
+                        "SoundCloud track had no supported MP3/AAC transcoding"
+                    );
+                    return (permalink_url, Err(err));
+                }
+            };
 
-        let signed_json = self.fetch_json_with_client_id(&transcoding_url).await?;
-        let final_url = signed_json
+        let signed_json = match self
+            .fetch_json_with_client_id(&transcoding_url, track_authorization.as_deref())
+            .await
+        {
+            Ok(json) => json,
+            Err(err) => {
+                warn!(
+                    track_id = track_id,
+                    error = %err,
+                    "SoundCloud transcoding URL resolution failed"
+                );
+                return (permalink_url, Err(err));
+            }
+        };
+
+        let Some(final_url) = signed_json
             .get("url")
             .and_then(Value::as_str)
             .filter(|u| !u.trim().is_empty())
-            .ok_or_else(|| {
-                CoreError::Provider("SoundCloud transcoding response missing stream url".to_owned())
-            })?
-            .to_owned();
+            .map(ToOwned::to_owned)
+        else {
+            warn!(
+                track_id = track_id,
+                "SoundCloud transcoding response missing signed stream url"
+            );
+            return (
+                permalink_url,
+                Err(CoreError::Provider(
+                    "SoundCloud transcoding response missing stream url".to_owned(),
+                )),
+            );
+        };
 
-        Ok(ResolvedStream {
-            url: final_url,
-            hint_ext,
-            headers: Vec::new(),
-            duration_ms,
-            is_preview_only,
-            transport,
-            resolved_via: StreamResolverKind::Native,
-        })
+        (
+            permalink_url,
+            Ok(ResolvedStream {
+                url: final_url,
+                hint_ext,
+                headers: Vec::new(),
+                duration_ms,
+                is_preview_only,
+                transport,
+                resolved_via: StreamResolverKind::Native,
+            }),
+        )
     }
 }
 
@@ -163,20 +226,23 @@ impl MusicProvider for SoundCloudProvider {
             "{SC_API_V2_BASE}/search/tracks?q={encoded_query}&limit={}",
             limit.clamp(1, 50)
         );
-        let json = self.fetch_json_with_client_id(&endpoint).await?;
+        let json = self.fetch_json_with_client_id(&endpoint, None).await?;
         Ok(parse_soundcloud_search_response(&json, limit))
     }
 
     async fn resolve_stream(&self, provider_track_id: &str) -> Result<ResolvedStream, CoreError> {
-        match self.resolve_native_stream(provider_track_id).await {
+        let (permalink_url, native_result) = self.resolve_native_stream(provider_track_id).await;
+        match native_result {
             Ok(stream) => Ok(stream),
             Err(native_err) => {
+                let fallback_url = permalink_url.unwrap_or_else(|| {
+                    format!("https://api.soundcloud.com/tracks/{provider_track_id}")
+                });
                 warn!(
                     track_id = provider_track_id,
                     error = %native_err,
                     "SoundCloud native stream resolution failed; invoking yt-dlp fallback"
                 );
-                let fallback_url = format!("https://api.soundcloud.com/tracks/{provider_track_id}");
                 self.ytdlp
                     .resolve_url(&fallback_url)
                     .await
@@ -328,7 +394,31 @@ pub fn detect_soundcloud_preview(track_json: &Value) -> bool {
     policy_snip || go_plus_tier || snipped_flag
 }
 
-/// Selects the preferred SoundCloud transcoding URL, prioritizing `progressive` (`audio/mpeg` MP3) over `hls`.
+/// Appends `client_id` and optional `track_authorization` to a SoundCloud API v2 URL
+/// cleanly using `url::Url` query parameters.
+pub fn build_soundcloud_transcoding_url(
+    base_url: &str,
+    client_id: &str,
+    track_authorization: Option<&str>,
+) -> Result<String, CoreError> {
+    let mut parsed = Url::parse(base_url)
+        .map_err(|err| CoreError::Provider(format!("Invalid SoundCloud URL: {err}")))?;
+    {
+        let mut pairs = parsed.query_pairs_mut();
+        pairs.append_pair("client_id", client_id);
+        if let Some(auth) = track_authorization.map(str::trim).filter(|s| !s.is_empty()) {
+            pairs.append_pair("track_authorization", auth);
+        }
+    }
+    Ok(parsed.into())
+}
+
+/// Selects the preferred SoundCloud transcoding URL:
+/// 1. `progressive` + `audio/mpeg` (`mp3`)
+/// 2. `hls` + `audio/mpeg` (`mp3`)
+/// 3. `hls` + `audio/mp4` / `aac` (`m4a`)
+///
+/// Explicitly skips `audio/ogg; codecs="opus"` (unsupported by pure-Rust symphonia codecs).
 pub fn select_soundcloud_transcoding(
     track_json: &Value,
 ) -> Result<(String, StreamTransport, Option<String>, bool), CoreError> {
@@ -354,25 +444,29 @@ pub fn select_soundcloud_transcoding(
         let protocol = tc
             .pointer("/format/protocol")
             .and_then(Value::as_str)
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         let mime = tc
             .pointer("/format/mime_type")
             .and_then(Value::as_str)
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         let snipped = tc.get("snipped").and_then(Value::as_bool).unwrap_or(false);
 
-        let (priority, transport, hint_ext) = if protocol == "progressive" && mime.contains("mpeg")
-        {
-            (3_u8, StreamTransport::Progressive, Some("mp3".to_owned()))
-        } else if protocol == "progressive" {
-            (2_u8, StreamTransport::Progressive, Some("mp3".to_owned()))
-        } else if protocol == "hls" && mime.contains("mpeg") {
-            (1_u8, StreamTransport::Hls, Some("mp3".to_owned()))
-        } else if protocol == "hls" {
-            (0_u8, StreamTransport::Hls, Some("m4a".to_owned()))
-        } else {
+        if mime.contains("ogg") || mime.contains("opus") {
             continue;
-        };
+        }
+
+        let (priority, transport, hint_ext) =
+            if protocol == "progressive" && mime.contains("audio/mpeg") {
+                (3_u8, StreamTransport::Progressive, Some("mp3".to_owned()))
+            } else if protocol == "hls" && mime.contains("audio/mpeg") {
+                (2_u8, StreamTransport::Hls, Some("mp3".to_owned()))
+            } else if protocol == "hls" && (mime.contains("audio/mp4") || mime.contains("aac")) {
+                (1_u8, StreamTransport::Hls, Some("m4a".to_owned()))
+            } else {
+                continue;
+            };
 
         let replace = match &best {
             None => true,
@@ -483,5 +577,67 @@ mod tests {
         assert_eq!(transport, StreamTransport::Progressive);
         assert_eq!(hint.as_deref(), Some("mp3"));
         assert!(!preview);
+    }
+
+    #[test]
+    fn skips_opus_ogg_and_selects_hls_mp3_when_no_progressive_exists() {
+        let track_json = json!({
+            "policy": "ALLOW",
+            "media": {
+                "transcodings": [
+                    {
+                        "url": "https://api-v2.soundcloud.com/media/opus/hls",
+                        "format": { "protocol": "hls", "mime_type": "audio/ogg; codecs=\"opus\"" },
+                        "snipped": false
+                    },
+                    {
+                        "url": "https://api-v2.soundcloud.com/media/mp3/hls",
+                        "format": { "protocol": "hls", "mime_type": "audio/mpeg" },
+                        "snipped": false
+                    }
+                ]
+            }
+        });
+
+        let (url, transport, hint, preview) =
+            select_soundcloud_transcoding(&track_json).expect("select hls mp3");
+        assert_eq!(url, "https://api-v2.soundcloud.com/media/mp3/hls");
+        assert_eq!(transport, StreamTransport::Hls);
+        assert_eq!(hint.as_deref(), Some("mp3"));
+        assert!(!preview);
+
+        // Opus-only track must be rejected cleanly so yt-dlp fallback can run
+        let opus_only = json!({
+            "media": {
+                "transcodings": [
+                    {
+                        "url": "https://api-v2.soundcloud.com/media/opus/hls",
+                        "format": { "protocol": "hls", "mime_type": "audio/ogg; codecs=\"opus\"" }
+                    }
+                ]
+            }
+        });
+        assert!(select_soundcloud_transcoding(&opus_only).is_err());
+    }
+
+    #[test]
+    fn builds_transcoding_url_with_client_id_and_track_authorization() {
+        let built = build_soundcloud_transcoding_url(
+            "https://api-v2.soundcloud.com/media/soundcloud:tracks:123/abc/stream/progressive?foo=1",
+            "my_client_id",
+            Some("eyJhbGciOiJIUzI1NiJ9.auth"),
+        )
+        .expect("build url");
+        let parsed = Url::parse(&built).expect("valid url");
+        let pairs: Vec<(String, String)> = parsed
+            .query_pairs()
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+        assert!(pairs.contains(&("foo".to_owned(), "1".to_owned())));
+        assert!(pairs.contains(&("client_id".to_owned(), "my_client_id".to_owned())));
+        assert!(pairs.contains(&(
+            "track_authorization".to_owned(),
+            "eyJhbGciOiJIUzI1NiJ9.auth".to_owned()
+        )));
     }
 }

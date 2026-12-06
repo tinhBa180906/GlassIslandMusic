@@ -9,7 +9,7 @@ use crate::providers::traits::{ResolvedStream, StreamResolverKind, StreamTranspo
 
 const YTDLP_TIMEOUT: Duration = Duration::from_secs(15);
 const YTDLP_FORMAT_SELECTOR: &str =
-    "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio[acodec^=mp4a]/bestaudio";
+    "bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http][ext=m4a]/bestaudio[ext=mp3]/bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio";
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -120,7 +120,27 @@ pub fn parse_ytdlp_json(raw: &str) -> Result<ResolvedStream, CoreError> {
         .ok_or_else(|| CoreError::Provider("yt-dlp JSON missing direct stream url".to_owned()))?
         .to_owned();
 
-    let hint_ext = json.get("ext").and_then(Value::as_str).map(str::to_owned);
+    let ext_raw = json
+        .get("ext")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase);
+    let acodec_raw = json
+        .get("acodec")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let hint_ext = if ext_raw.as_deref() == Some("mp3") || acodec_raw.contains("mp3") {
+        Some("mp3".to_owned())
+    } else if ext_raw.is_some() {
+        ext_raw
+    } else if acodec_raw.starts_with("mp4a") {
+        Some("m4a".to_owned())
+    } else {
+        None
+    };
 
     let duration_ms = json
         .get("duration")
@@ -186,5 +206,22 @@ mod tests {
         assert_eq!(resolved.transport, StreamTransport::Progressive);
         assert_eq!(resolved.resolved_via, StreamResolverKind::YtDlpFallback);
         assert_eq!(resolved.headers.len(), 2);
+    }
+
+    #[test]
+    fn detects_m3u8_native_hls_with_mp3_hint_ext() {
+        let sample = r#"{
+            "id": "sc-999",
+            "url": "https://cf-hls-media.sndcdn.com/playlist/track.m3u8?Policy=abc",
+            "ext": "mp3",
+            "acodec": "mp3",
+            "duration": 185.0,
+            "protocol": "m3u8_native"
+        }"#;
+
+        let resolved = parse_ytdlp_json(sample).expect("parse hls mp3 json");
+        assert_eq!(resolved.transport, StreamTransport::Hls);
+        assert_eq!(resolved.hint_ext.as_deref(), Some("mp3"));
+        assert_eq!(resolved.duration_ms, Some(185_000));
     }
 }

@@ -4,6 +4,7 @@ use reqwest::header::{ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, RANGE};
 use reqwest::{Client, StatusCode, Url};
 use symphonia::core::io::MediaSource;
 use tokio::runtime::Handle;
+use tracing::warn;
 
 use crate::core::CoreError;
 use crate::providers::traits::{ResolvedStream, StreamTransport};
@@ -347,13 +348,13 @@ impl Read for HlsSegmentSource {
                         req = req.header(k.as_str(), v.as_str());
                     }
                     let resp = req.send().await.map_err(|err| {
+                        warn!(error = %err, "HLS audio segment fetch failed");
                         CoreError::Network(format!("HLS segment fetch failed: {err}"))
                     })?;
                     if !resp.status().is_success() {
-                        return Err(CoreError::Network(format!(
-                            "HLS segment HTTP {}",
-                            resp.status()
-                        )));
+                        let status = resp.status();
+                        warn!(status = %status, "HLS audio segment returned non-success status");
+                        return Err(CoreError::Network(format!("HLS segment HTTP {status}")));
                     }
                     resp.bytes().await.map(|b| b.to_vec()).map_err(|err| {
                         CoreError::Network(format!("HLS segment read failed: {err}"))
@@ -404,15 +405,14 @@ fn fetch_text(
         for (k, v) in headers {
             req = req.header(k.as_str(), v.as_str());
         }
-        let resp = req
-            .send()
-            .await
-            .map_err(|err| CoreError::Network(format!("HLS playlist fetch failed: {err}")))?;
+        let resp = req.send().await.map_err(|err| {
+            warn!(error = %err, "HLS playlist fetch failed");
+            CoreError::Network(format!("HLS playlist fetch failed: {err}"))
+        })?;
         if !resp.status().is_success() {
-            return Err(CoreError::Network(format!(
-                "HLS playlist HTTP {}",
-                resp.status()
-            )));
+            let status = resp.status();
+            warn!(status = %status, "HLS playlist returned non-success status");
+            return Err(CoreError::Network(format!("HLS playlist HTTP {status}")));
         }
         resp.text()
             .await
