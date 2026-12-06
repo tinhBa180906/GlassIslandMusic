@@ -19,6 +19,7 @@ use tracing::{error, info, warn};
 use crate::audio::{AudioEngine, AudioSampleTap, FftAnalyzer};
 use crate::commands::window::hydrate_startup_preferences;
 use crate::core::GlassMode;
+use crate::graphics::DxgiCaptureController;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::fullscreen::spawn_fullscreen_watcher;
 #[cfg(target_os = "windows")]
@@ -41,6 +42,7 @@ pub struct AppState {
     pub providers: Arc<ProviderRegistry>,
     pub audio_engine: Arc<AudioEngine>,
     pub fft_analyzer: Arc<FftAnalyzer>,
+    pub dxgi_capture: Arc<DxgiCaptureController>,
     pub orchestrator: Arc<PlaybackOrchestrator>,
     pub island_bounds: Arc<AtomicIslandBounds>,
     pub runtime_flags: Arc<PlatformRuntimeFlags>,
@@ -133,16 +135,40 @@ pub fn run() {
             let tokio_handle = tauri::async_runtime::handle().inner().clone();
             orchestrator.start_background_loops(audio_evt_rx, tokio_handle.clone());
 
+            let island_bounds = Arc::new(AtomicIslandBounds::default());
+            let runtime_flags = Arc::new(PlatformRuntimeFlags::new());
+            let glass_mode = Arc::new(RwLock::new(prefs.glass_mode));
+
+            #[cfg(target_os = "windows")]
+            let dxgi_capture = match app
+                .get_webview_window("island")
+                .and_then(|w| w.hwnd().ok())
+                .map(|h| h.0 as isize)
+            {
+                Some(hwnd_raw) => DxgiCaptureController::start_windows(
+                    app.handle().clone(),
+                    hwnd_raw,
+                    Arc::clone(&runtime_flags),
+                    Arc::clone(&glass_mode),
+                    shutdown_token.clone(),
+                ),
+                None => DxgiCaptureController::new_noop(false, shutdown_token.clone()),
+            };
+
+            #[cfg(not(target_os = "windows"))]
+            let dxgi_capture = DxgiCaptureController::new_noop(false, shutdown_token.clone());
+
             let app_state = AppState {
                 db,
                 vault: Arc::new(DpapiVault::new()),
                 providers,
                 audio_engine,
                 fft_analyzer,
+                dxgi_capture,
                 orchestrator,
-                island_bounds: Arc::new(AtomicIslandBounds::default()),
-                runtime_flags: Arc::new(PlatformRuntimeFlags::new()),
-                glass_mode: Arc::new(RwLock::new(prefs.glass_mode)),
+                island_bounds,
+                runtime_flags,
+                glass_mode,
                 shutdown_token,
             };
             app.manage(app_state);
@@ -227,6 +253,8 @@ pub fn run() {
             commands::window::update_island_bounds,
             commands::window::set_glass_mode,
             commands::audio::subscribe_fft_channel,
+            commands::graphics::subscribe_dxgi_channel,
+            commands::graphics::unsubscribe_dxgi_channel,
             commands::playback::playback_play_track,
             commands::playback::playback_control,
             commands::playback::queue_reorder,
@@ -245,6 +273,7 @@ pub fn run() {
                     if let Some(state) = app_handle.try_state::<AppState>() {
                         state.orchestrator.shutdown_flush();
                         state.shutdown_token.cancel();
+                        state.dxgi_capture.join_for_shutdown();
                     }
                 }
             });

@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod graphics;
 pub mod playback;
 pub mod search;
 pub mod window;

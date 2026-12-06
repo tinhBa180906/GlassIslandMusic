@@ -2,19 +2,25 @@
 use std::mem::size_of;
 
 #[cfg(target_os = "windows")]
+use windows::core::{s, w};
+#[cfg(target_os = "windows")]
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
 };
 #[cfg(target_os = "windows")]
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+#[cfg(target_os = "windows")]
+use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
+#[cfg(target_os = "windows")]
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 #[cfg(target_os = "windows")]
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetWindowLongPtrW, GetWindowRect, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SW_HIDE,
-    SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT,
+    GetCursorPos, GetWindowLongPtrW, GetWindowRect, SetForegroundWindow, SetWindowDisplayAffinity,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 #[cfg(target_os = "windows")]
@@ -23,6 +29,13 @@ use crate::core::CoreError;
 pub const ISLAND_WINDOW_LOGICAL_WIDTH: f64 = 560.0;
 pub const ISLAND_WINDOW_LOGICAL_HEIGHT: f64 = 280.0;
 pub const DEFAULT_TOP_MARGIN_PX: i32 = 8;
+/// Minimum Windows 10 Build (2004 / 20H1) that supports `WDA_EXCLUDEFROMCAPTURE` (`RSK-04`).
+pub const MIN_WDA_EXCLUDE_BUILD: u32 = 19041;
+
+/// Returns `true` if the Windows OS build supports `WDA_EXCLUDEFROMCAPTURE` (`RSK-04`).
+pub fn supports_wda_exclude_from_capture(build_number: u32) -> bool {
+    build_number >= MIN_WDA_EXCLUDE_BUILD
+}
 
 /// Computes the physical `(x, y, width, height)` for horizontally centering the fixed
 /// `560x280` logical Dynamic Island envelope near the top of a target monitor.
@@ -168,6 +181,59 @@ pub fn get_window_rect_and_dpi(hwnd: HWND) -> Result<(i32, i32, f64), CoreError>
 }
 
 #[cfg(target_os = "windows")]
+pub fn get_window_physical_bounds(hwnd: HWND) -> Result<(i32, i32, i32, i32), CoreError> {
+    let mut rect = RECT::default();
+    // SAFETY: `hwnd` is the live island window handle and `rect` is a valid stack out-parameter.
+    unsafe { GetWindowRect(hwnd, &mut rect) }
+        .map_err(|err| CoreError::Win32(format!("GetWindowRect failed: {err}")))?;
+    let width = (rect.right - rect.left).max(0);
+    let height = (rect.bottom - rect.top).max(0);
+    Ok((rect.left, rect.top, width, height))
+}
+
+#[cfg(target_os = "windows")]
+pub fn set_exclude_from_capture(hwnd: HWND, exclude: bool) -> Result<(), CoreError> {
+    let affinity = if exclude {
+        WDA_EXCLUDEFROMCAPTURE
+    } else {
+        WDA_NONE
+    };
+    // SAFETY: `hwnd` is the live top-level island window handle owned by this process.
+    // `SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE` (Build >= 19041) excludes the
+    // overlay from DXGI Desktop Duplication without affecting normal desktop presentation.
+    unsafe { SetWindowDisplayAffinity(hwnd, affinity) }
+        .map_err(|err| CoreError::Win32(format!("SetWindowDisplayAffinity failed: {err}")))
+}
+
+#[cfg(target_os = "windows")]
+pub fn query_windows_build_number() -> u32 {
+    type RtlGetVersionFn = unsafe extern "system" fn(*mut OSVERSIONINFOW) -> i32;
+
+    // SAFETY: `ntdll.dll` is permanently loaded in every Win32 process. `RtlGetVersion` has
+    // the exact `extern "system" fn(*mut OSVERSIONINFOW) -> NTSTATUS` ABI and writes only to
+    // our stack-allocated `OSVERSIONINFOW` whose `dwOSVersionInfoSize` is initialized.
+    unsafe {
+        let Ok(ntdll) = GetModuleHandleW(w!("ntdll.dll")) else {
+            return 0;
+        };
+        let Some(proc_addr) = GetProcAddress(ntdll, s!("RtlGetVersion")) else {
+            return 0;
+        };
+        let rtl_get_version: RtlGetVersionFn = std::mem::transmute(proc_addr);
+        let mut info = OSVERSIONINFOW {
+            dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32,
+            ..Default::default()
+        };
+        let status = rtl_get_version(&mut info);
+        if status == 0 {
+            info.dwBuildNumber
+        } else {
+            0
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
 pub fn get_cursor_pos() -> Result<(i32, i32), CoreError> {
     let mut point = POINT::default();
     // SAFETY: `point` is a valid stack-allocated out-parameter for GetCursorPos.
@@ -219,5 +285,15 @@ mod tests {
         let (x, y, w, h) = compute_centered_top_origin(-1920, -100, 1920, 1.0, 8);
         assert_eq!((w, h), (560, 280));
         assert_eq!((x, y), (-1240, -92));
+    }
+
+    #[test]
+    fn wda_exclude_build_gate_enforces_19041_minimum() {
+        assert!(!supports_wda_exclude_from_capture(0));
+        assert!(!supports_wda_exclude_from_capture(18363));
+        assert!(!supports_wda_exclude_from_capture(19040));
+        assert!(supports_wda_exclude_from_capture(19041));
+        assert!(supports_wda_exclude_from_capture(22631));
+        assert!(supports_wda_exclude_from_capture(26100));
     }
 }

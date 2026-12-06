@@ -11,6 +11,13 @@ export interface DecodedDxgiFrame {
   pixels: Uint8Array;
 }
 
+export type DxgiFrame = DecodedDxgiFrame;
+
+export interface DxgiSubscribeStatus {
+  supported: boolean;
+  active: boolean;
+}
+
 function toUint8View(raw: ArrayBuffer | Uint8Array): Uint8Array {
   return raw instanceof Uint8Array ? raw : new Uint8Array(raw);
 }
@@ -109,5 +116,43 @@ export async function subscribeFftChannel(
 
   return () => {
     active = false;
+  };
+}
+
+/**
+ * Subscribes to the Rust `dxgi_frame_channel` binary stream (`subscribe_dxgi_channel`).
+ * Invokes `onFrame` directly with a decoded `280x140` RGBA8 frame + perceptual luminance
+ * (zero JSON parsing, ready for WebGL2 `gl.texSubImage2D` in `WBS-3.2`).
+ */
+export async function subscribeDxgiChannel(
+  onFrame: (frame: DxgiFrame) => void,
+): Promise<() => void> {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+    return () => {};
+  }
+
+  let active = true;
+  const channel = new Channel<ArrayBuffer | Uint8Array>();
+  channel.onmessage = (payload) => {
+    if (!active) {
+      return;
+    }
+    try {
+      const frame = decodeDxgiFrame(payload);
+      onFrame(frame);
+    } catch {
+      // Ignore malformed frames defensively
+    }
+  };
+
+  await invoke<DxgiSubscribeStatus>("subscribe_dxgi_channel", {
+    channel,
+  });
+
+  return () => {
+    active = false;
+    void invoke<void>("unsubscribe_dxgi_channel").catch(() => {
+      // Ignore disconnect errors during window teardown
+    });
   };
 }
