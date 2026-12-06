@@ -9,11 +9,11 @@ use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
-use crate::audio::{AudioEngine, AudioEngineEvent};
+use crate::audio::{AudioEngine, AudioEngineEvent, AudioSourceInput};
 use crate::core::{
     CoreError, EventSeverity, IslandSystemEvent, PlaybackAction, PlaybackSnapshot, PlaybackStatus,
-    QueueItem, QueueUpdatedEvent, RepeatMode, SystemEventType, UnifiedTrack, EVENT_ISLAND_SYSTEM,
-    EVENT_PLAYBACK_STATE, EVENT_QUEUE_UPDATED,
+    ProviderKind, QueueItem, QueueUpdatedEvent, RepeatMode, SystemEventType, UnifiedTrack,
+    EVENT_ISLAND_SYSTEM, EVENT_PLAYBACK_STATE, EVENT_QUEUE_UPDATED,
 };
 use crate::playback::queue_service::{
     enqueue_track_async, remove_queue_item_async, reorder_queue_async, resolve_next_index,
@@ -24,10 +24,14 @@ use crate::playback::session_service::{
     should_flush_position, update_position_async, ListenTracker,
 };
 use crate::providers::color::fetch_dominant_color_hex;
+use crate::providers::cross_match::CrossMatcher;
 use crate::providers::http_source::open_resolved_stream_source;
-use crate::providers::traits::{ProviderRegistry, ResolvedStream};
+use crate::providers::traits::{ProviderRegistry, ResolvedPlaybackAudio};
+use crate::storage::repositories::settings::SettingsRepository;
 use crate::storage::repositories::tracks::TracksRepository;
 use crate::storage::Database;
+
+pub const SC_PREVIEW_CROSSMATCH_SETTING_KEY: &str = "sc_preview_auto_crossmatch";
 
 const TICK_INTERVAL_MS: u64 = 250;
 const DEFAULT_RETRY_DELAYS_SECS: [u64; 3] = [2, 4, 8];
@@ -139,6 +143,7 @@ pub struct PlaybackOrchestrator {
     load_generation: AtomicU64,
     retry_delays: Vec<Duration>,
     snapshot_tx: broadcast::Sender<PlaybackSnapshot>,
+    cross_matcher: Mutex<Option<Arc<CrossMatcher>>>,
 }
 
 impl PlaybackOrchestrator {
@@ -214,7 +219,15 @@ impl PlaybackOrchestrator {
             load_generation: AtomicU64::new(0),
             retry_delays,
             snapshot_tx,
+            cross_matcher: Mutex::new(None),
         }))
+    }
+
+    /// Attaches `CrossMatcher` for optional `ASM-06` SoundCloud Go+ 30s preview resolution.
+    pub fn set_cross_matcher(&self, matcher: Arc<CrossMatcher>) {
+        if let Ok(mut guard) = self.cross_matcher.lock() {
+            *guard = Some(matcher);
+        }
     }
 
     /// Clean broadcast observer seam for `WBS-2.5` Windows SMTC integration.
@@ -750,7 +763,8 @@ impl PlaybackOrchestrator {
                     return;
                 }
 
-                match provider.resolve_stream(&track.provider_track_id).await {
+                let resolve_res = self.resolve_audio_for_track(&provider, &track).await;
+                match resolve_res {
                     Ok(resolved) => {
                         if self.is_stale_generation(generation) || self.cancel.is_cancelled() {
                             return;
@@ -817,43 +831,146 @@ impl PlaybackOrchestrator {
         }
     }
 
+    async fn resolve_audio_for_track(
+        &self,
+        provider: &Arc<dyn crate::providers::traits::MusicProvider>,
+        track: &UnifiedTrack,
+    ) -> Result<ResolvedPlaybackAudio, CoreError> {
+        // ASM-06: Optional SoundCloud Go+ 30s preview auto-crossmatch to YouTube Music
+        if track.provider == ProviderKind::Sc && track.is_preview {
+            let db = Arc::clone(&self.db);
+            let auto_cm = tokio::task::spawn_blocking(move || {
+                SettingsRepository::new(&db)
+                    .get_by_key(SC_PREVIEW_CROSSMATCH_SETTING_KEY)
+                    .ok()
+                    .flatten()
+                    .map(|s| s.value.eq_ignore_ascii_case("true"))
+                    .unwrap_or(false)
+            })
+            .await
+            .unwrap_or(false);
+
+            if auto_cm {
+                let maybe_matcher = self.cross_matcher.lock().ok().and_then(|g| g.clone());
+                if let Some(matcher) = maybe_matcher {
+                    match matcher.resolve_target_track(track).await {
+                        Ok(outcome) => {
+                            let target_provider = matcher.target_provider();
+                            if let Ok(stream) = target_provider
+                                .resolve_stream(&outcome.target_track.provider_track_id)
+                                .await
+                            {
+                                debug!(
+                                    track = %track.title,
+                                    "ASM-06: Cross-matched SoundCloud Go+ preview to YTM"
+                                );
+                                return Ok(ResolvedPlaybackAudio::Encoded {
+                                    stream,
+                                    active_audio_source: target_provider.provider_id(),
+                                    is_cross_matched: true,
+                                });
+                            }
+                        }
+                        Err(err) => {
+                            warn!(
+                                track = %track.title,
+                                error = %err,
+                                "ASM-06 SoundCloud preview cross-match failed; playing native preview"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        provider.resolve_playback_audio(track).await
+    }
+
     async fn open_and_play_resolved(
         &self,
         generation: u64,
         queue_item_id: &str,
         track: &UnifiedTrack,
-        resolved: ResolvedStream,
+        resolved: ResolvedPlaybackAudio,
         start_position_ms: u64,
     ) -> Result<(), CoreError> {
-        let client = self.http_client.clone();
-        let handle = tokio::runtime::Handle::current();
-        let resolved_clone = resolved.clone();
+        let is_cross_matched = match resolved {
+            ResolvedPlaybackAudio::Encoded {
+                stream,
+                is_cross_matched,
+                ..
+            } => {
+                let client = self.http_client.clone();
+                let handle = tokio::runtime::Handle::current();
+                let stream_clone = stream.clone();
 
-        let source = tokio::task::spawn_blocking(move || {
-            open_resolved_stream_source(client, handle, &resolved_clone)
-        })
-        .await
-        .map_err(|err| {
-            CoreError::Internal(format!("spawn_blocking open stream failed: {err}"))
-        })??;
+                let source = tokio::task::spawn_blocking(move || {
+                    open_resolved_stream_source(client, handle, &stream_clone)
+                })
+                .await
+                .map_err(|err| {
+                    CoreError::Internal(format!("spawn_blocking open stream failed: {err}"))
+                })??;
 
-        if self.is_stale_generation(generation) || self.cancel.is_cancelled() {
-            return Ok(());
-        }
+                if self.is_stale_generation(generation) || self.cancel.is_cancelled() {
+                    return Ok(());
+                }
 
-        let duration_ms = resolved.duration_ms.or(Some(track.duration_ms));
-        self.audio
-            .load_encoded(source, resolved.hint_ext, duration_ms, true)?;
+                let duration_ms = stream.duration_ms.or(Some(track.duration_ms));
+                self.audio
+                    .load_encoded(source, stream.hint_ext, duration_ms, true)?;
 
-        if start_position_ms > 0 {
-            let _ = self.audio.seek(start_position_ms);
-        }
+                if start_position_ms > 0 {
+                    let _ = self.audio.seek(start_position_ms);
+                }
+                is_cross_matched
+            }
+            ResolvedPlaybackAudio::RawPcm {
+                input,
+                is_cross_matched,
+                ..
+            } => {
+                if self.is_stale_generation(generation) || self.cancel.is_cancelled() {
+                    return Ok(());
+                }
+                match input {
+                    AudioSourceInput::RawPcm {
+                        receiver,
+                        sample_rate,
+                        channels,
+                        duration_ms,
+                    } => {
+                        self.audio.load_raw_pcm(
+                            receiver,
+                            sample_rate,
+                            channels,
+                            duration_ms.or(Some(track.duration_ms)),
+                            true,
+                        )?;
+                    }
+                    AudioSourceInput::Encoded {
+                        reader,
+                        hint_ext,
+                        duration_ms,
+                    } => {
+                        self.audio.load_encoded(
+                            reader,
+                            hint_ext,
+                            duration_ms.or(Some(track.duration_ms)),
+                            true,
+                        )?;
+                    }
+                }
+                is_cross_matched
+            }
+        };
 
         let snap = {
             let mut guard = self.lock_inner()?;
             guard.status = PlaybackStatus::Playing;
             guard.stream_loaded_for_item_id = Some(queue_item_id.to_owned());
             guard.position_ms = start_position_ms;
+            guard.is_cross_matched = is_cross_matched;
             guard.last_position_persist = Some(Instant::now());
             guard.build_snapshot(Some(start_position_ms))
         };
@@ -1071,7 +1188,7 @@ mod tests {
     use crate::audio::decoder::test_helpers::generate_wav_bytes;
     use crate::core::{ProviderKind, UnifiedPlaylist};
     use crate::providers::traits::{
-        MusicProvider, ProviderHealth, StreamResolverKind, StreamTransport,
+        MusicProvider, ProviderHealth, ResolvedStream, StreamResolverKind, StreamTransport,
     };
     use crate::storage::repositories::playback_state::{
         PlaybackStateRepository, UpdatePlaybackStateInput,
@@ -1493,6 +1610,280 @@ mod tests {
                     && e.severity == Some(EventSeverity::Error)
             });
         assert!(has_error_toast, "expected SPLIT_PILL_TOAST error event");
+
+        cancel.cancel();
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn advances_three_provider_queue_ytm_sc_spotify_free_cross_matched() {
+        use crate::core::{AccountTier, SettingCategory};
+        use crate::providers::{
+            AccountEndpoints, AccountService, LibrespotPcmStreamer, SpotifyApiClient,
+            SpotifyHybridProvider,
+        };
+        use crate::storage::repositories::accounts::{AccountsRepository, UpsertAccountInput};
+        use crate::storage::{InMemoryVault, SecretVault, VaultKey};
+
+        let wav = generate_wav_bytes(48_000, 1.5, 440.0);
+        let (wav_url, server_task) = spawn_local_wav_server(wav).await;
+
+        let db = Arc::new(Database::open_in_memory().expect("db"));
+        let vault: Arc<dyn SecretVault> = Arc::new(InMemoryVault::new());
+        let cancel = CancellationToken::new();
+        let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+        let audio = Arc::new(
+            AudioEngine::new_headless(48_000, cancel.clone(), Some(evt_tx)).expect("audio"),
+        );
+
+        let ytm_provider = Arc::new(LocalWavProvider {
+            kind: ProviderKind::Ytm,
+            stream_url: wav_url.clone(),
+        });
+        let sc_provider = Arc::new(LocalWavProvider {
+            kind: ProviderKind::Sc,
+            stream_url: wav_url.clone(),
+        });
+
+        // Seed Spotify Free account
+        AccountsRepository::new(&db)
+            .upsert(&UpsertAccountInput {
+                provider: ProviderKind::Sp,
+                external_user_id: "sp_free_u".to_owned(),
+                display_name: "Free User".to_owned(),
+                avatar_url: None,
+                account_tier: AccountTier::Free,
+                credential_ref: VaultKey::SpotifyOAuthTokens.as_str().to_owned(),
+            })
+            .expect("seed sp free");
+
+        // Pre-seed cross_match_mappings cache so Spotify Free resolves cleanly via CrossMatcher -> YTM
+        let sp_track = UnifiedTrack {
+            track_id: "sp:trk3".to_owned(),
+            provider: ProviderKind::Sp,
+            provider_track_id: "trk3".to_owned(),
+            title: "Midnight City".to_owned(),
+            artist: "M83".to_owned(),
+            album: None,
+            duration_ms: 120,
+            artwork_url: None,
+            isrc_code: Some("FR9W11100456".to_owned()),
+            is_preview: false,
+            is_liked: false,
+        };
+        let ytm_target_id = TracksRepository::new(&db)
+            .upsert(&crate::storage::repositories::tracks::UpsertTrackInput {
+                provider: ProviderKind::Ytm,
+                provider_track_id: "yt_m83".to_owned(),
+                title: "Midnight City".to_owned(),
+                artist: "M83".to_owned(),
+                album: None,
+                duration_ms: 120,
+                artwork_url: None,
+                isrc_code: Some("FR9W11100456".to_owned()),
+                is_preview: false,
+            })
+            .expect("upsert ytm target");
+        let sp_src_id = TracksRepository::new(&db)
+            .upsert(&crate::storage::repositories::tracks::UpsertTrackInput {
+                provider: ProviderKind::Sp,
+                provider_track_id: "trk3".to_owned(),
+                title: "Midnight City".to_owned(),
+                artist: "M83".to_owned(),
+                album: None,
+                duration_ms: 120,
+                artwork_url: None,
+                isrc_code: Some("FR9W11100456".to_owned()),
+                is_preview: false,
+            })
+            .expect("upsert sp src");
+        crate::storage::repositories::cross_match::CrossMatchRepository::new(&db)
+            .upsert(
+                &crate::storage::repositories::cross_match::UpsertCrossMatchInput {
+                    source_track_id: sp_src_id,
+                    target_track_id: ytm_target_id.clone(),
+                    match_method: crate::core::CrossMatchMethod::Isrc,
+                    confidence: 1.0,
+                    verified_by_user: false,
+                },
+            )
+            .expect("seed cross match");
+
+        let accounts = Arc::new(AccountService::with_endpoints(
+            Arc::clone(&db),
+            vault,
+            Client::new(),
+            AccountEndpoints::default(),
+            cancel.clone(),
+        ));
+        let matcher = Arc::new(CrossMatcher::new(Arc::clone(&db), ytm_provider.clone()));
+        let sp_provider = Arc::new(SpotifyHybridProvider::new(
+            Arc::clone(&db),
+            accounts,
+            Arc::new(SpotifyApiClient::new(
+                Client::new(),
+                Arc::new(AccountService::with_endpoints(
+                    Arc::clone(&db),
+                    Arc::new(InMemoryVault::new()),
+                    Client::new(),
+                    AccountEndpoints::default(),
+                    cancel.clone(),
+                )),
+            )),
+            Arc::clone(&matcher),
+            Arc::new(LibrespotPcmStreamer::new()),
+        ));
+
+        let mut registry = ProviderRegistry::new();
+        registry.register(ytm_provider);
+        registry.register(sc_provider);
+        registry.register(sp_provider);
+
+        let sink = Arc::new(MockEventSink::default());
+        let orch = PlaybackOrchestrator::with_retry_delays(
+            audio,
+            Arc::new(registry),
+            Arc::clone(&db),
+            Client::new(),
+            Arc::clone(&sink) as Arc<dyn PlaybackEventSink>,
+            cancel.clone(),
+            vec![Duration::from_millis(10)],
+        )
+        .expect("orch");
+        orch.set_cross_matcher(matcher);
+        orch.start_background_loops(evt_rx, tokio::runtime::Handle::current());
+
+        let t1 = UnifiedTrack {
+            track_id: "ytm:yt1".to_owned(),
+            provider: ProviderKind::Ytm,
+            provider_track_id: "yt1".to_owned(),
+            title: "Track 1 YTM".to_owned(),
+            artist: "Artist 1".to_owned(),
+            album: None,
+            duration_ms: 120,
+            artwork_url: None,
+            isrc_code: None,
+            is_preview: false,
+            is_liked: false,
+        };
+        let t2 = UnifiedTrack {
+            track_id: "sc:sc2".to_owned(),
+            provider: ProviderKind::Sc,
+            provider_track_id: "sc2".to_owned(),
+            title: "Track 2 SC Preview".to_owned(),
+            artist: "Artist 2".to_owned(),
+            album: None,
+            duration_ms: 120,
+            artwork_url: None,
+            isrc_code: None,
+            is_preview: true,
+            is_liked: false,
+        };
+
+        SettingsRepository::new(&db)
+            .upsert(
+                SC_PREVIEW_CROSSMATCH_SETTING_KEY,
+                "false",
+                SettingCategory::Audio,
+            )
+            .expect("disable asm06");
+
+        let (q1, _) = enqueue_track_async(Arc::clone(&db), t1.track_id.clone(), Some(t1), true)
+            .await
+            .expect("enqueue t1");
+        let (q2, _) = enqueue_track_async(Arc::clone(&db), t2.track_id.clone(), Some(t2), false)
+            .await
+            .expect("enqueue t2");
+        let (q3, full_q) = enqueue_track_async(
+            Arc::clone(&db),
+            sp_track.track_id.clone(),
+            Some(sp_track),
+            false,
+        )
+        .await
+        .expect("enqueue t3");
+        {
+            let mut guard = orch.lock_inner().expect("lock");
+            guard.queue = full_q;
+        }
+
+        // Start at item 1 (YTM) and let headless TrackEnded auto-advance q1 -> q2 (SC) -> q3 (SP Free)
+        orch.play_queue_item(q1.clone()).await.expect("start at q1");
+
+        let mut sp_playing_cross_matched = false;
+        for _ in 0..40 {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            let states = sink.states.lock().expect("lock states");
+            if states.iter().any(|s| {
+                s.current_queue_item_id.as_deref() == Some(q3.as_str())
+                    && s.is_cross_matched
+                    && s.status == PlaybackStatus::Playing
+            }) {
+                sp_playing_cross_matched = true;
+                break;
+            }
+        }
+        assert!(
+            sp_playing_cross_matched,
+            "Expected automatic 3-provider progression YTM -> SC -> Spotify Free (cross-matched)"
+        );
+        {
+            let states = sink.states.lock().expect("lock states");
+            assert!(
+                states.iter().any(|s| {
+                    s.current_queue_item_id.as_deref() == Some(q2.as_str())
+                        && !s.is_cross_matched
+                        && s.status == PlaybackStatus::Playing
+                }),
+                "Expected SC preview to play natively when ASM-06 toggle is false"
+            );
+        }
+
+        // Enable ASM-06 and verify SC preview routes via CrossMatcher -> YTM
+        SettingsRepository::new(&db)
+            .upsert(
+                SC_PREVIEW_CROSSMATCH_SETTING_KEY,
+                "true",
+                SettingCategory::Audio,
+            )
+            .expect("enable asm06");
+        let sc_src_id = TracksRepository::new(&db)
+            .get_by_provider_track_id(ProviderKind::Sc, "sc2")
+            .expect("get sc2")
+            .expect("sc2 exists")
+            .track_id;
+        crate::storage::repositories::cross_match::CrossMatchRepository::new(&db)
+            .upsert(
+                &crate::storage::repositories::cross_match::UpsertCrossMatchInput {
+                    source_track_id: sc_src_id,
+                    target_track_id: ytm_target_id,
+                    match_method: crate::core::CrossMatchMethod::Fuzzy,
+                    confidence: 0.92,
+                    verified_by_user: false,
+                },
+            )
+            .expect("seed sc cross match");
+
+        orch.play_queue_item(q2.clone())
+            .await
+            .expect("replay sc2 with asm06");
+        let mut sc_cross_matched = false;
+        for _ in 0..30 {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            let states = sink.states.lock().expect("lock states");
+            if states.iter().any(|s| {
+                s.current_queue_item_id.as_deref() == Some(q2.as_str())
+                    && s.is_cross_matched
+                    && s.status == PlaybackStatus::Playing
+            }) {
+                sc_cross_matched = true;
+                break;
+            }
+        }
+        assert!(
+            sc_cross_matched,
+            "Expected ASM-06 SC preview to cross-match to YTM"
+        );
 
         cancel.cancel();
         server_task.abort();

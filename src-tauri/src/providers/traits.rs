@@ -5,6 +5,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tracing::warn;
 
+use crate::audio::AudioSourceInput;
 use crate::core::{
     AppError, CoreError, ProviderKind, ProviderSearchError, SearchFilter, SearchResult,
     UnifiedPlaylist, UnifiedTrack,
@@ -42,6 +43,20 @@ pub struct ProviderHealth {
     pub detail: String,
 }
 
+/// Unified audio payload returned by a `MusicProvider` for playback (`Encoded` HTTP/HLS or `RawPcm`).
+pub enum ResolvedPlaybackAudio {
+    Encoded {
+        stream: ResolvedStream,
+        active_audio_source: ProviderKind,
+        is_cross_matched: bool,
+    },
+    RawPcm {
+        input: AudioSourceInput,
+        active_audio_source: ProviderKind,
+        is_cross_matched: bool,
+    },
+}
+
 /// Decoupled music platform adapter (`NFR-07`, `RSK-01`).
 #[async_trait]
 pub trait MusicProvider: Send + Sync {
@@ -50,6 +65,20 @@ pub trait MusicProvider: Send + Sync {
     async fn resolve_stream(&self, provider_track_id: &str) -> Result<ResolvedStream, CoreError>;
     async fn get_user_playlists(&self) -> Result<Vec<UnifiedPlaylist>, CoreError>;
     async fn health_check(&self) -> ProviderHealth;
+
+    /// Resolves playable audio (encoded stream or raw PCM) for a `UnifiedTrack`.
+    /// Default implementation delegates to `resolve_stream`.
+    async fn resolve_playback_audio(
+        &self,
+        track: &UnifiedTrack,
+    ) -> Result<ResolvedPlaybackAudio, CoreError> {
+        let stream = self.resolve_stream(&track.provider_track_id).await?;
+        Ok(ResolvedPlaybackAudio::Encoded {
+            stream,
+            active_audio_source: self.provider_id(),
+            is_cross_matched: false,
+        })
+    }
 }
 
 /// Parallel, fault-isolated registry of active music providers (`FR-C04`).

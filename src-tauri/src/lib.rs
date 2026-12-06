@@ -34,7 +34,8 @@ use crate::platform::windows::smtc::spawn_smtc_bridge;
 use crate::platform::windows::win32_window::{configure_island_window, hwnd_from_raw};
 use crate::playback::{PlaybackOrchestrator, TauriPlaybackEventSink};
 use crate::providers::{
-    AccountService, ProviderRegistry, SoundCloudProvider, YtDlpFallback, YtmProvider,
+    AccountService, CrossMatcher, LibrespotPcmStreamer, ProviderRegistry, SoundCloudProvider,
+    SpotifyApiClient, SpotifyHybridProvider, YtDlpFallback, YtmProvider,
 };
 use crate::storage::{Database, DpapiVault, SecretVault};
 
@@ -114,18 +115,6 @@ pub fn run() {
                 .build()
                 .unwrap_or_else(|_| Client::new());
 
-            let ytdlp = YtDlpFallback::default();
-            let mut registry = ProviderRegistry::new();
-            registry.register(Arc::new(YtmProvider::new(
-                http_client.clone(),
-                ytdlp.clone(),
-            )));
-            registry.register(Arc::new(SoundCloudProvider::new(
-                http_client.clone(),
-                ytdlp,
-            )));
-            let providers = Arc::new(registry);
-
             let vault: Arc<dyn SecretVault> = Arc::new(DpapiVault::new());
             let accounts = Arc::new(AccountService::new(
                 Arc::clone(&db),
@@ -133,6 +122,31 @@ pub fn run() {
                 http_client.clone(),
                 shutdown_token.clone(),
             ));
+
+            let ytdlp = YtDlpFallback::default();
+            let ytm_provider = Arc::new(YtmProvider::new(http_client.clone(), ytdlp.clone()));
+            let sc_provider = Arc::new(SoundCloudProvider::new(http_client.clone(), ytdlp));
+            let cross_matcher = Arc::new(CrossMatcher::new(
+                Arc::clone(&db),
+                ytm_provider.clone(),
+            ));
+            let spotify_api = Arc::new(SpotifyApiClient::new(
+                http_client.clone(),
+                Arc::clone(&accounts),
+            ));
+            let spotify_provider = Arc::new(SpotifyHybridProvider::new(
+                Arc::clone(&db),
+                Arc::clone(&accounts),
+                spotify_api,
+                Arc::clone(&cross_matcher),
+                Arc::new(LibrespotPcmStreamer::new()),
+            ));
+
+            let mut registry = ProviderRegistry::new();
+            registry.register(ytm_provider);
+            registry.register(sc_provider);
+            registry.register(spotify_provider);
+            let providers = Arc::new(registry);
 
             let event_sink = Arc::new(TauriPlaybackEventSink::new(app.handle().clone()));
             let orchestrator = PlaybackOrchestrator::new(
@@ -143,6 +157,7 @@ pub fn run() {
                 event_sink,
                 shutdown_token.clone(),
             )?;
+            orchestrator.set_cross_matcher(cross_matcher);
 
             let tokio_handle = tauri::async_runtime::handle().inner().clone();
             orchestrator.start_background_loops(audio_evt_rx, tokio_handle.clone());
