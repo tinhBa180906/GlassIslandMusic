@@ -55,7 +55,7 @@ export function IslandApp() {
       subscribeEvent(EVENT_ISLAND_SYSTEM, (evt) => {
         switch (evt.kind) {
           case "GLASS_MODE_FALLBACK":
-            setEcoModeActive(evt.severity === "WARN");
+            setEcoModeActive(evt.severity === "WARN" || evt.severity === "ERROR");
             break;
           case "FULLSCREEN_ENTER":
             setSearchFocused(false);

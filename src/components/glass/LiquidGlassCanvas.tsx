@@ -1,0 +1,194 @@
+import { useEffect, useRef, type RefObject } from "react";
+import { useAdaptiveContrast } from "../../hooks/useAdaptiveContrast";
+import { subscribeDxgiChannel, type DxgiSubscribeStatus } from "../../ipc";
+import {
+  LiquidGlassRenderer,
+  type LiquidGlassColors,
+  type PillGeometry,
+  type PointerState,
+} from "./LiquidGlassRenderer";
+
+const LOGICAL_WIDTH = 560;
+const LOGICAL_HEIGHT = 280;
+
+interface LiquidGlassCanvasProps {
+  enabled: boolean;
+  geometryRef: RefObject<PillGeometry>;
+  pointerRef: RefObject<PointerState>;
+  colorsRef: RefObject<LiquidGlassColors>;
+  onFirstFrameReady?: () => void;
+  onSubscriptionStatus?: (status: DxgiSubscribeStatus) => void;
+  onFallbackRequested?: () => void;
+}
+
+/**
+ * Full-window `560x280` transparent WebGL2 canvas positioned behind Island controls (`z-0`).
+ * - ZERO `useState` updates inside `requestAnimationFrame` or DXGI frame callbacks.
+ * - Automatically pauses RAF on `document.hidden` and unsubscribes DXGI on Eco Mode / unmount.
+ * - Handles `webglcontextlost` gracefully by requesting Eco Mode fallback.
+ */
+export function LiquidGlassCanvas({
+  enabled,
+  geometryRef,
+  pointerRef,
+  colorsRef,
+  onFirstFrameReady,
+  onSubscriptionStatus,
+  onFallbackRequested,
+}: LiquidGlassCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const contrast = useAdaptiveContrast();
+
+  const onFirstFrameRef = useRef(onFirstFrameReady);
+  const onStatusRef = useRef(onSubscriptionStatus);
+  const onFallbackRef = useRef(onFallbackRequested);
+  onFirstFrameRef.current = onFirstFrameReady;
+  onStatusRef.current = onSubscriptionStatus;
+  onFallbackRef.current = onFallbackRequested;
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      return;
+    }
+
+    let renderer: LiquidGlassRenderer | null = null;
+    try {
+      renderer = new LiquidGlassRenderer(canvas);
+      renderer.resize(LOGICAL_WIDTH, LOGICAL_HEIGHT, window.devicePixelRatio || 1);
+    } catch {
+      onFallbackRef.current?.();
+      return;
+    }
+
+    let disposed = false;
+    let firstFrameNotified = false;
+    let rafId: number | null = null;
+    let lastTickMs = performance.now();
+    let unsubscribeDxgi: (() => void) | null = null;
+
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      onFallbackRef.current?.();
+    };
+
+    const handleContextRestored = () => {
+      renderer?.resize(LOGICAL_WIDTH, LOGICAL_HEIGHT, window.devicePixelRatio || 1);
+    };
+
+    const handleResize = () => {
+      renderer?.resize(LOGICAL_WIDTH, LOGICAL_HEIGHT, window.devicePixelRatio || 1);
+    };
+
+    const tick = (nowMs: number) => {
+      rafId = null;
+      if (disposed || document.hidden) {
+        return;
+      }
+
+      const dtMs = Math.min(100, Math.max(0, nowMs - lastTickMs));
+      lastTickMs = nowMs;
+      const smoothed = contrast.step(dtMs);
+
+      renderer?.render(
+        nowMs,
+        geometryRef.current,
+        pointerRef.current,
+        colorsRef.current,
+        smoothed,
+      );
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const startRaf = () => {
+      if (!disposed && !document.hidden && rafId === null) {
+        lastTickMs = performance.now();
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      } else {
+        startRaf();
+      }
+    };
+
+    canvas.addEventListener("webglcontextlost", handleContextLost);
+    canvas.addEventListener("webglcontextrestored", handleContextRestored);
+    window.addEventListener("resize", handleResize);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    subscribeDxgiChannel((frame) => {
+      if (disposed) {
+        return;
+      }
+      renderer?.uploadFrame(frame);
+      contrast.updateLuminance(frame.avgLuminance);
+      if (!firstFrameNotified) {
+        firstFrameNotified = true;
+        onFirstFrameRef.current?.();
+      }
+    })
+      .then((sub) => {
+        if (disposed) {
+          sub.unsubscribe();
+          return;
+        }
+        unsubscribeDxgi = sub.unsubscribe;
+        onStatusRef.current?.(sub.status);
+        if (!sub.status.supported || !sub.status.active) {
+          onFallbackRef.current?.();
+        }
+      })
+      .catch(() => {
+        if (!disposed) {
+          onFallbackRef.current?.();
+        }
+      });
+
+    startRaf();
+
+    return () => {
+      disposed = true;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (unsubscribeDxgi) {
+        unsubscribeDxgi();
+        unsubscribeDxgi = null;
+      }
+      canvas.removeEventListener("webglcontextlost", handleContextLost);
+      canvas.removeEventListener("webglcontextrestored", handleContextRestored);
+      window.removeEventListener("resize", handleResize);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      renderer?.dispose();
+    };
+  }, [colorsRef, contrast, enabled, geometryRef, pointerRef]);
+
+  if (!enabled) {
+    return null;
+  }
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-0 h-[280px] w-[560px]"
+    />
+  );
+}

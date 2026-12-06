@@ -5,6 +5,7 @@ interface EcoGlassLayerProps {
   accentColor: string;
   borderRadius: number;
   isPeek?: boolean;
+  transparentSurface?: boolean;
   children: ReactNode;
 }
 
@@ -20,6 +21,7 @@ export function EcoGlassLayer({
   accentColor,
   borderRadius,
   isPeek = false,
+  transparentSurface = false,
   children,
 }: EcoGlassLayerProps) {
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -70,6 +72,22 @@ export function EcoGlassLayer({
   };
 
   const radiusStyle = `${borderRadius}px`;
+
+  if (transparentSurface) {
+    return (
+      <div
+        style={{
+          borderRadius: radiusStyle,
+          boxShadow: isPeek
+            ? "0 2px 8px rgba(0, 0, 0, 0.32)"
+            : "0 14px 34px rgba(0, 0, 0, 0.38)",
+        }}
+        className="relative h-full w-full overflow-hidden bg-transparent text-white"
+      >
+        <div className="relative z-10 h-full w-full">{children}</div>
+      </div>
+    );
+  }
 
   return (
     <div

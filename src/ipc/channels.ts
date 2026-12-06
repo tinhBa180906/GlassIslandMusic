@@ -119,16 +119,24 @@ export async function subscribeFftChannel(
   };
 }
 
+export interface DxgiSubscription {
+  unsubscribe: () => void;
+  status: DxgiSubscribeStatus;
+}
+
 /**
  * Subscribes to the Rust `dxgi_frame_channel` binary stream (`subscribe_dxgi_channel`).
  * Invokes `onFrame` directly with a decoded `280x140` RGBA8 frame + perceptual luminance
- * (zero JSON parsing, ready for WebGL2 `gl.texSubImage2D` in `WBS-3.2`).
+ * (zero JSON parsing, ready for WebGL2 `gl.texSubImage2D`).
  */
 export async function subscribeDxgiChannel(
   onFrame: (frame: DxgiFrame) => void,
-): Promise<() => void> {
+): Promise<DxgiSubscription> {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
-    return () => {};
+    return {
+      unsubscribe: () => {},
+      status: { supported: false, active: false },
+    };
   }
 
   let active = true;
@@ -145,14 +153,17 @@ export async function subscribeDxgiChannel(
     }
   };
 
-  await invoke<DxgiSubscribeStatus>("subscribe_dxgi_channel", {
+  const status = await invoke<DxgiSubscribeStatus>("subscribe_dxgi_channel", {
     channel,
   });
 
-  return () => {
-    active = false;
-    void invoke<void>("unsubscribe_dxgi_channel").catch(() => {
-      // Ignore disconnect errors during window teardown
-    });
+  return {
+    status,
+    unsubscribe: () => {
+      active = false;
+      void invoke<void>("unsubscribe_dxgi_channel").catch(() => {
+        // Ignore disconnect errors during window teardown
+      });
+    },
   };
 }

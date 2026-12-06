@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, type PointerEvent } from "react";
 import { motion } from "motion/react";
 import { useIslandBounds } from "../../hooks/useIslandBounds";
 import { FFT_BAND_COUNT, subscribeFftChannel } from "../../ipc";
 import { usePlaybackStore, useUiStore } from "../../store";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
+import { LiquidGlassCanvas } from "../glass/LiquidGlassCanvas";
+import type {
+  LiquidGlassColors,
+  PillGeometry,
+  PointerState,
+} from "../glass/LiquidGlassRenderer";
 import { getProviderTheme } from "../player/SourceBadge";
 import { CompactView } from "./CompactView";
 import {
@@ -29,12 +35,15 @@ export function DynamicIsland() {
   const activePanel = useUiStore((s) => s.activePanel);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
+  const liquidFrameReady = useUiStore((s) => s.liquidFrameReady);
   const systemNotice = useUiStore((s) => s.systemNotice);
 
   const setIslandState = useUiStore((s) => s.setIslandState);
   const openPanel = useUiStore((s) => s.openPanel);
   const setActivePanel = useUiStore((s) => s.setActivePanel);
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
+  const setEcoModeActive = useUiStore((s) => s.setEcoModeActive);
+  const setLiquidFrameReady = useUiStore((s) => s.setLiquidFrameReady);
 
   const snapshot = usePlaybackStore((s) => s.snapshot);
   const control = usePlaybackStore((s) => s.control);
@@ -46,11 +55,59 @@ export function DynamicIsland() {
   const theme = getProviderTheme(currentTrack?.provider ?? null);
   const dims = ISLAND_DIMENSIONS[islandState];
 
+  // Zero-re-render refs synced at 60 FPS into WebGL2 LiquidGlassCanvas
+  const pillGeometryRef = useRef<PillGeometry>({
+    centerX: 280,
+    centerY: 6 + dims.height / 2,
+    width: dims.width,
+    height: dims.height,
+    borderRadius: dims.borderRadius,
+  });
+  const pointerRef = useRef<PointerState>({ x: 280, y: 20, active: false });
+  const colorsRef = useRef<LiquidGlassColors>({
+    dominantHex: theme.dominantColor,
+    accentHex: theme.accentColor,
+  });
+  colorsRef.current.dominantHex = theme.dominantColor;
+  colorsRef.current.accentHex = theme.accentColor;
+
   const scheduleBoundsSync = useIslandBounds(
     pillRef,
     islandState,
     isSearchFocused,
   );
+
+  const syncPillGeometry = useCallback(() => {
+    const el = pillRef.current;
+    if (!el) {
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const computedRadius = Number.parseFloat(
+      window.getComputedStyle(el).borderTopLeftRadius,
+    );
+    const geom = pillGeometryRef.current;
+    geom.centerX = rect.left + rect.width * 0.5;
+    geom.centerY = rect.top + rect.height * 0.5;
+    geom.width = rect.width;
+    geom.height = rect.height;
+    geom.borderRadius = Number.isFinite(computedRadius)
+      ? computedRadius
+      : dims.borderRadius;
+  }, [dims.borderRadius]);
+
+  useEffect(() => {
+    syncPillGeometry();
+    const el = pillRef.current;
+    if (!el || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      syncPillGeometry();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [islandState, syncPillGeometry]);
 
   const clearCollapseTimer = useCallback(() => {
     if (collapseTimerRef.current !== null) {
@@ -151,7 +208,14 @@ export function DynamicIsland() {
     }
   };
 
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    pointerRef.current.x = event.clientX;
+    pointerRef.current.y = event.clientY;
+    pointerRef.current.active = true;
+  };
+
   const handlePointerLeave = () => {
+    pointerRef.current.active = false;
     clearPeekWakeTimer();
     if (isSearchFocused) {
       return;
@@ -164,6 +228,14 @@ export function DynamicIsland() {
       }, AUTO_COLLAPSE_MS);
     }
   };
+
+  const handleFirstLiquidFrame = useCallback(() => {
+    setLiquidFrameReady(true);
+  }, [setLiquidFrameReady]);
+
+  const handleLiquidFallback = useCallback(() => {
+    setEcoModeActive(true);
+  }, [setEcoModeActive]);
 
   const handleTogglePlay = () => {
     void control("TOGGLE");
@@ -201,86 +273,107 @@ export function DynamicIsland() {
     void toggleLikeCurrent();
   };
 
+  const showLiquidSurface = !ecoModeActive && liquidFrameReady;
+
   return (
-    <div
-      onPointerEnter={handlePointerEnter}
-      onPointerLeave={handlePointerLeave}
-      className={
-        islandState === "PEEK"
-          ? "flex h-[16px] w-[112px] items-start justify-center pt-[2px]"
-          : "inline-flex items-start justify-center"
-      }
-    >
-      <motion.div
-        ref={pillRef}
-        initial={false}
-        animate={{
-          width: dims.width,
-          height: dims.height,
-          borderRadius: dims.borderRadius,
-        }}
-        transition={ISLAND_SPRING}
-        onUpdate={() => scheduleBoundsSync()}
-        onAnimationComplete={() => scheduleBoundsSync()}
-        className="relative"
+    <>
+      <LiquidGlassCanvas
+        enabled={!ecoModeActive}
+        geometryRef={pillGeometryRef}
+        pointerRef={pointerRef}
+        colorsRef={colorsRef}
+        onFirstFrameReady={handleFirstLiquidFrame}
+        onFallbackRequested={handleLiquidFallback}
+      />
+
+      <div
+        onPointerEnter={handlePointerEnter}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        className={
+          islandState === "PEEK"
+            ? "relative z-10 flex h-[16px] w-[112px] items-start justify-center pt-[2px]"
+            : "relative z-10 inline-flex items-start justify-center"
+        }
       >
-        <EcoGlassLayer
-          dominantColor={theme.dominantColor}
-          accentColor={theme.accentColor}
-          borderRadius={dims.borderRadius}
-          isPeek={islandState === "PEEK"}
+        <motion.div
+          ref={pillRef}
+          initial={false}
+          animate={{
+            width: dims.width,
+            height: dims.height,
+            borderRadius: dims.borderRadius,
+          }}
+          transition={ISLAND_SPRING}
+          onUpdate={() => {
+            syncPillGeometry();
+            scheduleBoundsSync();
+          }}
+          onAnimationComplete={() => {
+            syncPillGeometry();
+            scheduleBoundsSync();
+          }}
+          className="relative"
         >
-          {islandState === "PEEK" && (
-            <PeekView accentColor={theme.dominantColor} />
-          )}
+          <EcoGlassLayer
+            dominantColor={theme.dominantColor}
+            accentColor={theme.accentColor}
+            borderRadius={dims.borderRadius}
+            isPeek={islandState === "PEEK"}
+            transparentSurface={showLiquidSurface}
+          >
+            {islandState === "PEEK" && (
+              <PeekView accentColor={theme.dominantColor} />
+            )}
 
-          {islandState === "COMPACT" && (
-            <CompactView
-              track={currentTrack}
-              isPlaying={isPlaying}
-              systemNotice={systemNotice}
-              bandsRef={fftBandsRef}
-              hasLiveSignalRef={hasLiveFftRef}
-              onExpand={() => setIslandState("EXPANDED")}
-            />
-          )}
+            {islandState === "COMPACT" && (
+              <CompactView
+                track={currentTrack}
+                isPlaying={isPlaying}
+                systemNotice={systemNotice}
+                bandsRef={fftBandsRef}
+                hasLiveSignalRef={hasLiveFftRef}
+                onExpand={() => setIslandState("EXPANDED")}
+              />
+            )}
 
-          {islandState === "EXPANDED" && (
-            <ExpandedView
-              snapshot={snapshot}
-              ecoModeActive={ecoModeActive}
-              bandsRef={fftBandsRef}
-              hasLiveSignalRef={hasLiveFftRef}
-              onTogglePlay={handleTogglePlay}
-              onPrev={handlePrev}
-              onNext={handleNext}
-              onSeekMs={handleSeekMs}
-              onVolumeChange={handleVolumeChange}
-              onToggleMute={handleToggleMute}
-              onToggleShuffle={handleToggleShuffle}
-              onCycleRepeat={handleCycleRepeat}
-              onToggleLike={handleToggleLike}
-              onOpenPanel={openPanel}
-            />
-          )}
+            {islandState === "EXPANDED" && (
+              <ExpandedView
+                snapshot={snapshot}
+                ecoModeActive={!showLiquidSurface}
+                bandsRef={fftBandsRef}
+                hasLiveSignalRef={hasLiveFftRef}
+                onTogglePlay={handleTogglePlay}
+                onPrev={handlePrev}
+                onNext={handleNext}
+                onSeekMs={handleSeekMs}
+                onVolumeChange={handleVolumeChange}
+                onToggleMute={handleToggleMute}
+                onToggleShuffle={handleToggleShuffle}
+                onCycleRepeat={handleCycleRepeat}
+                onToggleLike={handleToggleLike}
+                onOpenPanel={openPanel}
+              />
+            )}
 
-          {islandState === "EXTENDED" && (
-            <ExtendedView
-              snapshot={snapshot}
-              activePanel={activePanel}
-              onSelectPanel={setActivePanel}
-              onTogglePlay={handleTogglePlay}
-              onPrev={handlePrev}
-              onNext={handleNext}
-              onCollapse={() => {
-                setSearchFocused(false);
-                setIslandState("COMPACT");
-              }}
-              onSearchFocusChange={setSearchFocused}
-            />
-          )}
-        </EcoGlassLayer>
-      </motion.div>
-    </div>
+            {islandState === "EXTENDED" && (
+              <ExtendedView
+                snapshot={snapshot}
+                activePanel={activePanel}
+                onSelectPanel={setActivePanel}
+                onTogglePlay={handleTogglePlay}
+                onPrev={handlePrev}
+                onNext={handleNext}
+                onCollapse={() => {
+                  setSearchFocused(false);
+                  setIslandState("COMPACT");
+                }}
+                onSearchFocusChange={setSearchFocused}
+              />
+            )}
+          </EcoGlassLayer>
+        </motion.div>
+      </div>
+    </>
   );
 }

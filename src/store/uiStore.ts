@@ -8,6 +8,7 @@ interface UiStoreState {
   activePanel: IslandPanelTab;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
+  liquidFrameReady: boolean;
   systemNotice: string | null;
 
   setIslandState: (state: VisibleIslandState) => void;
@@ -15,6 +16,7 @@ interface UiStoreState {
   setActivePanel: (panel: IslandPanelTab) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
+  setLiquidFrameReady: (ready: boolean) => void;
   setSystemNotice: (notice: string | null) => void;
 }
 
@@ -22,7 +24,8 @@ export const useUiStore = create<UiStoreState>((set) => ({
   islandState: "COMPACT",
   activePanel: "SEARCH",
   isSearchFocused: false,
-  ecoModeActive: true,
+  ecoModeActive: false,
+  liquidFrameReady: false,
   systemNotice: null,
 
   setIslandState: (islandState) =>
@@ -44,6 +47,11 @@ export const useUiStore = create<UiStoreState>((set) => ({
     })),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
-  setEcoModeActive: (ecoModeActive) => set({ ecoModeActive }),
+  setEcoModeActive: (ecoModeActive) =>
+    set((state) => ({
+      ecoModeActive,
+      liquidFrameReady: ecoModeActive ? false : state.liquidFrameReady,
+    })),
+  setLiquidFrameReady: (liquidFrameReady) => set({ liquidFrameReady }),
   setSystemNotice: (systemNotice) => set({ systemNotice }),
 }));
