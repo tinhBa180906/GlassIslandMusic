@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 
 #[cfg(target_os = "windows")]
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 #[cfg(target_os = "windows")]
 use tokio_util::sync::CancellationToken;
 #[cfg(target_os = "windows")]
@@ -32,8 +32,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MsgWaitForMultipleObjects, PeekMessageW, RegisterClassW, SetWindowLongPtrW, TranslateMessage,
     UnregisterClassW, GWLP_USERDATA, HWND_MESSAGE, MSG, PBT_APMPOWERSTATUSCHANGE,
     PBT_POWERSETTINGCHANGE, PM_REMOVE, QS_ALLINPUT, REGISTER_NOTIFICATION_FLAGS, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WNDCLASSW, WTS_SESSION_LOCK,
-    WTS_SESSION_UNLOCK,
+    WINDOW_STYLE, WM_DISPLAYCHANGE, WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WNDCLASSW,
+    WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 
 use crate::core::GlassMode;
@@ -44,7 +44,9 @@ use crate::core::{
 #[cfg(target_os = "windows")]
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
-use crate::platform::windows::win32_window::{hwnd_from_raw, set_window_visible_no_activate};
+use crate::platform::windows::win32_window::{
+    configure_island_window_for_monitor, hwnd_from_raw, set_window_visible_no_activate,
+};
 
 /// Evaluates whether Battery Saver transitions should auto-toggle Eco Mode (`FR-B05`).
 /// Returns `Some(true)` to engage Eco Mode, `Some(false)` to restore Liquid Glass,
@@ -62,6 +64,7 @@ pub enum PowerSessionEvent {
     SessionLockChanged(bool),
     DisplayOffChanged(bool),
     BatterySaverChanged(bool),
+    DisplayChanged,
 }
 
 #[cfg(target_os = "windows")]
@@ -103,6 +106,32 @@ pub fn spawn_power_session_watcher(
                 let should_show = !flags_for_cb.should_hide_island();
                 if let Err(err) = set_window_visible_no_activate(island_hwnd, should_show) {
                     warn!(error = %err, "Failed to sync island visibility on power/session change");
+                }
+            }
+            PowerSessionEvent::DisplayChanged => {
+                let (target_monitor_id, top_margin_px) =
+                    if let Some(state) = app_handle.try_state::<crate::AppState>() {
+                        let prefs = crate::commands::window::hydrate_startup_preferences(&state.db);
+                        (prefs.target_monitor_id, prefs.top_margin_px)
+                    } else {
+                        ("PRIMARY".to_owned(), 8)
+                    };
+
+                if let Err(err) = configure_island_window_for_monitor(
+                    island_hwnd,
+                    &target_monitor_id,
+                    top_margin_px,
+                ) {
+                    warn!(error = %err, "Failed to re-center island on WM_DISPLAYCHANGE");
+                }
+
+                let payload = IslandSystemEvent {
+                    kind: SystemEventType::GlassModeFallback,
+                    message: Some("Display configuration updated".to_owned()),
+                    severity: Some(EventSeverity::Info),
+                };
+                if let Err(err) = app_handle.emit(EVENT_ISLAND_SYSTEM, payload) {
+                    warn!(error = %err, "Failed to emit display-change system event");
                 }
             }
             PowerSessionEvent::BatterySaverChanged(active) => {
@@ -327,6 +356,9 @@ unsafe extern "system" fn power_wnd_proc(
                         }
                     }
                 }
+            }
+            WM_DISPLAYCHANGE => {
+                (ctx.on_event)(PowerSessionEvent::DisplayChanged);
             }
             _ => {}
         }

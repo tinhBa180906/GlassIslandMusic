@@ -2,20 +2,22 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 use tracing::{info, warn};
 
 use crate::commands::window::{
-    apply_glass_mode, emit_glass_mode_event, parse_glass_mode, MAX_TOP_MARGIN_PX, MIN_TOP_MARGIN_PX,
+    apply_glass_mode, emit_glass_mode_event, hydrate_startup_preferences, parse_glass_mode,
+    MAX_TOP_MARGIN_PX, MIN_TOP_MARGIN_PX,
 };
 use crate::core::ipc::StorageClearCacheResponse;
 use crate::core::{
-    AppError, AppResult, CoreError, GlassMode, HotkeyBinding, ProviderKind, SettingCategory,
+    AppError, AppResult, CoreError, EventSeverity, GlassMode, HotkeyBinding, IslandSystemEvent,
+    ProviderKind, SettingCategory, SystemEventType, EVENT_ISLAND_SYSTEM,
 };
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
-    configure_island_window, hwnd_from_raw, DEFAULT_TOP_MARGIN_PX,
+    configure_island_window_for_monitor, hwnd_from_raw, DEFAULT_TOP_MARGIN_PX,
 };
 use crate::storage::maintenance::{clear_cache, factory_reset};
 use crate::storage::repositories::settings::SettingsRepository;
@@ -61,7 +63,15 @@ pub fn validate_and_normalize_setting(key: &str, value: &str) -> Result<String, 
                 )))
             }
         }
-        "spotify_custom_client_id" | "target_monitor_id" => Ok(trimmed.to_owned()),
+        "target_monitor_id" => {
+            if trimmed.is_empty() || trimmed.len() > 128 {
+                return Err(CoreError::Validation(
+                    "target_monitor_id must be between 1 and 128 characters".to_owned(),
+                ));
+            }
+            Ok(trimmed.to_owned())
+        }
+        "spotify_custom_client_id" => Ok(trimmed.to_owned()),
         _ => Ok(trimmed.to_owned()),
     }
 }
@@ -154,12 +164,51 @@ pub async fn settings_update(
         {
             #[cfg(target_os = "windows")]
             if let Ok(margin) = normalized.parse::<i32>() {
+                let target_monitor_id = hydrate_startup_preferences(&state.db).target_monitor_id;
                 if let Some(island) = app.get_webview_window("island") {
                     if let Ok(hwnd) = island.hwnd() {
-                        if let Err(err) =
-                            configure_island_window(hwnd_from_raw(hwnd.0 as isize), margin)
-                        {
+                        if let Err(err) = configure_island_window_for_monitor(
+                            hwnd_from_raw(hwnd.0 as isize),
+                            &target_monitor_id,
+                            margin,
+                        ) {
                             warn!(error = %err, "Failed to reposition island top margin");
+                        }
+                    }
+                }
+            }
+        }
+        "target_monitor_id" => {
+            #[cfg(target_os = "windows")]
+            {
+                let top_margin_px = hydrate_startup_preferences(&state.db).top_margin_px;
+                if let Some(island) = app.get_webview_window("island") {
+                    if let Ok(hwnd) = island.hwnd() {
+                        match configure_island_window_for_monitor(
+                            hwnd_from_raw(hwnd.0 as isize),
+                            &normalized,
+                            top_margin_px,
+                        ) {
+                            Ok(resolved_id) => {
+                                info!(
+                                    requested = %normalized,
+                                    resolved = %resolved_id,
+                                    "Moved Dynamic Island to target monitor"
+                                );
+                                let _ = app.emit(
+                                    EVENT_ISLAND_SYSTEM,
+                                    IslandSystemEvent {
+                                        kind: SystemEventType::GlassModeFallback,
+                                        severity: Some(EventSeverity::Info),
+                                        message: Some(
+                                            "Moved Dynamic Island to selected monitor".to_owned(),
+                                        ),
+                                    },
+                                );
+                            }
+                            Err(err) => {
+                                warn!(error = %err, "Failed to move Dynamic Island to selected monitor");
+                            }
                         }
                     }
                 }
@@ -263,7 +312,11 @@ pub async fn storage_factory_reset(
     #[cfg(target_os = "windows")]
     if let Some(island) = app.get_webview_window("island") {
         if let Ok(hwnd) = island.hwnd() {
-            let _ = configure_island_window(hwnd_from_raw(hwnd.0 as isize), DEFAULT_TOP_MARGIN_PX);
+            let _ = configure_island_window_for_monitor(
+                hwnd_from_raw(hwnd.0 as isize),
+                "PRIMARY",
+                DEFAULT_TOP_MARGIN_PX,
+            );
         }
     }
 

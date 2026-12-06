@@ -5,7 +5,8 @@ use tracing::warn;
 
 use crate::core::{
     AppError, AppResult, CoreError, EffectiveGlassMode, EventSeverity, GlassMode, IslandBounds,
-    IslandSystemEvent, SetGlassModeResponse, SettingCategory, SystemEventType, EVENT_ISLAND_SYSTEM,
+    IslandSystemEvent, MonitorInfo, SetGlassModeResponse, SettingCategory, SystemEventType,
+    EVENT_ISLAND_SYSTEM,
 };
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 use crate::platform::windows::win32_window::DEFAULT_TOP_MARGIN_PX;
@@ -16,11 +17,12 @@ use crate::{tray, AppState};
 pub const MIN_TOP_MARGIN_PX: i32 = 0;
 pub const MAX_TOP_MARGIN_PX: i32 = 64;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartupPreferences {
     pub top_margin_px: i32,
     pub glass_mode: GlassMode,
     pub auto_start: bool,
+    pub target_monitor_id: String,
 }
 
 pub fn glass_mode_to_str(mode: GlassMode) -> &'static str {
@@ -71,10 +73,19 @@ pub fn hydrate_startup_preferences(db: &Database) -> StartupPreferences {
         })
         .unwrap_or(false);
 
+    let target_monitor_id = repo
+        .get_by_key("target_monitor_id")
+        .ok()
+        .flatten()
+        .map(|s| s.value.trim().trim_matches('"').to_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "PRIMARY".to_owned());
+
     StartupPreferences {
         top_margin_px,
         glass_mode,
         auto_start,
+        target_monitor_id,
     }
 }
 
@@ -176,6 +187,37 @@ pub fn set_glass_mode(
     emit_glass_mode_event(&app, &response);
     tray::sync_eco_menu_checked(&app, mode == GlassMode::Eco);
     Ok(response)
+}
+
+async fn enumerate_monitors_dto() -> AppResult<Vec<MonitorInfo>> {
+    #[cfg(target_os = "windows")]
+    {
+        let descriptors = tokio::task::spawn_blocking(
+            crate::platform::windows::monitors::enumerate_physical_monitors,
+        )
+        .await
+        .map_err(|err| {
+            AppError::from(CoreError::Internal(format!("spawn_blocking failed: {err}")))
+        })?
+        .map_err(AppError::from)?;
+        Ok(descriptors.into_iter().map(|d| d.info).collect())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(Vec::new())
+    }
+}
+
+/// Lists all connected physical monitors with Per-Monitor DPI v2 scale factors (`FR-A06`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_monitors() -> AppResult<Vec<MonitorInfo>> {
+    enumerate_monitors_dto().await
+}
+
+/// Alias for `list_monitors` matching `get_monitors` callers.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_monitors() -> AppResult<Vec<MonitorInfo>> {
+    enumerate_monitors_dto().await
 }
 
 #[cfg(test)]

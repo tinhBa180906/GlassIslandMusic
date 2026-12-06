@@ -33,7 +33,7 @@ use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::smtc::spawn_smtc_bridge;
 #[cfg(target_os = "windows")]
-use crate::platform::windows::win32_window::{configure_island_window, hwnd_from_raw};
+use crate::platform::windows::win32_window::{configure_island_window_for_monitor, hwnd_from_raw};
 use crate::playback::{PlaybackOrchestrator, TauriPlaybackEventSink};
 use crate::providers::{
     AccountService, CrossMatcher, LibrespotPcmStreamer, LrclibClient, ProviderRegistry,
@@ -239,9 +239,11 @@ pub fn run() {
                 match island_window.hwnd() {
                     Ok(hwnd) => {
                         let hwnd_raw = hwnd.0 as isize;
-                        if let Err(err) =
-                            configure_island_window(hwnd_from_raw(hwnd_raw), prefs.top_margin_px)
-                        {
+                        if let Err(err) = configure_island_window_for_monitor(
+                            hwnd_from_raw(hwnd_raw),
+                            &prefs.target_monitor_id,
+                            prefs.top_margin_px,
+                        ) {
                             error!(error = %err, "Failed to configure island Win32 styles");
                         }
                         let state = app.state::<AppState>();
@@ -304,6 +306,8 @@ pub fn run() {
             commands::ping,
             commands::window::update_island_bounds,
             commands::window::set_glass_mode,
+            commands::window::list_monitors,
+            commands::window::get_monitors,
             commands::audio::subscribe_fft_channel,
             commands::graphics::subscribe_dxgi_channel,
             commands::graphics::unsubscribe_dxgi_channel,

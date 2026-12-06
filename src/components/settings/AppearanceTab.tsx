@@ -1,4 +1,4 @@
-import { Monitor, Sparkles } from "lucide-react";
+import { Monitor, RefreshCw, Sparkles } from "lucide-react";
 import { useSettingsStore } from "../../store";
 import type { GlassMode } from "../../types";
 
@@ -14,15 +14,24 @@ const GLASS_MODES: ReadonlyArray<{
 
 export function AppearanceTab() {
   const settings = useSettingsStore((s) => s.settings);
+  const monitors = useSettingsStore((s) => s.monitors);
+  const busyAction = useSettingsStore((s) => s.busyAction);
   const dxgiSupported = useSettingsStore((s) => s.dxgiSupported);
   const saveSetting = useSettingsStore((s) => s.saveSetting);
+  const refreshMonitors = useSettingsStore((s) => s.refreshMonitors);
 
   const glassMode = (settings["glass_mode"] ?? "AUTO").toUpperCase() as GlassMode;
   const topMarginPx = Number.parseInt(settings["top_margin_px"] ?? "8", 10) || 0;
+  const targetMonitorId = settings["target_monitor_id"] ?? "PRIMARY";
   const fullscreenHide = (settings["fullscreen_hide"] ?? "true") === "true";
   const autoStart = (settings["auto_start"] ?? "false") === "true";
   const scAutoCrossmatch =
     (settings["sc_preview_auto_crossmatch"] ?? "false") === "true";
+  const isRefreshingMonitors = busyAction === "monitors:refresh";
+  const isTargetMonitorMissing =
+    targetMonitorId !== "PRIMARY" &&
+    monitors.length > 0 &&
+    !monitors.some((m) => m.monitor_id === targetMonitorId);
 
   return (
     <div className="flex flex-col gap-5">
@@ -87,7 +96,7 @@ export function AppearanceTab() {
           <div>
             <h3 className="text-sm font-medium text-white">Top Screen Margin</h3>
             <p className="text-[11px] text-slate-300">
-              Vertical offset from the top bezel of your primary monitor.
+              Vertical offset from the top bezel of your selected monitor.
             </p>
           </div>
           <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs font-semibold text-sky-300">
@@ -135,17 +144,70 @@ export function AppearanceTab() {
         />
       </section>
 
-      {/* Multi-Monitor Info Card (WBS-4.3) */}
-      <section className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-        <Monitor className="h-5 w-5 shrink-0 text-slate-400" />
-        <div>
-          <p className="text-xs font-medium text-white">
-            Display &amp; Multi-Monitor
-          </p>
-          <p className="text-[11px] text-slate-300">
-            Primary Monitor — Multi-Monitor &amp; Per-Monitor DPI selector
-            arrives in WBS-4.3.
-          </p>
+      {/* Multi-Monitor & Per-Monitor DPI Selector (WBS-4.3) */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Monitor className="h-4 w-4 shrink-0 text-sky-300" />
+            <div>
+              <h3 className="text-sm font-medium text-white">Target Monitor</h3>
+              <p className="text-[11px] text-slate-300">
+                Choose which display hosts the Dynamic Island. Automatically falls
+                back to Primary if disconnected.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={isRefreshingMonitors}
+            onClick={() => void refreshMonitors()}
+            aria-label="Refresh connected monitors"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${isRefreshingMonitors ? "animate-spin" : ""}`}
+            />
+            Refresh
+          </button>
+        </div>
+
+        <div className="mt-3 flex flex-col gap-2">
+          <select
+            aria-label="Target Monitor"
+            value={targetMonitorId}
+            onChange={(e) =>
+              void saveSetting("target_monitor_id", e.target.value, "SYS")
+            }
+            className="w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none transition-colors focus:border-sky-400"
+          >
+            <option value="PRIMARY">Primary Monitor (Auto)</option>
+            {monitors.map((monitor) => (
+              <option key={monitor.monitor_id} value={monitor.monitor_id}>
+                {monitor.name} — {monitor.width_px}×{monitor.height_px} (
+                {Math.round(monitor.dpi_scale * 100)}% DPI)
+                {monitor.is_primary ? " [Primary]" : ""}
+              </option>
+            ))}
+            {isTargetMonitorMissing ? (
+              <option value={targetMonitorId}>
+                {targetMonitorId} (Disconnected — using Primary)
+              </option>
+            ) : null}
+          </select>
+
+          {monitors.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {monitors.map((monitor) => (
+                <span
+                  key={monitor.monitor_id}
+                  className="rounded-md bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-300"
+                >
+                  {monitor.name}: {monitor.width_px}×{monitor.height_px} @{" "}
+                  {Math.round(monitor.dpi_scale * 100)}%
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
       </section>
     </div>

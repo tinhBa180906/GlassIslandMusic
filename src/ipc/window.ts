@@ -1,4 +1,9 @@
-import type { GlassMode, IslandBounds, SetGlassModeResponse } from "../types";
+import type {
+  GlassMode,
+  IslandBounds,
+  MonitorInfo,
+  SetGlassModeResponse,
+} from "../types";
 import { invokeCommand } from "./client";
 
 export async function updateIslandBounds(bounds: IslandBounds): Promise<void> {
@@ -16,4 +21,8 @@ export async function setGlassMode(mode: GlassMode): Promise<SetGlassModeRespons
     "set_glass_mode",
     { mode },
   );
+}
+
+export async function getMonitors(): Promise<MonitorInfo[]> {
+  return invokeCommand<MonitorInfo[]>("list_monitors");
 }

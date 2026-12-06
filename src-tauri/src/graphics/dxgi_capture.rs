@@ -123,7 +123,7 @@ mod windows_dxgi {
     use tracing::{debug, info, warn};
     use windows::core::Interface;
     use windows::Win32::Foundation::RECT;
-    use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+    use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
     use windows::Win32::Graphics::Direct3D11::{
         D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D, D3D11_BOX,
         D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAPPED_SUBRESOURCE,
@@ -131,8 +131,9 @@ mod windows_dxgi {
     };
     use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
     use windows::Win32::Graphics::Dxgi::{
-        IDXGIDevice, IDXGIOutput1, IDXGIOutputDuplication, DXGI_ERROR_ACCESS_LOST,
-        DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO,
+        CreateDXGIFactory1, IDXGIAdapter, IDXGIAdapter1, IDXGIFactory1, IDXGIOutput1,
+        IDXGIOutputDuplication, DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_WAIT_TIMEOUT,
+        DXGI_OUTDUPL_FRAME_INFO,
     };
 
     use super::{DxgiCaptureController, DxgiSink};
@@ -387,14 +388,66 @@ mod windows_dxgi {
         let center_x = win_x + win_w / 2;
         let center_y = win_y + win_h / 2;
 
+        // SAFETY: `CreateDXGIFactory1` creates a read-only DXGI 1.1 factory to enumerate all
+        // GPU adapters (iGPU + dGPU on hybrid laptops, `RSK-09`) and their attached outputs.
+        let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }
+            .map_err(|err| CoreError::Dxgi(format!("CreateDXGIFactory1 failed: {err}")))?;
+
+        let mut chosen: Option<(IDXGIAdapter1, IDXGIOutput1, RECT)> = None;
+        let mut fallback_first: Option<(IDXGIAdapter1, IDXGIOutput1, RECT)> = None;
+
+        for adapter_idx in 0u32..16 {
+            // SAFETY: `factory` is valid; `EnumAdapters1` returns `DXGI_ERROR_NOT_FOUND` at end.
+            let Ok(adapter) = (unsafe { factory.EnumAdapters1(adapter_idx) }) else {
+                break;
+            };
+            for output_idx in 0u32..16 {
+                // SAFETY: `adapter` is valid; `EnumOutputs` returns `DXGI_ERROR_NOT_FOUND` at end.
+                let Ok(output) = (unsafe { adapter.EnumOutputs(output_idx) }) else {
+                    break;
+                };
+                // SAFETY: `output` is a valid COM interface returned by `EnumOutputs`.
+                let Ok(desc) = (unsafe { output.GetDesc() }) else {
+                    continue;
+                };
+                let Ok(output1) = output.cast::<IDXGIOutput1>() else {
+                    continue;
+                };
+                let r = desc.DesktopCoordinates;
+                if fallback_first.is_none() {
+                    fallback_first = Some((adapter.clone(), output1.clone(), r));
+                }
+                if center_x >= r.left
+                    && center_x < r.right
+                    && center_y >= r.top
+                    && center_y < r.bottom
+                {
+                    chosen = Some((adapter, output1, r));
+                    break;
+                }
+            }
+            if chosen.is_some() {
+                break;
+            }
+        }
+
+        let (owning_adapter, output1, output_rect) = chosen
+            .or(fallback_first)
+            .ok_or_else(|| CoreError::Dxgi("No DXGI output found on any adapter".to_owned()))?;
+
+        let base_adapter: IDXGIAdapter = owning_adapter
+            .cast()
+            .map_err(|err| CoreError::Dxgi(format!("Cast IDXGIAdapter failed: {err}")))?;
+
         let mut device_opt: Option<ID3D11Device> = None;
         let mut context_opt: Option<ID3D11DeviceContext> = None;
 
-        // SAFETY: Standard D3D11 hardware device creation with valid stack out-pointers.
+        // SAFETY: Passing a non-null `IDXGIAdapter` with `D3D_DRIVER_TYPE_UNKNOWN` creates the
+        // D3D11 device on the exact GPU owning `output1` (fixes hybrid iGPU+dGPU `DuplicateOutput`).
         unsafe {
             D3D11CreateDevice(
-                None,
-                D3D_DRIVER_TYPE_HARDWARE,
+                Some(&base_adapter),
+                D3D_DRIVER_TYPE_UNKNOWN,
                 windows::Win32::Foundation::HMODULE::default(),
                 D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                 None,
@@ -411,45 +464,7 @@ mod windows_dxgi {
         let context = context_opt
             .ok_or_else(|| CoreError::Dxgi("D3D11CreateDevice returned null context".to_owned()))?;
 
-        let dxgi_device: IDXGIDevice = device
-            .cast()
-            .map_err(|err| CoreError::Dxgi(format!("Cast IDXGIDevice failed: {err}")))?;
-
-        // SAFETY: `dxgi_device` is a valid live COM interface owned by `device`.
-        let adapter = unsafe { dxgi_device.GetAdapter() }
-            .map_err(|err| CoreError::Dxgi(format!("IDXGIDevice::GetAdapter failed: {err}")))?;
-
-        let mut chosen_output: Option<(IDXGIOutput1, RECT)> = None;
-        let mut first_output: Option<(IDXGIOutput1, RECT)> = None;
-
-        for idx in 0u32..16 {
-            // SAFETY: `adapter` is valid; `EnumOutputs` returns `DXGI_ERROR_NOT_FOUND` at end.
-            let Ok(output) = (unsafe { adapter.EnumOutputs(idx) }) else {
-                break;
-            };
-            // SAFETY: `output` is a valid COM interface returned by `EnumOutputs`.
-            let Ok(desc) = (unsafe { output.GetDesc() }) else {
-                continue;
-            };
-            let Ok(output1) = output.cast::<IDXGIOutput1>() else {
-                continue;
-            };
-            let r = desc.DesktopCoordinates;
-            if first_output.is_none() {
-                first_output = Some((output1.clone(), r));
-            }
-            if center_x >= r.left && center_x < r.right && center_y >= r.top && center_y < r.bottom
-            {
-                chosen_output = Some((output1, r));
-                break;
-            }
-        }
-
-        let (output1, output_rect) = chosen_output
-            .or(first_output)
-            .ok_or_else(|| CoreError::Dxgi("No DXGI output found on active adapter".to_owned()))?;
-
-        // SAFETY: `output1` and `device` are valid COM interfaces on the same DXGI adapter.
+        // SAFETY: `output1` and `device` belong to the exact same `owning_adapter`.
         let duplication = unsafe { output1.DuplicateOutput(&device) }
             .map_err(|err| CoreError::Dxgi(format!("DuplicateOutput failed: {err}")))?;
 

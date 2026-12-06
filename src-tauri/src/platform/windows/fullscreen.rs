@@ -78,27 +78,52 @@ pub fn classify_fullscreen(
     fg_covers_monitor: bool,
     fg_is_borderless_or_popup: bool,
 ) -> bool {
+    should_hide_for_fullscreen_context(
+        false,
+        quns_is_fullscreen,
+        fg_is_own_window,
+        fg_class_name,
+        fg_covers_monitor,
+        fg_is_borderless_or_popup,
+        true,
+    )
+}
+
+/// Monitor-scoped fullscreen classifier (`WBS-4.3`):
+/// - Never hides for GlassIsland's own windows or Windows desktop shell classes.
+/// - Hides globally during `QUNS_PRESENTATION_MODE`.
+/// - Otherwise hides ONLY when the fullscreen foreground window is on the same monitor as the Island.
+pub fn should_hide_for_fullscreen_context(
+    quns_is_presentation_mode: bool,
+    quns_is_fullscreen: bool,
+    fg_is_own_window: bool,
+    fg_class_name: &str,
+    fg_covers_monitor: bool,
+    fg_is_borderless_or_popup: bool,
+    fg_on_same_monitor_as_island: bool,
+) -> bool {
     if fg_is_own_window || is_desktop_shell_class(fg_class_name) {
         return false;
     }
-    quns_is_fullscreen || (fg_covers_monitor && fg_is_borderless_or_popup)
+    if quns_is_presentation_mode {
+        return true;
+    }
+    fg_on_same_monitor_as_island
+        && (quns_is_fullscreen || (fg_covers_monitor && fg_is_borderless_or_popup))
 }
 
 #[cfg(target_os = "windows")]
 fn detect_fullscreen_now(island_hwnd_raw: isize, settings_hwnd_raw: Option<isize>) -> bool {
     // SAFETY: `SHQueryUserNotificationState` is a passive read-only Win32 shell query.
-    let quns_is_fullscreen = unsafe { SHQueryUserNotificationState() }
-        .map(|state| {
-            state == QUNS_BUSY
-                || state == QUNS_RUNNING_D3D_FULL_SCREEN
-                || state == QUNS_PRESENTATION_MODE
-        })
-        .unwrap_or(false);
+    let quns_state = unsafe { SHQueryUserNotificationState() }.ok();
+    let quns_is_presentation_mode = quns_state == Some(QUNS_PRESENTATION_MODE);
+    let quns_is_fullscreen =
+        quns_state == Some(QUNS_BUSY) || quns_state == Some(QUNS_RUNNING_D3D_FULL_SCREEN);
 
     // SAFETY: `GetForegroundWindow` returns the current foreground HWND or null.
     let fg_hwnd = unsafe { GetForegroundWindow() };
     if fg_hwnd.0.is_null() {
-        return quns_is_fullscreen;
+        return quns_is_presentation_mode;
     }
 
     let fg_raw = fg_hwnd.0 as isize;
@@ -121,12 +146,23 @@ fn detect_fullscreen_now(island_hwnd_raw: isize, settings_hwnd_raw: Option<isize
     }
 
     let (fg_covers_monitor, fg_is_borderless_or_popup) = inspect_foreground_geometry(fg_hwnd);
-    classify_fullscreen(
+
+    // SAFETY: `MonitorFromWindow` is a read-only Win32 query returning an `HMONITOR`.
+    let fg_on_same_monitor = unsafe {
+        let fg_mon = MonitorFromWindow(fg_hwnd, MONITOR_DEFAULTTONEAREST);
+        let island_mon =
+            MonitorFromWindow(hwnd_from_raw(island_hwnd_raw), MONITOR_DEFAULTTONEAREST);
+        fg_mon == island_mon
+    };
+
+    should_hide_for_fullscreen_context(
+        quns_is_presentation_mode,
         quns_is_fullscreen,
         fg_is_own,
         &class_name,
         fg_covers_monitor,
         fg_is_borderless_or_popup,
+        fg_on_same_monitor,
     )
 }
 
@@ -308,5 +344,41 @@ mod tests {
 
         // GlassIsland's own window -> always false
         assert!(!classify_fullscreen(true, true, "WRY_WEBVIEW", true, true));
+    }
+
+    #[test]
+    fn scopes_fullscreen_auto_hide_to_island_monitor_except_presentation_mode() {
+        // Fullscreen game on Monitor A (same monitor as Island) -> hide
+        assert!(should_hide_for_fullscreen_context(
+            false,
+            true,
+            false,
+            "UnrealWindow",
+            true,
+            true,
+            true
+        ));
+
+        // Fullscreen game on Monitor B (different monitor from Island) -> stay visible!
+        assert!(!should_hide_for_fullscreen_context(
+            false,
+            true,
+            false,
+            "UnrealWindow",
+            true,
+            true,
+            false
+        ));
+
+        // Global presentation mode -> hide regardless of monitor
+        assert!(should_hide_for_fullscreen_context(
+            true,
+            false,
+            false,
+            "screenClass",
+            true,
+            true,
+            false
+        ));
     }
 }

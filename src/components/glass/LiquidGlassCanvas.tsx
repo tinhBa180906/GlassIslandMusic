@@ -1,6 +1,10 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { useAdaptiveContrast } from "../../hooks/useAdaptiveContrast";
-import { subscribeDxgiChannel, type DxgiSubscribeStatus } from "../../ipc";
+import {
+  subscribeDxgiChannel,
+  subscribeEvent,
+  type DxgiSubscribeStatus,
+} from "../../ipc";
 import type { SplitBlobUniforms } from "../island/splitPillLogic";
 import {
   LiquidGlassRenderer,
@@ -73,6 +77,7 @@ export function LiquidGlassCanvas({
     let rafId: number | null = null;
     let lastTickMs = performance.now();
     let unsubscribeDxgi: (() => void) | null = null;
+    let unlistenSystemEvent: (() => void) | null = null;
 
     const handleContextLost = (event: Event) => {
       event.preventDefault();
@@ -136,6 +141,26 @@ export function LiquidGlassCanvas({
     window.addEventListener("resize", handleResize);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
+    subscribeEvent("island:system_event", () => {
+      if (!disposed) {
+        renderer?.resize(
+          LOGICAL_WIDTH,
+          LOGICAL_HEIGHT,
+          window.devicePixelRatio || 1,
+        );
+      }
+    })
+      .then((unlisten) => {
+        if (disposed) {
+          unlisten();
+          return;
+        }
+        unlistenSystemEvent = unlisten;
+      })
+      .catch(() => {
+        // Non-Tauri browser preview environment
+      });
+
     subscribeDxgiChannel((frame) => {
       if (disposed) {
         return;
@@ -175,6 +200,10 @@ export function LiquidGlassCanvas({
       if (unsubscribeDxgi) {
         unsubscribeDxgi();
         unsubscribeDxgi = null;
+      }
+      if (unlistenSystemEvent) {
+        unlistenSystemEvent();
+        unlistenSystemEvent = null;
       }
       canvas.removeEventListener("webglcontextlost", handleContextLost);
       canvas.removeEventListener("webglcontextrestored", handleContextRestored);

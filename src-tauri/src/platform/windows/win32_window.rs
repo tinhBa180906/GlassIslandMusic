@@ -25,6 +25,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 #[cfg(target_os = "windows")]
 use crate::core::CoreError;
+#[cfg(target_os = "windows")]
+use crate::platform::windows::monitors::{enumerate_physical_monitors, resolve_target_monitor};
 
 pub const ISLAND_WINDOW_LOGICAL_WIDTH: f64 = 560.0;
 pub const ISLAND_WINDOW_LOGICAL_HEIGHT: f64 = 280.0;
@@ -65,6 +67,15 @@ pub fn hwnd_from_raw(hwnd_raw: isize) -> HWND {
 
 #[cfg(target_os = "windows")]
 pub fn configure_island_window(hwnd: HWND, top_margin_px: i32) -> Result<(), CoreError> {
+    configure_island_window_for_monitor(hwnd, "PRIMARY", top_margin_px).map(|_| ())
+}
+
+#[cfg(target_os = "windows")]
+pub fn configure_island_window_for_monitor(
+    hwnd: HWND,
+    target_monitor_id: &str,
+    top_margin_px: i32,
+) -> Result<String, CoreError> {
     let required_ex_styles = (WS_EX_LAYERED.0
         | WS_EX_TRANSPARENT.0
         | WS_EX_NOACTIVATE.0
@@ -79,8 +90,34 @@ pub fn configure_island_window(hwnd: HWND, top_margin_px: i32) -> Result<(), Cor
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, updated);
     }
 
-    let dpi_scale = query_dpi_scale(hwnd);
+    if let Ok(monitors) = enumerate_physical_monitors() {
+        if let Some(target) = resolve_target_monitor(&monitors, target_monitor_id) {
+            let (phys_x, phys_y, phys_w, phys_h) = compute_centered_top_origin(
+                target.left,
+                target.top,
+                target.info.width_px as i32,
+                target.info.dpi_scale,
+                top_margin_px,
+            );
+            // SAFETY: `hwnd` is valid; positioning with HWND_TOPMOST and SWP_NOACTIVATE avoids focus steal.
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    Some(HWND_TOPMOST),
+                    phys_x,
+                    phys_y,
+                    phys_w,
+                    phys_h,
+                    SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                )
+            }
+            .map_err(|err| CoreError::Win32(format!("SetWindowPos failed: {err}")))?;
+            return Ok(target.info.monitor_id.clone());
+        }
+    }
 
+    // Fallback to MonitorFromWindow if EnumDisplayMonitors returned empty
+    let dpi_scale = query_dpi_scale(hwnd);
     let mut monitor_info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -115,7 +152,9 @@ pub fn configure_island_window(hwnd: HWND, top_margin_px: i32) -> Result<(), Cor
             SWP_NOACTIVATE | SWP_FRAMECHANGED,
         )
     }
-    .map_err(|err| CoreError::Win32(format!("SetWindowPos failed: {err}")))
+    .map_err(|err| CoreError::Win32(format!("SetWindowPos failed: {err}")))?;
+
+    Ok("PRIMARY".to_owned())
 }
 
 #[cfg(target_os = "windows")]
@@ -285,6 +324,25 @@ mod tests {
         let (x, y, w, h) = compute_centered_top_origin(-1920, -100, 1920, 1.0, 8);
         assert_eq!((w, h), (560, 280));
         assert_eq!((x, y), (-1240, -92));
+    }
+
+    #[test]
+    fn centers_window_across_heterogeneous_multi_monitor_dpi_topology() {
+        // Primary 1920x1080 @ 100% (x = 0)
+        assert_eq!(
+            compute_centered_top_origin(0, 0, 1920, 1.0, 8),
+            (680, 8, 560, 280)
+        );
+        // Right 4K 3840x2160 @ 150% (x = 1920, y = 0)
+        assert_eq!(
+            compute_centered_top_origin(1920, 0, 3840, 1.5, 8),
+            (1920 + (3840 - 840) / 2, 12, 840, 420)
+        );
+        // Left QHD 2560x1440 @ 125% (x = -2560, y = -180)
+        assert_eq!(
+            compute_centered_top_origin(-2560, -180, 2560, 1.25, 8),
+            (-2560 + (2560 - 700) / 2, -170, 700, 350)
+        );
     }
 
     #[test]

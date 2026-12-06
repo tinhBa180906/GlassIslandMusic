@@ -6,6 +6,7 @@ import {
   factoryResetStorage,
   getAllSettings,
   getLibraryPlaylists,
+  getMonitors,
   getPlaylistTracks,
   listConnectedAccounts,
   normalizeAppError,
@@ -19,6 +20,7 @@ import type {
   AppError,
   AuthConnectProviderRequest,
   HotkeyBinding,
+  MonitorInfo,
   ProviderAccount,
   ProviderKind,
   SettingCategory,
@@ -33,6 +35,7 @@ interface SettingsStoreState {
   activeTab: SettingsTabId;
   settings: Record<string, string>;
   hotkeys: HotkeyBinding[];
+  monitors: MonitorInfo[];
   dxgiSupported: boolean;
   accounts: ProviderAccount[];
   playlists: UnifiedPlaylist[];
@@ -45,6 +48,7 @@ interface SettingsStoreState {
   setActiveTab: (tab: SettingsTabId) => void;
   clearFeedback: () => void;
   hydrateAll: () => Promise<void>;
+  refreshMonitors: () => Promise<void>;
   saveSetting: (
     key: string,
     value: string,
@@ -69,6 +73,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   activeTab: "ACCOUNTS",
   settings: {},
   hotkeys: [],
+  monitors: [],
   dxgiSupported: true,
   accounts: [],
   playlists: [],
@@ -84,14 +89,16 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   hydrateAll: async () => {
     set({ isLoading: true, lastError: null });
     try {
-      const [bundle, accounts, playlists] = await Promise.all([
+      const [bundle, accounts, playlists, monitors] = await Promise.all([
         getAllSettings(),
         listConnectedAccounts(),
         getLibraryPlaylists({ includeTracks: false }),
+        getMonitors().catch(() => [] as MonitorInfo[]),
       ]);
       set({
         settings: bundle.settings,
         hotkeys: bundle.hotkeys,
+        monitors,
         dxgiSupported: bundle.dxgi_supported,
         accounts,
         playlists,
@@ -100,6 +107,23 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     } catch (err: unknown) {
       set({
         isLoading: false,
+        lastError: normalizeAppError(err),
+      });
+    }
+  },
+
+  refreshMonitors: async () => {
+    set({ busyAction: "monitors:refresh", lastError: null });
+    try {
+      const monitors = await getMonitors();
+      set({
+        monitors,
+        busyAction: null,
+        statusMessage: `Detected ${monitors.length} connected display${monitors.length === 1 ? "" : "s"}.`,
+      });
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
         lastError: normalizeAppError(err),
       });
     }
