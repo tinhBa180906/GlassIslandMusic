@@ -75,6 +75,10 @@ export interface LyricsFetchRequest {
 export interface AuthConnectProviderRequest {
   provider: ProviderKind;
   custom_client_id?: string;
+  session_cookie?: string;
+  profile_url?: string;
+  oauth_token?: string;
+  display_name?: string;
 }
 
 export interface AuthConnectProviderResponse {

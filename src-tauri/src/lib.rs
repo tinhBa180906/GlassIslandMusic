@@ -33,12 +33,15 @@ use crate::platform::windows::smtc::spawn_smtc_bridge;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{configure_island_window, hwnd_from_raw};
 use crate::playback::{PlaybackOrchestrator, TauriPlaybackEventSink};
-use crate::providers::{ProviderRegistry, SoundCloudProvider, YtDlpFallback, YtmProvider};
+use crate::providers::{
+    AccountService, ProviderRegistry, SoundCloudProvider, YtDlpFallback, YtmProvider,
+};
 use crate::storage::{Database, DpapiVault, SecretVault};
 
 pub struct AppState {
     pub db: Arc<Database>,
     pub vault: Arc<dyn SecretVault>,
+    pub accounts: Arc<AccountService>,
     pub providers: Arc<ProviderRegistry>,
     pub audio_engine: Arc<AudioEngine>,
     pub fft_analyzer: Arc<FftAnalyzer>,
@@ -59,6 +62,7 @@ pub fn run() {
             MacosLauncher::LaunchAgent,
             None,
         ))
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let db_dir = app.path().app_local_data_dir()?;
             let db_path = db_dir.join("app.db");
@@ -122,6 +126,14 @@ pub fn run() {
             )));
             let providers = Arc::new(registry);
 
+            let vault: Arc<dyn SecretVault> = Arc::new(DpapiVault::new());
+            let accounts = Arc::new(AccountService::new(
+                Arc::clone(&db),
+                Arc::clone(&vault),
+                http_client.clone(),
+                shutdown_token.clone(),
+            ));
+
             let event_sink = Arc::new(TauriPlaybackEventSink::new(app.handle().clone()));
             let orchestrator = PlaybackOrchestrator::new(
                 Arc::clone(&audio_engine),
@@ -160,7 +172,8 @@ pub fn run() {
 
             let app_state = AppState {
                 db,
-                vault: Arc::new(DpapiVault::new()),
+                vault,
+                accounts,
                 providers,
                 audio_engine,
                 fft_analyzer,
@@ -263,7 +276,12 @@ pub fn run() {
             commands::playback::queue_get,
             commands::playback::queue_play_item,
             commands::playback::toggle_like_track,
-            commands::search::search_unified
+            commands::search::search_unified,
+            commands::auth::auth_connect_provider,
+            commands::auth::auth_disconnect,
+            commands::auth::auth_list_accounts,
+            commands::auth::library_get_playlists,
+            commands::auth::library_sync_playlists
         ]);
 
     match builder.build(tauri::generate_context!()) {
