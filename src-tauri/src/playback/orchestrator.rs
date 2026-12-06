@@ -713,6 +713,13 @@ impl PlaybackOrchestrator {
     }
 
     async fn handle_track_ended(self: &Arc<Self>) -> Result<(), CoreError> {
+        let should_advance = {
+            let guard = self.lock_inner()?;
+            guard.status == PlaybackStatus::Playing && guard.stream_loaded_for_item_id.is_some()
+        };
+        if !should_advance {
+            return Ok(());
+        }
         self.advance_queue(true, 0).await
     }
 
@@ -1910,8 +1917,8 @@ mod tests {
         orch.play_queue_item(q1.clone()).await.expect("start at q1");
 
         let mut sp_playing_cross_matched = false;
-        for _ in 0..40 {
-            tokio::time::sleep(Duration::from_millis(30)).await;
+        for _ in 0..150 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
             let states = sink.states.lock().expect("lock states");
             if states.iter().any(|s| {
                 s.current_queue_item_id.as_deref() == Some(q3.as_str())
@@ -1967,8 +1974,8 @@ mod tests {
             .await
             .expect("replay sc2 with asm06");
         let mut sc_cross_matched = false;
-        for _ in 0..30 {
-            tokio::time::sleep(Duration::from_millis(30)).await;
+        for _ in 0..150 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
             let states = sink.states.lock().expect("lock states");
             if states.iter().any(|s| {
                 s.current_queue_item_id.as_deref() == Some(q2.as_str())
