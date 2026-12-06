@@ -22,6 +22,11 @@ import {
 import { ExpandedView } from "./ExpandedView";
 import { ExtendedView } from "./ExtendedView";
 import { PeekView } from "./PeekView";
+import { SplitPill } from "./SplitPill";
+import {
+  SPLIT_PILL_RADIUS,
+  type SplitBlobUniforms,
+} from "./splitPillLogic";
 
 export function DynamicIsland() {
   const pillRef = useRef<HTMLDivElement | null>(null);
@@ -37,6 +42,7 @@ export function DynamicIsland() {
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
   const liquidFrameReady = useUiStore((s) => s.liquidFrameReady);
   const systemNotice = useUiStore((s) => s.systemNotice);
+  const splitActivity = useUiStore((s) => s.splitActivity);
 
   const setIslandState = useUiStore((s) => s.setIslandState);
   const openPanel = useUiStore((s) => s.openPanel);
@@ -44,6 +50,7 @@ export function DynamicIsland() {
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
   const setEcoModeActive = useUiStore((s) => s.setEcoModeActive);
   const setLiquidFrameReady = useUiStore((s) => s.setLiquidFrameReady);
+  const triggerSplitActivity = useUiStore((s) => s.triggerSplitActivity);
 
   const snapshot = usePlaybackStore((s) => s.snapshot);
   const control = usePlaybackStore((s) => s.control);
@@ -63,6 +70,13 @@ export function DynamicIsland() {
     height: dims.height,
     borderRadius: dims.borderRadius,
   });
+  const splitGeometryRef = useRef<SplitBlobUniforms>({
+    active: 0,
+    centerX: 390,
+    centerY: 24,
+    radius: SPLIT_PILL_RADIUS,
+  });
+  const prevQueueItemIdRef = useRef<string | null>(null);
   const pointerRef = useRef<PointerState>({ x: 280, y: 20, active: false });
   const colorsRef = useRef<LiquidGlassColors>({
     dominantHex: theme.dominantColor,
@@ -162,6 +176,25 @@ export function DynamicIsland() {
     };
   }, []);
 
+  // Trigger TRACK_CHANGE Split Activity Pill on track transitions (never on initial startup hydration)
+  useEffect(() => {
+    const nextId = snapshot.current_queue_item_id;
+    const prevId = prevQueueItemIdRef.current;
+    prevQueueItemIdRef.current = nextId;
+    if (prevId !== null && nextId !== null && prevId !== nextId) {
+      triggerSplitActivity({
+        kind: "TRACK_CHANGE",
+        label: snapshot.current_track?.title,
+        accentHex: theme.dominantColor,
+      });
+    }
+  }, [
+    snapshot.current_queue_item_id,
+    snapshot.current_track?.title,
+    theme.dominantColor,
+    triggerSplitActivity,
+  ]);
+
   // Esc key collapses EXTENDED -> COMPACT and immediately releases keyboard focus (FR-A03)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -255,10 +288,21 @@ export function DynamicIsland() {
 
   const handleVolumeChange = (volumePct: number) => {
     void control("VOLUME", { volumePct });
+    triggerSplitActivity({
+      kind: volumePct === 0 ? "MUTE" : "VOLUME",
+      label: `${Math.round(volumePct)}%`,
+      accentHex: volumePct === 0 ? "#FB7185" : "#38BDF8",
+    });
   };
 
   const handleToggleMute = () => {
+    const nextMuted = !snapshot.is_muted;
     void control("MUTE_TOGGLE");
+    triggerSplitActivity({
+      kind: nextMuted ? "MUTE" : "VOLUME",
+      label: nextMuted ? "Muted" : `${snapshot.volume_pct}%`,
+      accentHex: nextMuted ? "#FB7185" : "#38BDF8",
+    });
   };
 
   const handleToggleShuffle = () => {
@@ -270,7 +314,13 @@ export function DynamicIsland() {
   };
 
   const handleToggleLike = () => {
+    const willLike = !snapshot.current_track?.is_liked;
     void toggleLikeCurrent();
+    triggerSplitActivity({
+      kind: willLike ? "LIKE" : "UNLIKE",
+      label: willLike ? "Liked" : "Removed",
+      accentHex: willLike ? "#FB7185" : "#94A3B8",
+    });
   };
 
   const showLiquidSurface = !ecoModeActive && liquidFrameReady;
@@ -280,10 +330,19 @@ export function DynamicIsland() {
       <LiquidGlassCanvas
         enabled={!ecoModeActive}
         geometryRef={pillGeometryRef}
+        splitGeometryRef={splitGeometryRef}
         pointerRef={pointerRef}
         colorsRef={colorsRef}
         onFirstFrameReady={handleFirstLiquidFrame}
         onFallbackRequested={handleLiquidFallback}
+      />
+
+      <SplitPill
+        islandState={islandState}
+        activity={splitActivity}
+        useLiquidSdf={showLiquidSurface}
+        pillGeometryRef={pillGeometryRef}
+        splitGeometryRef={splitGeometryRef}
       />
 
       <div
@@ -360,6 +419,7 @@ export function DynamicIsland() {
               <ExtendedView
                 snapshot={snapshot}
                 activePanel={activePanel}
+                splitActivity={splitActivity}
                 onSelectPanel={setActivePanel}
                 onTogglePlay={handleTogglePlay}
                 onPrev={handlePrev}

@@ -1,7 +1,15 @@
 import { create } from "zustand";
+import {
+  SPLIT_PILL_HOLD_MS,
+  type SplitActivityEvent,
+  type SplitActivityPayload,
+} from "../components/island/splitPillLogic";
 
 export type VisibleIslandState = "PEEK" | "COMPACT" | "EXPANDED" | "EXTENDED";
 export type IslandPanelTab = "SEARCH" | "LYRICS" | "QUEUE";
+
+let splitActivitySeq = 0;
+let splitMergeTimer: ReturnType<typeof setTimeout> | null = null;
 
 interface UiStoreState {
   islandState: VisibleIslandState;
@@ -10,6 +18,7 @@ interface UiStoreState {
   ecoModeActive: boolean;
   liquidFrameReady: boolean;
   systemNotice: string | null;
+  splitActivity: SplitActivityEvent | null;
 
   setIslandState: (state: VisibleIslandState) => void;
   openPanel: (panel: IslandPanelTab) => void;
@@ -18,6 +27,8 @@ interface UiStoreState {
   setEcoModeActive: (active: boolean) => void;
   setLiquidFrameReady: (ready: boolean) => void;
   setSystemNotice: (notice: string | null) => void;
+  triggerSplitActivity: (payload: SplitActivityPayload) => void;
+  clearSplitActivity: (expectedId?: number) => void;
 }
 
 export const useUiStore = create<UiStoreState>((set) => ({
@@ -27,6 +38,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   ecoModeActive: false,
   liquidFrameReady: false,
   systemNotice: null,
+  splitActivity: null,
 
   setIslandState: (islandState) =>
     set((state) => ({
@@ -54,4 +66,47 @@ export const useUiStore = create<UiStoreState>((set) => ({
     })),
   setLiquidFrameReady: (liquidFrameReady) => set({ liquidFrameReady }),
   setSystemNotice: (systemNotice) => set({ systemNotice }),
+
+  triggerSplitActivity: (payload) => {
+    splitActivitySeq += 1;
+    const nextId = splitActivitySeq;
+    const nextEvent: SplitActivityEvent = {
+      ...payload,
+      id: nextId,
+      createdAt: Date.now(),
+    };
+
+    if (splitMergeTimer !== null) {
+      clearTimeout(splitMergeTimer);
+      splitMergeTimer = null;
+    }
+
+    set({ splitActivity: nextEvent });
+
+    splitMergeTimer = setTimeout(() => {
+      splitMergeTimer = null;
+      set((state) =>
+        state.splitActivity && state.splitActivity.id === nextId
+          ? { splitActivity: null }
+          : state,
+      );
+    }, SPLIT_PILL_HOLD_MS);
+  },
+
+  clearSplitActivity: (expectedId) => {
+    if (splitMergeTimer !== null) {
+      clearTimeout(splitMergeTimer);
+      splitMergeTimer = null;
+    }
+    set((state) => {
+      if (
+        expectedId !== undefined &&
+        state.splitActivity &&
+        state.splitActivity.id !== expectedId
+      ) {
+        return state;
+      }
+      return { splitActivity: null };
+    });
+  },
 }));

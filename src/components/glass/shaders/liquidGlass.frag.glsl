@@ -46,8 +46,11 @@ float evalSceneSdf(vec2 logicalPos) {
     float dMain = sdRoundedBox(logicalPos - u_pillCenter, halfSize, radius);
 
     if (u_splitActive > 0.001) {
-        float dSplit = length(logicalPos - u_splitCenter) - u_splitRadius;
-        return smin(dMain, dSplit, 10.0 * u_splitActive);
+        // Liquid meniscus: strong 12px bridge mid-detachment, tapering to crisp separation
+        float enterScale = smoothstep(0.0, 0.32, u_splitActive);
+        float meniscusK = mix(12.0, 5.5, smoothstep(0.55, 1.0, u_splitActive)) * enterScale;
+        float dSplit = length(logicalPos - u_splitCenter) - (u_splitRadius * enterScale);
+        return smin(dMain, dSplit, max(meniscusK, 0.001));
     }
     return dMain;
 }

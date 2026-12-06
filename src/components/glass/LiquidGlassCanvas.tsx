@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { useAdaptiveContrast } from "../../hooks/useAdaptiveContrast";
 import { subscribeDxgiChannel, type DxgiSubscribeStatus } from "../../ipc";
+import type { SplitBlobUniforms } from "../island/splitPillLogic";
 import {
   LiquidGlassRenderer,
   type LiquidGlassColors,
@@ -14,6 +15,7 @@ const LOGICAL_HEIGHT = 280;
 interface LiquidGlassCanvasProps {
   enabled: boolean;
   geometryRef: RefObject<PillGeometry>;
+  splitGeometryRef: RefObject<SplitBlobUniforms>;
   pointerRef: RefObject<PointerState>;
   colorsRef: RefObject<LiquidGlassColors>;
   onFirstFrameReady?: () => void;
@@ -30,6 +32,7 @@ interface LiquidGlassCanvasProps {
 export function LiquidGlassCanvas({
   enabled,
   geometryRef,
+  splitGeometryRef,
   pointerRef,
   colorsRef,
   onFirstFrameReady,
@@ -101,6 +104,7 @@ export function LiquidGlassCanvas({
       renderer?.render(
         nowMs,
         geometryRef.current,
+        splitGeometryRef.current,
         pointerRef.current,
         colorsRef.current,
         smoothed,
@@ -178,7 +182,7 @@ export function LiquidGlassCanvas({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       renderer?.dispose();
     };
-  }, [colorsRef, contrast, enabled, geometryRef, pointerRef]);
+  }, [colorsRef, contrast, enabled, geometryRef, pointerRef, splitGeometryRef]);
 
   if (!enabled) {
     return null;

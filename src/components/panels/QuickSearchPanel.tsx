@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { normalizeAppError, searchUnified } from "../../ipc";
-import { usePlaybackStore } from "../../store";
+import { usePlaybackStore, useUiStore } from "../../store";
 import type {
   ProviderKind,
   ProviderSearchError,
@@ -172,6 +172,11 @@ export function QuickSearchPanel({
   const handleAppendQueue = useCallback(
     (track: UnifiedTrack) => {
       void playTrack(track.track_id, { track, replaceQueue: false });
+      useUiStore.getState().triggerSplitActivity({
+        kind: "QUEUE_ADD",
+        label: "Queued",
+        accentHex: "#38BDF8",
+      });
       showQueuedFeedback(track.title);
     },
     [playTrack, showQueuedFeedback],

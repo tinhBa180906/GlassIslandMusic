@@ -1,5 +1,6 @@
 import type { DxgiFrame } from "../../ipc";
 import type { SmoothedContrastState } from "../../hooks/useAdaptiveContrast";
+import type { SplitBlobUniforms } from "../island/splitPillLogic";
 import { parseHexToRgb } from "./adaptiveContrast";
 import fullscreenQuadVert from "./shaders/fullscreenQuad.vert.glsl?raw";
 import kawaseDownFrag from "./shaders/kawaseDown.frag.glsl?raw";
@@ -313,6 +314,7 @@ export class LiquidGlassRenderer {
   public render(
     nowMs: number,
     geometry: PillGeometry,
+    splitGeometry: SplitBlobUniforms,
     pointer: PointerState,
     targetColors: LiquidGlassColors,
     contrast: SmoothedContrastState,
@@ -376,10 +378,14 @@ export class LiquidGlassRenderer {
     gl.uniform2f(this.composite.uPillSize, geometry.width, geometry.height);
     gl.uniform1f(this.composite.uPillRadius, geometry.borderRadius);
 
-    // Dormant WBS-4.1 Split Activity Pill seam
-    gl.uniform1f(this.composite.uSplitActive, 0.0);
-    gl.uniform2f(this.composite.uSplitCenter, geometry.centerX + geometry.width * 0.6, geometry.centerY);
-    gl.uniform1f(this.composite.uSplitRadius, 16.0);
+    // Live WBS-4.1 Split Activity Pill SDF smooth union (zero React re-renders)
+    gl.uniform1f(this.composite.uSplitActive, splitGeometry.active);
+    gl.uniform2f(
+      this.composite.uSplitCenter,
+      splitGeometry.centerX,
+      splitGeometry.centerY,
+    );
+    gl.uniform1f(this.composite.uSplitRadius, splitGeometry.radius);
 
     gl.uniform1f(this.composite.uRimWidth, 12.0);
     gl.uniform1f(this.composite.uRefractStrength, 0.022);

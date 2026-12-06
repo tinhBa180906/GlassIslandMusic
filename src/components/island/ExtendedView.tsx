@@ -14,10 +14,13 @@ import type { PlaybackSnapshot } from "../../types";
 import { QueuePanel } from "../panels/QueuePanel";
 import { QuickSearchPanel } from "../panels/QuickSearchPanel";
 import { getProviderTheme, SourceBadge } from "../player/SourceBadge";
+import { InlineSplitPillBadge } from "./SplitPill";
+import type { SplitActivityEvent } from "./splitPillLogic";
 
 interface ExtendedViewProps {
   snapshot: PlaybackSnapshot;
   activePanel: IslandPanelTab;
+  splitActivity?: SplitActivityEvent | null;
   onSelectPanel: (panel: IslandPanelTab) => void;
   onTogglePlay: () => void;
   onPrev: () => void;
@@ -35,6 +38,7 @@ const PANEL_TABS: ReadonlyArray<{ id: IslandPanelTab; label: string }> = [
 export function ExtendedView({
   snapshot,
   activePanel,
+  splitActivity = null,
   onSelectPanel,
   onTogglePlay,
   onPrev,
@@ -80,6 +84,7 @@ export function ExtendedView({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          <InlineSplitPillBadge activity={splitActivity} />
           <button
             type="button"
             onClick={onPrev}

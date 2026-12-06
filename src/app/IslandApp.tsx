@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { DynamicIsland } from "../components/island/DynamicIsland";
+import { classifySystemEventToSplitPill } from "../components/island/splitPillLogic";
 import { subscribeEvent } from "../ipc";
 import { usePlaybackStore, useUiStore } from "../store";
 import {
@@ -54,16 +55,25 @@ export function IslandApp() {
     register(
       subscribeEvent(EVENT_ISLAND_SYSTEM, (evt) => {
         switch (evt.kind) {
-          case "GLASS_MODE_FALLBACK":
+          case "GLASS_MODE_FALLBACK": {
             setEcoModeActive(evt.severity === "WARN" || evt.severity === "ERROR");
+            const pill = classifySystemEventToSplitPill(evt);
+            if (pill) {
+              useUiStore.getState().triggerSplitActivity(pill);
+            }
             break;
+          }
           case "FULLSCREEN_ENTER":
             setSearchFocused(false);
             setIslandState("COMPACT");
             break;
           case "FULLSCREEN_EXIT":
             break;
-          case "SPLIT_PILL_TOAST":
+          case "SPLIT_PILL_TOAST": {
+            const pill = classifySystemEventToSplitPill(evt);
+            if (pill) {
+              useUiStore.getState().triggerSplitActivity(pill);
+            }
             if (evt.message) {
               setSystemNotice(evt.message);
               if (toastTimerRef.current !== null) {
@@ -75,6 +85,7 @@ export function IslandApp() {
               }, 3500);
             }
             break;
+          }
           case "FOCUS_SEARCH":
             useUiStore.getState().openPanel("SEARCH");
             useUiStore.getState().setSearchFocused(true);
