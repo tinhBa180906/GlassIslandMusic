@@ -1,5 +1,6 @@
 import { useState, type DragEvent } from "react";
-import { ArrowDown, ArrowUp, GripVertical, ListMusic, X } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Heart, ListMusic, X } from "lucide-react";
+import { playPlaylist } from "../../ipc";
 import { usePlaybackStore } from "../../store";
 import { formatDurationMs } from "../island/constants";
 import { SourceBadge } from "../player/SourceBadge";
@@ -16,14 +17,28 @@ export function QueuePanel() {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
 
+  const handlePlayLiked = () => {
+    void playPlaylist("local-liked").catch(() => {
+      // Ignore if local-liked has no tracks yet
+    });
+  };
+
   if (queue.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl bg-black/20 px-4 text-center">
+      <div className="flex h-full flex-col items-center justify-center gap-2 rounded-xl bg-black/20 px-4 text-center">
         <ListMusic className="h-5 w-5 text-slate-300/70" strokeWidth={1.6} />
         <p className="text-xs font-medium text-white/90">Queue is empty</p>
         <p className="text-[11px] text-slate-200/75">
-          Tracks you play from YouTube Music or SoundCloud will appear here.
+          Tracks you play from YouTube Music, SoundCloud, or Spotify appear here.
         </p>
+        <button
+          type="button"
+          onClick={handlePlayLiked}
+          className="mt-0.5 inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-400/35 bg-rose-500/20 px-2.5 py-1 text-[10px] font-medium text-rose-100 hover:bg-rose-500/30"
+        >
+          <Heart className="h-3 w-3 fill-rose-400 text-rose-400" />
+          Play Liked
+        </button>
       </div>
     );
   }
@@ -58,7 +73,22 @@ export function QueuePanel() {
   };
 
   return (
-    <div className="flex h-full flex-col gap-1 overflow-y-auto pr-1">
+    <div className="flex h-full flex-col gap-1 overflow-hidden">
+      <div className="flex items-center justify-between px-1">
+        <span className="text-[10px] font-medium text-slate-300/80">
+          Up Next ({queue.length})
+        </span>
+        <button
+          type="button"
+          onClick={handlePlayLiked}
+          title="Play Liked Across Platforms"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/90 hover:bg-white/20"
+        >
+          <Heart className="h-2.5 w-2.5 fill-rose-400 text-rose-400" />
+          Play Liked
+        </button>
+      </div>
+      <div className="flex flex-1 flex-col gap-1 overflow-y-auto pr-1">
       {queue.map((item, idx) => {
         const isActive = item.queue_item_id === currentQueueItemId;
         const isDropTarget = dropIndex === idx && dragIndex !== null && dragIndex !== idx;
@@ -142,6 +172,7 @@ export function QueuePanel() {
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

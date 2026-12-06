@@ -1,0 +1,284 @@
+import { create } from "zustand";
+import {
+  clearStorageCache,
+  connectProvider,
+  disconnectProvider,
+  factoryResetStorage,
+  getAllSettings,
+  getLibraryPlaylists,
+  getPlaylistTracks,
+  listConnectedAccounts,
+  normalizeAppError,
+  playPlaylist,
+  resetDefaultHotkeys,
+  syncLibraryPlaylists,
+  updateHotkey,
+  updateSetting,
+} from "../ipc";
+import type {
+  AppError,
+  AuthConnectProviderRequest,
+  HotkeyBinding,
+  ProviderAccount,
+  ProviderKind,
+  SettingCategory,
+  StorageClearCacheResponse,
+  UnifiedPlaylist,
+  UnifiedTrack,
+} from "../types";
+
+export type SettingsTabId = "ACCOUNTS" | "APPEARANCE" | "HOTKEYS" | "STORAGE";
+
+interface SettingsStoreState {
+  activeTab: SettingsTabId;
+  settings: Record<string, string>;
+  hotkeys: HotkeyBinding[];
+  dxgiSupported: boolean;
+  accounts: ProviderAccount[];
+  playlists: UnifiedPlaylist[];
+  playlistTracks: Record<string, UnifiedTrack[]>;
+  isLoading: boolean;
+  busyAction: string | null;
+  statusMessage: string | null;
+  lastError: AppError | null;
+
+  setActiveTab: (tab: SettingsTabId) => void;
+  clearFeedback: () => void;
+  hydrateAll: () => Promise<void>;
+  saveSetting: (
+    key: string,
+    value: string,
+    category: SettingCategory,
+  ) => Promise<void>;
+  saveHotkey: (
+    actionId: string,
+    shortcut: string,
+    enabled: boolean,
+  ) => Promise<boolean>;
+  resetHotkeys: () => Promise<void>;
+  connectAccount: (req: AuthConnectProviderRequest) => Promise<void>;
+  disconnectAccount: (provider: ProviderKind) => Promise<void>;
+  syncPlaylists: (provider?: ProviderKind) => Promise<void>;
+  loadPlaylistTracks: (playlistId: string) => Promise<void>;
+  startPlaylist: (playlistId: string, startTrackId?: string) => Promise<void>;
+  runClearCache: () => Promise<StorageClearCacheResponse | null>;
+  runFactoryReset: () => Promise<void>;
+}
+
+export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
+  activeTab: "ACCOUNTS",
+  settings: {},
+  hotkeys: [],
+  dxgiSupported: true,
+  accounts: [],
+  playlists: [],
+  playlistTracks: {},
+  isLoading: false,
+  busyAction: null,
+  statusMessage: null,
+  lastError: null,
+
+  setActiveTab: (activeTab) => set({ activeTab, lastError: null }),
+  clearFeedback: () => set({ statusMessage: null, lastError: null }),
+
+  hydrateAll: async () => {
+    set({ isLoading: true, lastError: null });
+    try {
+      const [bundle, accounts, playlists] = await Promise.all([
+        getAllSettings(),
+        listConnectedAccounts(),
+        getLibraryPlaylists({ includeTracks: false }),
+      ]);
+      set({
+        settings: bundle.settings,
+        hotkeys: bundle.hotkeys,
+        dxgiSupported: bundle.dxgi_supported,
+        accounts,
+        playlists,
+        isLoading: false,
+      });
+    } catch (err: unknown) {
+      set({
+        isLoading: false,
+        lastError: normalizeAppError(err),
+      });
+    }
+  },
+
+  saveSetting: async (key, value, category) => {
+    set((state) => ({
+      settings: { ...state.settings, [key]: value },
+      lastError: null,
+    }));
+    try {
+      await updateSetting(key, value, category);
+      set({ statusMessage: "Setting saved." });
+    } catch (err: unknown) {
+      set({ lastError: normalizeAppError(err) });
+      void get().hydrateAll();
+    }
+  },
+
+  saveHotkey: async (actionId, shortcut, enabled) => {
+    set({ busyAction: `hotkey:${actionId}`, lastError: null });
+    try {
+      const updated = await updateHotkey(actionId, shortcut, enabled);
+      set((state) => ({
+        hotkeys: state.hotkeys.map((h) =>
+          h.action_id === updated.action_id ? updated : h,
+        ),
+        busyAction: null,
+        statusMessage: `Updated ${actionId} hotkey to ${updated.shortcut}.`,
+      }));
+      return true;
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+      return false;
+    }
+  },
+
+  resetHotkeys: async () => {
+    set({ busyAction: "hotkeys:reset", lastError: null });
+    try {
+      const defaults = await resetDefaultHotkeys();
+      set({
+        hotkeys: defaults,
+        busyAction: null,
+        statusMessage: "Restored default global hotkeys.",
+      });
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+    }
+  },
+
+  connectAccount: async (req) => {
+    set({ busyAction: `connect:${req.provider}`, lastError: null, statusMessage: null });
+    try {
+      const account = await connectProvider(req);
+      const [accounts, playlists] = await Promise.all([
+        listConnectedAccounts(),
+        getLibraryPlaylists({ includeTracks: false }),
+      ]);
+      set({
+        accounts,
+        playlists,
+        busyAction: null,
+        statusMessage: `Connected ${account.display_name} (${account.provider}).`,
+      });
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+    }
+  },
+
+  disconnectAccount: async (provider) => {
+    set({ busyAction: `disconnect:${provider}`, lastError: null });
+    try {
+      await disconnectProvider({ provider });
+      const [accounts, playlists] = await Promise.all([
+        listConnectedAccounts(),
+        getLibraryPlaylists({ includeTracks: false }),
+      ]);
+      set({
+        accounts,
+        playlists,
+        busyAction: null,
+        statusMessage: `Disconnected ${provider} account.`,
+      });
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+    }
+  },
+
+  syncPlaylists: async (provider) => {
+    set({ busyAction: `sync:${provider ?? "ALL"}`, lastError: null });
+    try {
+      const count = await syncLibraryPlaylists(provider);
+      const playlists = await getLibraryPlaylists({ includeTracks: false });
+      set({
+        playlists,
+        busyAction: null,
+        statusMessage: `Synced ${count} playlist${count === 1 ? "" : "s"}.`,
+      });
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+    }
+  },
+
+  loadPlaylistTracks: async (playlistId) => {
+    try {
+      const tracks = await getPlaylistTracks(playlistId);
+      set((state) => ({
+        playlistTracks: { ...state.playlistTracks, [playlistId]: tracks },
+      }));
+    } catch (err: unknown) {
+      set({ lastError: normalizeAppError(err) });
+    }
+  },
+
+  startPlaylist: async (playlistId, startTrackId) => {
+    set({ busyAction: `play:${playlistId}`, lastError: null });
+    try {
+      await playPlaylist(playlistId, startTrackId);
+      set({
+        busyAction: null,
+        statusMessage: "Started playlist playback on Dynamic Island.",
+      });
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+    }
+  },
+
+  runClearCache: async () => {
+    set({ busyAction: "storage:clear", lastError: null });
+    try {
+      const report = await clearStorageCache();
+      set({
+        busyAction: null,
+        statusMessage: `Removed ${report.tracks_removed} orphaned tracks & ${report.lyrics_removed} cached lyrics (settings & Liked playlist preserved).`,
+      });
+      return report;
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+      return null;
+    }
+  },
+
+  runFactoryReset: async () => {
+    set({ busyAction: "storage:reset", lastError: null });
+    try {
+      await factoryResetStorage();
+      await get().hydrateAll();
+      set({
+        busyAction: null,
+        playlistTracks: {},
+        statusMessage: "Factory reset complete. Default settings restored.",
+      });
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+    }
+  },
+}));

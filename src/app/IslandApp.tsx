@@ -77,10 +77,18 @@ export function IslandApp() {
             break;
           case "FOCUS_SEARCH":
             useUiStore.getState().openPanel("SEARCH");
+            useUiStore.getState().setSearchFocused(true);
             break;
-          case "TOGGLE_LYRICS":
-            useUiStore.getState().openPanel("LYRICS");
+          case "TOGGLE_LYRICS": {
+            const ui = useUiStore.getState();
+            if (ui.islandState === "EXTENDED" && ui.activePanel === "LYRICS") {
+              ui.setSearchFocused(false);
+              ui.setIslandState("COMPACT");
+            } else {
+              ui.openPanel("LYRICS");
+            }
             break;
+          }
           case "TOGGLE_ISLAND":
             break;
         }

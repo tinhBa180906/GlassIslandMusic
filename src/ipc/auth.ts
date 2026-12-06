@@ -1,8 +1,10 @@
 import type {
   AuthConnectProviderRequest,
+  PlaybackSnapshot,
   ProviderAccount,
   ProviderKind,
   UnifiedPlaylist,
+  UnifiedTrack,
 } from "../types";
 import { invokeCommand } from "./client";
 
@@ -74,4 +76,28 @@ export async function syncLibraryPlaylists(
       provider,
     },
   );
+}
+
+export async function getPlaylistTracks(
+  playlistId: string,
+): Promise<UnifiedTrack[]> {
+  return invokeCommand<UnifiedTrack[], { playlist_id: string }>(
+    "library_get_playlist_tracks",
+    {
+      playlist_id: playlistId,
+    },
+  );
+}
+
+export async function playPlaylist(
+  playlistId: string,
+  startTrackId?: string,
+): Promise<PlaybackSnapshot> {
+  return invokeCommand<
+    PlaybackSnapshot,
+    { playlist_id: string; start_track_id?: string }
+  >("library_play_playlist", {
+    playlist_id: playlistId,
+    start_track_id: startTrackId,
+  });
 }

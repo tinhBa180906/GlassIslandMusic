@@ -1,12 +1,18 @@
+use std::sync::Arc;
+
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 use tracing::warn;
 
-use crate::core::{AppError, AppResult, CoreError, ProviderAccount, ProviderKind, UnifiedPlaylist};
+use crate::core::{
+    AppError, AppResult, CoreError, PlaybackSnapshot, ProviderAccount, ProviderKind,
+    UnifiedPlaylist, UnifiedTrack,
+};
 use crate::providers::{
     build_spotify_authorize_url, generate_pkce_challenge, OAuthLoopbackServer,
     DEFAULT_OAUTH_TIMEOUT, DEFAULT_SPOTIFY_LOOPBACK_PORT,
 };
+use crate::storage::repositories::playlists::PlaylistsRepository;
 use crate::AppState;
 
 /// Connects a music provider account (`FR-C06`, `NFR-04`, `ASM-05`, `RSK-08`).
@@ -167,4 +173,112 @@ pub async fn library_sync_playlists(
         .await
         .map_err(AppError::from)?;
     Ok(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
+/// Fetches ordered tracks for `"local-liked"` (`FR-E02`) or any synced playlist.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn library_get_playlist_tracks(
+    playlist_id: String,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<UnifiedTrack>> {
+    let db = Arc::clone(&state.db);
+    tokio::task::spawn_blocking(move || PlaylistsRepository::new(&db).list_tracks(&playlist_id))
+        .await
+        .map_err(|err| {
+            AppError::from(CoreError::Internal(format!("spawn_blocking failed: {err}")))
+        })?
+        .map_err(AppError::from)
+}
+
+/// Replaces the playback queue with all tracks from `playlist_id` (e.g. `"local-liked"`)
+/// and starts playing from `start_track_id` or the first track (`FR-E02`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn library_play_playlist(
+    playlist_id: String,
+    start_track_id: Option<String>,
+    state: State<'_, AppState>,
+) -> AppResult<PlaybackSnapshot> {
+    let db = Arc::clone(&state.db);
+    let pid = playlist_id.clone();
+    let tracks =
+        tokio::task::spawn_blocking(move || PlaylistsRepository::new(&db).list_tracks(&pid))
+            .await
+            .map_err(|err| {
+                AppError::from(CoreError::Internal(format!("spawn_blocking failed: {err}")))
+            })?
+            .map_err(AppError::from)?;
+
+    state
+        .orchestrator
+        .replace_queue_and_play(tracks, start_track_id.as_deref())
+        .await
+        .map_err(AppError::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::repositories::playlists::LOCAL_LIKED_PLAYLIST_ID;
+    use crate::storage::repositories::tracks::{TracksRepository, UpsertTrackInput};
+    use crate::storage::Database;
+
+    #[test]
+    fn local_liked_playlist_holds_mixed_platform_tracks_in_order() {
+        let db = Database::open_in_memory().expect("open db");
+        let tracks_repo = TracksRepository::new(&db);
+        let pl_repo = PlaylistsRepository::new(&db);
+
+        let yt_id = tracks_repo
+            .upsert(&UpsertTrackInput {
+                provider: ProviderKind::Ytm,
+                provider_track_id: "yt_1".to_owned(),
+                title: "YTM Liked".to_owned(),
+                artist: "Artist A".to_owned(),
+                album: None,
+                duration_ms: 180_000,
+                artwork_url: None,
+                isrc_code: None,
+                is_preview: false,
+            })
+            .expect("yt");
+        let sc_id = tracks_repo
+            .upsert(&UpsertTrackInput {
+                provider: ProviderKind::Sc,
+                provider_track_id: "sc_1".to_owned(),
+                title: "SC Liked".to_owned(),
+                artist: "Artist B".to_owned(),
+                album: None,
+                duration_ms: 210_000,
+                artwork_url: None,
+                isrc_code: None,
+                is_preview: false,
+            })
+            .expect("sc");
+        let sp_id = tracks_repo
+            .upsert(&UpsertTrackInput {
+                provider: ProviderKind::Sp,
+                provider_track_id: "sp_1".to_owned(),
+                title: "SP Liked".to_owned(),
+                artist: "Artist C".to_owned(),
+                album: None,
+                duration_ms: 200_000,
+                artwork_url: None,
+                isrc_code: None,
+                is_preview: false,
+            })
+            .expect("sp");
+
+        assert!(pl_repo.toggle_like_track(&yt_id).expect("like yt"));
+        assert!(pl_repo.toggle_like_track(&sc_id).expect("like sc"));
+        assert!(pl_repo.toggle_like_track(&sp_id).expect("like sp"));
+
+        let liked_tracks = pl_repo
+            .list_tracks(LOCAL_LIKED_PLAYLIST_ID)
+            .expect("list liked tracks");
+        assert_eq!(liked_tracks.len(), 3);
+        assert_eq!(liked_tracks[0].provider, ProviderKind::Ytm);
+        assert_eq!(liked_tracks[1].provider, ProviderKind::Sc);
+        assert_eq!(liked_tracks[2].provider, ProviderKind::Sp);
+        assert!(liked_tracks.iter().all(|t| t.is_liked));
+    }
 }

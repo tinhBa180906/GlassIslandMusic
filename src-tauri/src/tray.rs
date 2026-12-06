@@ -40,6 +40,22 @@ pub fn sync_eco_menu_checked(app: &AppHandle, checked: bool) {
     }
 }
 
+pub fn sync_island_visible_menu_checked(app: &AppHandle, checked: bool) {
+    if let Some(tray_state) = app.try_state::<TrayMenuState>() {
+        if let Err(err) = tray_state.show_island_item.set_checked(checked) {
+            warn!(error = %err, "Failed to sync Show Island tray checkbox");
+        }
+    }
+}
+
+pub fn sync_auto_start_menu_checked(app: &AppHandle, checked: bool) {
+    if let Some(tray_state) = app.try_state::<TrayMenuState>() {
+        if let Err(err) = tray_state.auto_start_item.set_checked(checked) {
+            warn!(error = %err, "Failed to sync Auto-Start tray checkbox");
+        }
+    }
+}
+
 fn open_settings_window(app: &AppHandle) {
     if let Some(settings) = app.get_webview_window("settings") {
         if let Err(err) = settings.unminimize() {

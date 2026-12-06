@@ -326,7 +326,7 @@ export function QuickSearchPanel({
           <div className="flex h-full flex-col items-center justify-center gap-1 rounded-xl bg-black/20 px-4 text-center">
             {isSpotifySelected ? (
               <p className="text-[11px] font-medium text-emerald-200/95">
-                Connect Spotify in Settings (Milestone 3)
+                Connect Spotify in Settings → Accounts
               </p>
             ) : (
               <>
@@ -354,7 +354,7 @@ export function QuickSearchPanel({
           <div className="flex h-full flex-col items-center justify-center gap-1 rounded-xl bg-black/20 px-4 text-center">
             <p className="text-xs font-medium text-white/90">
               {isSpotifySelected
-                ? "Connect Spotify in Settings (Milestone 3)"
+                ? "Connect Spotify in Settings → Accounts"
                 : `No tracks found for "${query.trim()}"`}
             </p>
             {!isSpotifySelected && (

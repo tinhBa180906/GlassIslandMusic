@@ -193,7 +193,8 @@ pub fn spawn_fullscreen_watcher(
             debug!("Fullscreen auto-hide watcher started (250ms cadence)");
 
             while !cancel.is_cancelled() {
-                let is_fs = detect_fullscreen_now(island_hwnd_raw, settings_hwnd_raw);
+                let is_fs = runtime_flags.is_fullscreen_hide_enabled()
+                    && detect_fullscreen_now(island_hwnd_raw, settings_hwnd_raw);
                 if is_fs != prev_fullscreen {
                     prev_fullscreen = is_fs;
                     runtime_flags.set_fullscreen_hidden(is_fs);

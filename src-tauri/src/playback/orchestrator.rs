@@ -359,6 +359,105 @@ impl PlaybackOrchestrator {
         self.start_loading_item(queue_item_id, 0, 0).await
     }
 
+    /// Replaces the entire queue with `tracks` and starts playing at `start_track_id` (or index 0).
+    pub async fn replace_queue_and_play(
+        self: &Arc<Self>,
+        tracks: Vec<UnifiedTrack>,
+        start_track_id: Option<&str>,
+    ) -> Result<PlaybackSnapshot, CoreError> {
+        if tracks.is_empty() {
+            return Err(CoreError::Validation(
+                "Playlist has no tracks to play".to_owned(),
+            ));
+        }
+
+        let db = Arc::clone(&self.db);
+        let start_id_owned = start_track_id.map(str::to_owned);
+        let (target_queue_item_id, updated_queue) = tokio::task::spawn_blocking(move || {
+            use crate::storage::repositories::queue::QueueRepository;
+            use crate::storage::repositories::tracks::UpsertTrackInput;
+
+            let tracks_repo = TracksRepository::new(&db);
+            let queue_repo = QueueRepository::new(&db);
+            let mut canonical_ids = Vec::with_capacity(tracks.len());
+            for track in &tracks {
+                let id = tracks_repo.upsert(&UpsertTrackInput {
+                    provider: track.provider,
+                    provider_track_id: track.provider_track_id.clone(),
+                    title: track.title.clone(),
+                    artist: track.artist.clone(),
+                    album: track.album.clone(),
+                    duration_ms: track.duration_ms,
+                    artwork_url: track.artwork_url.clone(),
+                    isrc_code: track.isrc_code.clone(),
+                    is_preview: track.is_preview,
+                })?;
+                canonical_ids.push(id);
+            }
+
+            let created_item_ids = queue_repo.replace_queue(&canonical_ids)?;
+            let ordered = queue_repo.list_ordered()?;
+
+            let chosen = start_id_owned
+                .as_deref()
+                .and_then(|wanted| {
+                    ordered
+                        .iter()
+                        .find(|item| {
+                            item.track.track_id == wanted || item.track.provider_track_id == wanted
+                        })
+                        .map(|item| item.queue_item_id.clone())
+                })
+                .or_else(|| created_item_ids.into_iter().next())
+                .ok_or_else(|| CoreError::Internal("Failed to create queue items".to_owned()))?;
+
+            Ok::<_, CoreError>((chosen, ordered))
+        })
+        .await
+        .map_err(|err| CoreError::Internal(format!("spawn_blocking failed: {err}")))??;
+
+        let queue_event = {
+            let mut guard = self.lock_inner()?;
+            guard.queue = updated_queue;
+            guard.current_queue_item_id = Some(target_queue_item_id.clone());
+            guard.position_ms = 0;
+            guard.stream_loaded_for_item_id = None;
+            guard.build_queue_event()
+        };
+
+        self.event_sink.emit_queue_updated(&queue_event);
+        self.start_loading_item(target_queue_item_id, 0, 0).await?;
+        self.snapshot()
+    }
+
+    /// Stops audio and resets in-memory playback & queue state cleanly (used during Factory Reset).
+    pub fn reset_in_memory_state(&self) {
+        self.load_generation.fetch_add(1, Ordering::AcqRel);
+        let _ = self.audio.stop();
+        self.audio.set_volume(80);
+        self.audio.set_muted(false);
+
+        let (snap, q_evt) = {
+            let Ok(mut guard) = self.inner.lock() else {
+                return;
+            };
+            guard.status = PlaybackStatus::Stopped;
+            guard.queue.clear();
+            guard.current_queue_item_id = None;
+            guard.position_ms = 0;
+            guard.volume_pct = 80;
+            guard.is_muted = false;
+            guard.shuffle_mode = false;
+            guard.repeat_mode = RepeatMode::Off;
+            guard.is_cross_matched = false;
+            guard.stream_loaded_for_item_id = None;
+            guard.listen_tracker.reset_for_track(None, 0);
+            (guard.build_snapshot(Some(0)), guard.build_queue_event())
+        };
+        self.publish_snapshot(&snap);
+        self.event_sink.emit_queue_updated(&q_evt);
+    }
+
     /// Unified transport control handler (`FR-C01`).
     pub async fn control(
         self: &Arc<Self>,

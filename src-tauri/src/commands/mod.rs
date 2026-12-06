@@ -3,6 +3,7 @@ pub mod auth;
 pub mod graphics;
 pub mod playback;
 pub mod search;
+pub mod settings;
 pub mod window;
 
 use crate::core::{AppResult, PingResponse};

@@ -2,6 +2,7 @@ pub mod audio;
 pub mod commands;
 pub mod core;
 pub mod graphics;
+pub mod hotkeys;
 pub mod platform;
 pub mod playback;
 pub mod providers;
@@ -20,6 +21,7 @@ use crate::audio::{AudioEngine, AudioSampleTap, FftAnalyzer};
 use crate::commands::window::hydrate_startup_preferences;
 use crate::core::GlassMode;
 use crate::graphics::DxgiCaptureController;
+use crate::hotkeys::{handle_global_shortcut_event, HotkeyManager};
 #[cfg(target_os = "windows")]
 use crate::platform::windows::fullscreen::spawn_fullscreen_watcher;
 #[cfg(target_os = "windows")]
@@ -51,6 +53,7 @@ pub struct AppState {
     pub island_bounds: Arc<AtomicIslandBounds>,
     pub runtime_flags: Arc<PlatformRuntimeFlags>,
     pub glass_mode: Arc<RwLock<GlassMode>>,
+    pub hotkeys: Arc<HotkeyManager>,
     pub shutdown_token: CancellationToken,
 }
 
@@ -63,6 +66,13 @@ pub fn run() {
             MacosLauncher::LaunchAgent,
             None,
         ))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    handle_global_shortcut_event(app, shortcut, event.state());
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let db_dir = app.path().app_local_data_dir()?;
@@ -164,7 +174,15 @@ pub fn run() {
 
             let island_bounds = Arc::new(AtomicIslandBounds::default());
             let runtime_flags = Arc::new(PlatformRuntimeFlags::new());
+            let fullscreen_hide = crate::storage::repositories::settings::SettingsRepository::new(&db)
+                .get_by_key("fullscreen_hide")
+                .ok()
+                .flatten()
+                .map(|s| !s.value.trim().eq_ignore_ascii_case("false"))
+                .unwrap_or(true);
+            runtime_flags.set_fullscreen_hide_enabled(fullscreen_hide);
             let glass_mode = Arc::new(RwLock::new(prefs.glass_mode));
+            let hotkeys = Arc::new(HotkeyManager::new());
 
             #[cfg(target_os = "windows")]
             let dxgi_capture = match app
@@ -197,9 +215,11 @@ pub fn run() {
                 island_bounds,
                 runtime_flags,
                 glass_mode,
+                hotkeys: Arc::clone(&hotkeys),
                 shutdown_token,
             };
             app.manage(app_state);
+            hotkeys.register_all_from_db(app.handle(), &app.state::<AppState>().db);
 
             if let Err(err) = tray::setup_system_tray(app.handle(), &prefs) {
                 error!(error = %err, "Failed to initialize system tray");
@@ -296,7 +316,15 @@ pub fn run() {
             commands::auth::auth_disconnect,
             commands::auth::auth_list_accounts,
             commands::auth::library_get_playlists,
-            commands::auth::library_sync_playlists
+            commands::auth::library_sync_playlists,
+            commands::auth::library_get_playlist_tracks,
+            commands::auth::library_play_playlist,
+            commands::settings::settings_get_all,
+            commands::settings::settings_update,
+            commands::settings::hotkey_update,
+            commands::settings::hotkeys_reset_defaults,
+            commands::settings::storage_clear_cache,
+            commands::settings::storage_factory_reset
         ]);
 
     match builder.build(tauri::generate_context!()) {

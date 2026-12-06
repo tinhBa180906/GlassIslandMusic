@@ -2,18 +2,41 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Lock-free runtime visibility and power/session state shared across Win32 workers,
 /// hit-testing, and future DXGI capture (`FR-A04`, `FR-B05`, `NFR-05`).
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct PlatformRuntimeFlags {
     is_fullscreen_hidden: AtomicBool,
+    fullscreen_hide_enabled: AtomicBool,
     is_user_hidden: AtomicBool,
     is_session_locked: AtomicBool,
     is_display_off: AtomicBool,
     is_battery_saver: AtomicBool,
 }
 
+impl Default for PlatformRuntimeFlags {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PlatformRuntimeFlags {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            is_fullscreen_hidden: AtomicBool::new(false),
+            fullscreen_hide_enabled: AtomicBool::new(true),
+            is_user_hidden: AtomicBool::new(false),
+            is_session_locked: AtomicBool::new(false),
+            is_display_off: AtomicBool::new(false),
+            is_battery_saver: AtomicBool::new(false),
+        }
+    }
+
+    pub fn set_fullscreen_hide_enabled(&self, enabled: bool) {
+        self.fullscreen_hide_enabled
+            .store(enabled, Ordering::Release);
+    }
+
+    pub fn is_fullscreen_hide_enabled(&self) -> bool {
+        self.fullscreen_hide_enabled.load(Ordering::Acquire)
     }
 
     pub fn set_fullscreen_hidden(&self, hidden: bool) {
