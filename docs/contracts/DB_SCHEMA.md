@@ -37,15 +37,15 @@ PRAGMA temp_store = MEMORY;
 Connected music service accounts (secrets stored in DPAPI Vault).
 ```sql
 CREATE TABLE provider_accounts (
-    account_id      TEXT PRIMARY KEY,
-    provider        TEXT NOT NULL CHECK (provider IN ('YTM', 'SC', 'SP')),
+    account_id       TEXT PRIMARY KEY,
+    provider         TEXT NOT NULL UNIQUE CHECK (provider IN ('YTM', 'SC', 'SP')),
     external_user_id TEXT NOT NULL,
-    display_name    TEXT NOT NULL,
-    avatar_url      TEXT,
-    account_tier    TEXT NOT NULL DEFAULT 'FREE' CHECK (account_tier IN ('FREE', 'PREMIUM')),
-    credential_ref  TEXT NOT NULL UNIQUE,
-    connected_at    TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    display_name     TEXT NOT NULL,
+    avatar_url       TEXT,
+    account_tier     TEXT NOT NULL DEFAULT 'FREE' CHECK (account_tier IN ('FREE', 'PREMIUM')),
+    credential_ref   TEXT NOT NULL UNIQUE,
+    connected_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at       TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (provider, external_user_id)
 );
 ```
@@ -54,17 +54,18 @@ CREATE TABLE provider_accounts (
 Unified cached track metadata across all providers.
 ```sql
 CREATE TABLE tracks (
-    track_id          TEXT PRIMARY KEY,
-    provider          TEXT NOT NULL CHECK (provider IN ('YTM', 'SC', 'SP')),
-    provider_track_id TEXT NOT NULL,
-    title             TEXT NOT NULL,
-    artist            TEXT NOT NULL,
-    album             TEXT,
-    duration_ms       INTEGER NOT NULL CHECK (duration_ms >= 0),
-    artwork_url       TEXT,
-    isrc_code         TEXT,
-    is_preview        INTEGER NOT NULL DEFAULT 0 CHECK (is_preview IN (0, 1)),
-    cached_at         TEXT NOT NULL DEFAULT (datetime('now')),
+    track_id           TEXT PRIMARY KEY,
+    provider           TEXT NOT NULL CHECK (provider IN ('YTM', 'SC', 'SP')),
+    provider_track_id  TEXT NOT NULL,
+    title              TEXT NOT NULL,
+    artist             TEXT NOT NULL,
+    album              TEXT,
+    duration_ms        INTEGER NOT NULL CHECK (duration_ms >= 0),
+    artwork_url        TEXT,
+    isrc_code          TEXT,
+    is_preview         INTEGER NOT NULL DEFAULT 0 CHECK (is_preview IN (0, 1)),
+    dominant_color_hex TEXT,
+    cached_at          TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (provider, provider_track_id)
 );
 ```
@@ -131,11 +132,12 @@ CREATE TABLE playback_state (
 Persistent cache mapping unplayable/preview source tracks (e.g., Spotify Free or SoundCloud Go+) to resolved playback targets (e.g., YouTube Music).
 ```sql
 CREATE TABLE cross_match_mappings (
-    source_track_id TEXT PRIMARY KEY REFERENCES tracks(track_id) ON DELETE CASCADE,
-    target_track_id TEXT NOT NULL REFERENCES tracks(track_id) ON DELETE CASCADE,
-    match_method    TEXT NOT NULL CHECK (match_method IN ('ISRC', 'FUZZY', 'MANUAL')),
-    confidence      REAL NOT NULL CHECK (confidence >= 0.0 AND confidence <= 1.0),
-    created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    source_track_id  TEXT PRIMARY KEY REFERENCES tracks(track_id) ON DELETE CASCADE,
+    target_track_id  TEXT NOT NULL REFERENCES tracks(track_id) ON DELETE CASCADE,
+    match_method     TEXT NOT NULL CHECK (match_method IN ('ISRC', 'FUZZY', 'MANUAL')),
+    confidence       REAL NOT NULL CHECK (confidence >= 0.0 AND confidence <= 1.0),
+    verified_by_user INTEGER NOT NULL DEFAULT 0 CHECK (verified_by_user IN (0, 1)),
+    created_at       TEXT NOT NULL DEFAULT (datetime('now')),
     CHECK (source_track_id <> target_track_id)
 );
 ```
