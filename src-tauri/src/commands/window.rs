@@ -1,7 +1,150 @@
-use tauri::State;
+use std::sync::RwLock;
 
-use crate::core::{AppError, AppResult, IslandBounds};
-use crate::AppState;
+use tauri::{AppHandle, Emitter, State};
+use tracing::warn;
+
+use crate::core::{
+    AppError, AppResult, CoreError, EffectiveGlassMode, EventSeverity, GlassMode, IslandBounds,
+    IslandSystemEvent, SetGlassModeResponse, SettingCategory, SystemEventType, EVENT_ISLAND_SYSTEM,
+};
+use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
+use crate::platform::windows::win32_window::DEFAULT_TOP_MARGIN_PX;
+use crate::storage::repositories::settings::SettingsRepository;
+use crate::storage::Database;
+use crate::{tray, AppState};
+
+pub const MIN_TOP_MARGIN_PX: i32 = 0;
+pub const MAX_TOP_MARGIN_PX: i32 = 64;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartupPreferences {
+    pub top_margin_px: i32,
+    pub glass_mode: GlassMode,
+    pub auto_start: bool,
+}
+
+pub fn glass_mode_to_str(mode: GlassMode) -> &'static str {
+    match mode {
+        GlassMode::Auto => "AUTO",
+        GlassMode::Liquid => "LIQUID",
+        GlassMode::Eco => "ECO",
+    }
+}
+
+pub fn parse_glass_mode(raw: &str) -> GlassMode {
+    let cleaned = raw.trim().trim_matches('"').to_ascii_uppercase();
+    match cleaned.as_str() {
+        "LIQUID" => GlassMode::Liquid,
+        "ECO" => GlassMode::Eco,
+        _ => GlassMode::Auto,
+    }
+}
+
+/// Hydrates startup preferences (`top_margin_px`, `glass_mode`, `auto_start`) from SQLite.
+pub fn hydrate_startup_preferences(db: &Database) -> StartupPreferences {
+    let repo = SettingsRepository::new(db);
+
+    let top_margin_px = repo
+        .get_by_key("top_margin_px")
+        .ok()
+        .flatten()
+        .and_then(|s| s.value.trim().trim_matches('"').parse::<i32>().ok())
+        .map_or(DEFAULT_TOP_MARGIN_PX, |v| {
+            v.clamp(MIN_TOP_MARGIN_PX, MAX_TOP_MARGIN_PX)
+        });
+
+    let glass_mode = repo
+        .get_by_key("glass_mode")
+        .ok()
+        .flatten()
+        .map_or(GlassMode::Auto, |s| parse_glass_mode(&s.value));
+
+    let auto_start = repo
+        .get_by_key("auto_start")
+        .ok()
+        .flatten()
+        .map(|s| {
+            s.value
+                .trim()
+                .trim_matches('"')
+                .eq_ignore_ascii_case("true")
+        })
+        .unwrap_or(false);
+
+    StartupPreferences {
+        top_margin_px,
+        glass_mode,
+        auto_start,
+    }
+}
+
+/// Persists `glass_mode` in SQLite, updates shared state, and computes effective Liquid vs Eco mode.
+pub fn apply_glass_mode(
+    db: &Database,
+    current_mode: &RwLock<GlassMode>,
+    runtime_flags: &PlatformRuntimeFlags,
+    new_mode: GlassMode,
+) -> Result<SetGlassModeResponse, CoreError> {
+    SettingsRepository::new(db).upsert(
+        "glass_mode",
+        glass_mode_to_str(new_mode),
+        SettingCategory::Ui,
+    )?;
+
+    {
+        let mut guard = current_mode
+            .write()
+            .map_err(|err| CoreError::Internal(format!("glass_mode lock poisoned: {err}")))?;
+        *guard = new_mode;
+    }
+
+    let (effective, reason) = match new_mode {
+        GlassMode::Eco => (
+            EffectiveGlassMode::Eco,
+            Some("Eco Mode selected by user".to_owned()),
+        ),
+        GlassMode::Auto if runtime_flags.is_battery_saver() => (
+            EffectiveGlassMode::Eco,
+            Some("Windows Battery Saver active".to_owned()),
+        ),
+        GlassMode::Auto | GlassMode::Liquid => (EffectiveGlassMode::Liquid, None),
+    };
+
+    Ok(SetGlassModeResponse {
+        requested: new_mode,
+        effective,
+        reason,
+    })
+}
+
+/// Toggles the user-initiated Island hide flag and returns whether the Island should now be visible.
+pub fn toggle_user_island_visibility(runtime_flags: &PlatformRuntimeFlags) -> bool {
+    let next_hidden = !runtime_flags.is_user_hidden();
+    runtime_flags.set_user_hidden(next_hidden);
+    !runtime_flags.should_hide_island()
+}
+
+pub fn emit_glass_mode_event(app: &AppHandle, response: &SetGlassModeResponse) {
+    let is_eco = response.effective == EffectiveGlassMode::Eco;
+    let payload = IslandSystemEvent {
+        kind: SystemEventType::GlassModeFallback,
+        message: response.reason.clone().or_else(|| {
+            Some(if is_eco {
+                "Eco Glass Mode active".to_owned()
+            } else {
+                "Liquid Glass Mode active".to_owned()
+            })
+        }),
+        severity: Some(if is_eco {
+            EventSeverity::Warn
+        } else {
+            EventSeverity::Info
+        }),
+    };
+    if let Err(err) = app.emit(EVENT_ISLAND_SYSTEM, payload) {
+        warn!(error = %err, "Failed to emit glass mode system event");
+    }
+}
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn update_island_bounds(
@@ -20,4 +163,105 @@ pub fn update_island_bounds(
         needs_focus,
     };
     state.island_bounds.update(bounds).map_err(AppError::from)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_glass_mode(
+    mode: GlassMode,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<SetGlassModeResponse> {
+    let response = apply_glass_mode(&state.db, &state.glass_mode, &state.runtime_flags, mode)
+        .map_err(AppError::from)?;
+    emit_glass_mode_event(&app, &response);
+    tray::sync_eco_menu_checked(&app, mode == GlassMode::Eco);
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_glass_mode_persists_and_evaluates_battery_saver() {
+        let db = Database::open_in_memory().expect("open in-memory db");
+        let mode_lock = RwLock::new(GlassMode::Auto);
+        let flags = PlatformRuntimeFlags::new();
+
+        // ECO mode forces Eco regardless of battery saver
+        let eco_res = apply_glass_mode(&db, &mode_lock, &flags, GlassMode::Eco).expect("set ECO");
+        assert_eq!(eco_res.requested, GlassMode::Eco);
+        assert_eq!(eco_res.effective, EffectiveGlassMode::Eco);
+        assert_eq!(
+            SettingsRepository::new(&db)
+                .get_by_key("glass_mode")
+                .expect("read")
+                .expect("exists")
+                .value,
+            "ECO"
+        );
+
+        // AUTO without battery saver -> Liquid
+        let auto_ac = apply_glass_mode(&db, &mode_lock, &flags, GlassMode::Auto).expect("set AUTO");
+        assert_eq!(auto_ac.effective, EffectiveGlassMode::Liquid);
+
+        // AUTO with battery saver -> Eco
+        flags.set_battery_saver(true);
+        let auto_bat =
+            apply_glass_mode(&db, &mode_lock, &flags, GlassMode::Auto).expect("set AUTO bat");
+        assert_eq!(auto_bat.effective, EffectiveGlassMode::Eco);
+
+        // LIQUID overrides battery saver
+        let liq_bat =
+            apply_glass_mode(&db, &mode_lock, &flags, GlassMode::Liquid).expect("set LIQUID");
+        assert_eq!(liq_bat.effective, EffectiveGlassMode::Liquid);
+    }
+
+    #[test]
+    fn toggle_user_island_visibility_respects_fullscreen_flag() {
+        let flags = PlatformRuntimeFlags::new();
+
+        // Hide by user -> should not be visible
+        assert!(!toggle_user_island_visibility(&flags));
+        assert!(flags.is_user_hidden());
+
+        // Enter fullscreen while hidden; then user toggles Show -> still hidden due to fullscreen
+        flags.set_fullscreen_hidden(true);
+        assert!(!toggle_user_island_visibility(&flags));
+        assert!(!flags.is_user_hidden());
+        assert!(flags.should_hide_island());
+
+        // Exit fullscreen -> now visible
+        flags.set_fullscreen_hidden(false);
+        assert!(!flags.should_hide_island());
+    }
+
+    #[test]
+    fn hydrates_and_clamps_startup_preferences() {
+        let db = Database::open_in_memory().expect("open in-memory db");
+        let defaults = hydrate_startup_preferences(&db);
+        assert_eq!(defaults.top_margin_px, 8);
+        assert_eq!(defaults.glass_mode, GlassMode::Auto);
+        assert!(!defaults.auto_start);
+
+        let repo = SettingsRepository::new(&db);
+        repo.upsert("top_margin_px", "999", SettingCategory::Ui)
+            .expect("set high margin");
+        repo.upsert("glass_mode", "\"ECO\"", SettingCategory::Ui)
+            .expect("set quoted ECO");
+        repo.upsert("auto_start", "true", SettingCategory::Sys)
+            .expect("set auto_start");
+
+        let hydrated = hydrate_startup_preferences(&db);
+        assert_eq!(hydrated.top_margin_px, MAX_TOP_MARGIN_PX);
+        assert_eq!(hydrated.glass_mode, GlassMode::Eco);
+        assert!(hydrated.auto_start);
+
+        repo.upsert("top_margin_px", "-10", SettingCategory::Ui)
+            .expect("set negative margin");
+        assert_eq!(
+            hydrate_startup_preferences(&db).top_margin_px,
+            MIN_TOP_MARGIN_PX
+        );
+    }
 }

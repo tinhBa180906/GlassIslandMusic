@@ -1,7 +1,7 @@
 #[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 #[cfg(target_os = "windows")]
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 #[cfg(target_os = "windows")]
 use tauri::{AppHandle, Emitter};
@@ -92,6 +92,7 @@ pub fn spawn_power_session_watcher(
     app_handle: AppHandle,
     island_hwnd_raw: isize,
     runtime_flags: Arc<PlatformRuntimeFlags>,
+    glass_mode: Arc<RwLock<GlassMode>>,
     cancel: CancellationToken,
 ) -> Result<std::thread::JoinHandle<()>, CoreError> {
     let flags_for_cb = Arc::clone(&runtime_flags);
@@ -105,7 +106,11 @@ pub fn spawn_power_session_watcher(
                 }
             }
             PowerSessionEvent::BatterySaverChanged(active) => {
-                let message = if active {
+                let current_mode = glass_mode.read().map(|g| *g).unwrap_or(GlassMode::Auto);
+                let Some(eco_active) = evaluate_eco_auto_toggle(active, current_mode) else {
+                    return;
+                };
+                let message = if eco_active {
                     "Windows Battery Saver active — switching to Eco Mode"
                 } else {
                     "Windows Battery Saver off — restoring Auto Glass Mode"
@@ -113,7 +118,7 @@ pub fn spawn_power_session_watcher(
                 let payload = IslandSystemEvent {
                     kind: SystemEventType::GlassModeFallback,
                     message: Some(message.to_owned()),
-                    severity: Some(if active {
+                    severity: Some(if eco_active {
                         EventSeverity::Warn
                     } else {
                         EventSeverity::Info

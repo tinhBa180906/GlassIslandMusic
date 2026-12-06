@@ -6,13 +6,17 @@ pub mod platform;
 pub mod playback;
 pub mod providers;
 pub mod storage;
+pub mod tray;
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use tauri::{Manager, RunEvent, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tokio_util::sync::CancellationToken;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
+use crate::commands::window::hydrate_startup_preferences;
+use crate::core::GlassMode;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::fullscreen::spawn_fullscreen_watcher;
 #[cfg(target_os = "windows")]
@@ -22,29 +26,28 @@ use crate::platform::windows::hit_test::AtomicIslandBounds;
 use crate::platform::windows::power::spawn_power_session_watcher;
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
-use crate::platform::windows::win32_window::{
-    configure_island_window, hwnd_from_raw, DEFAULT_TOP_MARGIN_PX,
-};
+use crate::platform::windows::win32_window::{configure_island_window, hwnd_from_raw};
+use crate::storage::{Database, DpapiVault, SecretVault};
 
 pub struct AppState {
+    pub db: Arc<Database>,
+    pub vault: Arc<dyn SecretVault>,
     pub island_bounds: Arc<AtomicIslandBounds>,
     pub runtime_flags: Arc<PlatformRuntimeFlags>,
+    pub glass_mode: Arc<RwLock<GlassMode>>,
     pub shutdown_token: CancellationToken,
 }
 
 impl AppState {
-    pub fn new() -> Self {
+    pub fn new(db: Database, initial_glass_mode: GlassMode) -> Self {
         Self {
+            db: Arc::new(db),
+            vault: Arc::new(DpapiVault::new()),
             island_bounds: Arc::new(AtomicIslandBounds::default()),
             runtime_flags: Arc::new(PlatformRuntimeFlags::new()),
+            glass_mode: Arc::new(RwLock::new(initial_glass_mode)),
             shutdown_token: CancellationToken::new(),
         }
-    }
-}
-
-impl Default for AppState {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -52,10 +55,37 @@ impl Default for AppState {
 pub fn run() {
     core::logging::init_logging();
 
-    let app_state = AppState::new();
     let builder = tauri::Builder::default()
-        .manage(app_state)
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
         .setup(|app| {
+            let db_dir = app.path().app_local_data_dir()?;
+            let db_path = db_dir.join("app.db");
+            info!(path = %db_path.display(), "Opening SQLite WAL database");
+            let db = Database::open(&db_path)?;
+
+            let prefs = hydrate_startup_preferences(&db);
+
+            // Reconcile Windows auto-start state with persisted preference without crashing startup.
+            let autolaunch = app.autolaunch();
+            let reconcile_res = if prefs.auto_start {
+                autolaunch.enable()
+            } else {
+                autolaunch.disable()
+            };
+            if let Err(err) = reconcile_res {
+                warn!(error = %err, "Failed to reconcile Windows auto-start on startup");
+            }
+
+            let app_state = AppState::new(db, prefs.glass_mode);
+            app.manage(app_state);
+
+            if let Err(err) = tray::setup_system_tray(app.handle(), &prefs) {
+                error!(error = %err, "Failed to initialize system tray");
+            }
+
             #[cfg(target_os = "windows")]
             if let Some(island_window) = app.get_webview_window("island") {
                 let settings_hwnd_raw = app
@@ -67,7 +97,7 @@ pub fn run() {
                     Ok(hwnd) => {
                         let hwnd_raw = hwnd.0 as isize;
                         if let Err(err) =
-                            configure_island_window(hwnd_from_raw(hwnd_raw), DEFAULT_TOP_MARGIN_PX)
+                            configure_island_window(hwnd_from_raw(hwnd_raw), prefs.top_margin_px)
                         {
                             error!(error = %err, "Failed to configure island Win32 styles");
                         }
@@ -93,6 +123,7 @@ pub fn run() {
                             app.handle().clone(),
                             hwnd_raw,
                             Arc::clone(&state.runtime_flags),
+                            Arc::clone(&state.glass_mode),
                             state.shutdown_token.clone(),
                         ) {
                             error!(error = %err, "Failed to start power/session watcher");
@@ -117,14 +148,17 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::ping,
-            commands::window::update_island_bounds
+            commands::window::update_island_bounds,
+            commands::window::set_glass_mode
         ]);
 
     match builder.build(tauri::generate_context!()) {
         Ok(app) => {
             app.run(|app_handle, event| {
                 if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
-                    app_handle.state::<AppState>().shutdown_token.cancel();
+                    if let Some(state) = app_handle.try_state::<AppState>() {
+                        state.shutdown_token.cancel();
+                    }
                 }
             });
             info!("GlassIsland Music exited cleanly");

@@ -1,4 +1,4 @@
-import type { IslandBounds } from "../types";
+import type { GlassMode, IslandBounds, SetGlassModeResponse } from "../types";
 import { invokeCommand } from "./client";
 
 export async function updateIslandBounds(bounds: IslandBounds): Promise<void> {
@@ -9,4 +9,11 @@ export async function updateIslandBounds(bounds: IslandBounds): Promise<void> {
     height: bounds.height,
     needs_focus: bounds.needs_focus,
   });
+}
+
+export async function setGlassMode(mode: GlassMode): Promise<SetGlassModeResponse> {
+  return invokeCommand<SetGlassModeResponse, Record<string, unknown>>(
+    "set_glass_mode",
+    { mode },
+  );
 }
