@@ -19,9 +19,10 @@ use crate::core::{
 use crate::platform::windows::win32_window::{
     configure_island_window_for_monitor, hwnd_from_raw, DEFAULT_TOP_MARGIN_PX,
 };
-use crate::storage::maintenance::{clear_cache, factory_reset};
+use crate::storage::maintenance::{clear_cache, factory_reset, LAST_CLEANUP_SETTING_KEY};
 use crate::storage::repositories::settings::SettingsRepository;
 use crate::storage::{Database, SecretVault};
+use crate::updater::{check_for_updates, install_available_update, UpdateCheckResult};
 use crate::{tray, AppState};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -258,18 +259,35 @@ pub async fn storage_clear_cache(
     state: State<'_, AppState>,
 ) -> AppResult<StorageClearCacheResponse> {
     let db = Arc::clone(&state.db);
-    let report = tokio::task::spawn_blocking(move || clear_cache(&db))
-        .await
-        .map_err(|err| {
-            AppError::from(CoreError::Internal(format!("spawn_blocking failed: {err}")))
-        })?
-        .map_err(AppError::from)?;
+    let report = tokio::task::spawn_blocking(move || {
+        let report = clear_cache(&db)?;
+        let now_rfc3339 = chrono::Utc::now().to_rfc3339();
+        SettingsRepository::new(&db).upsert(
+            LAST_CLEANUP_SETTING_KEY,
+            &now_rfc3339,
+            SettingCategory::Sys,
+        )?;
+        Ok::<_, CoreError>(report)
+    })
+    .await
+    .map_err(|err| AppError::from(CoreError::Internal(format!("spawn_blocking failed: {err}"))))?
+    .map_err(AppError::from)?;
 
     Ok(StorageClearCacheResponse {
         tracks_removed: report.tracks_removed,
         lyrics_removed: report.lyrics_removed,
         bytes_reclaimed: 0,
     })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn app_check_updates(app: AppHandle) -> AppResult<UpdateCheckResult> {
+    Ok(check_for_updates(&app).await)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn app_install_update(app: AppHandle) -> AppResult<UpdateCheckResult> {
+    install_available_update(&app).await.map_err(AppError::from)
 }
 
 #[tauri::command(rename_all = "snake_case")]

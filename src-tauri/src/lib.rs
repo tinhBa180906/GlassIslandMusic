@@ -8,6 +8,7 @@ pub mod playback;
 pub mod providers;
 pub mod storage;
 pub mod tray;
+pub mod updater;
 
 use std::sync::{Arc, RwLock};
 
@@ -39,7 +40,7 @@ use crate::providers::{
     AccountService, CrossMatcher, LibrespotPcmStreamer, LrclibClient, ProviderRegistry,
     SoundCloudProvider, SpotifyApiClient, SpotifyHybridProvider, YtDlpFallback, YtmProvider,
 };
-use crate::storage::{Database, DpapiVault, SecretVault};
+use crate::storage::{spawn_periodic_maintenance_worker, Database, DpapiVault, SecretVault};
 
 pub struct AppState {
     pub db: Arc<Database>,
@@ -75,6 +76,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let db_dir = app.path().app_local_data_dir()?;
             let db_path = db_dir.join("app.db");
@@ -207,7 +209,7 @@ pub fn run() {
             let dxgi_capture = DxgiCaptureController::new_noop(false, shutdown_token.clone());
 
             let app_state = AppState {
-                db,
+                db: Arc::clone(&db),
                 vault,
                 accounts,
                 providers,
@@ -220,10 +222,11 @@ pub fn run() {
                 runtime_flags,
                 glass_mode,
                 hotkeys: Arc::clone(&hotkeys),
-                shutdown_token,
+                shutdown_token: shutdown_token.clone(),
             };
             app.manage(app_state);
             hotkeys.register_all_from_db(app.handle(), &app.state::<AppState>().db);
+            spawn_periodic_maintenance_worker(db, shutdown_token);
 
             if let Err(err) = tray::setup_system_tray(app.handle(), &prefs) {
                 error!(error = %err, "Failed to initialize system tray");
@@ -333,7 +336,9 @@ pub fn run() {
             commands::settings::hotkey_update,
             commands::settings::hotkeys_reset_defaults,
             commands::settings::storage_clear_cache,
-            commands::settings::storage_factory_reset
+            commands::settings::storage_factory_reset,
+            commands::settings::app_check_updates,
+            commands::settings::app_install_update
         ]);
 
     match builder.build(tauri::generate_context!()) {

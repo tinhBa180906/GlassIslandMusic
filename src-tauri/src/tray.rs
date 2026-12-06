@@ -247,15 +247,23 @@ fn handle_menu_event(app: &AppHandle, item_id: &str) {
             }
         }
         ID_CHECK_UPDATES => {
-            info!("Check for Updates triggered from system tray (updater arrives in WBS-4.4)");
-            let payload = IslandSystemEvent {
-                kind: SystemEventType::SplitPillToast,
-                message: Some("Auto-updater ready in v1.0 release".to_owned()),
-                severity: Some(EventSeverity::Info),
-            };
-            if let Err(err) = app.emit(EVENT_ISLAND_SYSTEM, payload) {
-                warn!(error = %err, "Failed to emit check-for-updates toast");
-            }
+            info!("Check for Updates triggered from system tray");
+            let app_handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let result = crate::updater::check_for_updates(&app_handle).await;
+                let severity = match result.status {
+                    crate::updater::UpdateCheckStatus::Error => EventSeverity::Warn,
+                    _ => EventSeverity::Info,
+                };
+                let payload = IslandSystemEvent {
+                    kind: SystemEventType::SplitPillToast,
+                    message: Some(result.message),
+                    severity: Some(severity),
+                };
+                if let Err(err) = app_handle.emit(EVENT_ISLAND_SYSTEM, payload) {
+                    warn!(error = %err, "Failed to emit check-for-updates toast");
+                }
+            });
         }
         ID_QUIT => {
             info!("Quit requested from system tray; initiating graceful shutdown");

@@ -53,8 +53,30 @@ export async function clearStorageCache(): Promise<StorageClearCacheResponse> {
   return invokeCommand<StorageClearCacheResponse>("storage_clear_cache");
 }
 
+export type UpdateCheckStatus =
+  | "UP_TO_DATE"
+  | "UPDATE_AVAILABLE"
+  | "UNCONFIGURED"
+  | "ERROR";
+
+export interface UpdateCheckResult {
+  status: UpdateCheckStatus;
+  current_version: string;
+  latest_version: string | null;
+  release_notes: string | null;
+  message: string;
+}
+
 export async function factoryResetStorage(): Promise<void> {
   return invokeCommand<void, { confirm: true }>("storage_factory_reset", {
     confirm: true,
   });
+}
+
+export async function checkForUpdates(): Promise<UpdateCheckResult> {
+  return invokeCommand<UpdateCheckResult>("app_check_updates");
+}
+
+export async function installUpdate(): Promise<UpdateCheckResult> {
+  return invokeCommand<UpdateCheckResult>("app_install_update");
 }

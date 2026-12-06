@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import {
+  checkForUpdates,
   clearStorageCache,
   connectProvider,
   disconnectProvider,
@@ -8,6 +9,7 @@ import {
   getLibraryPlaylists,
   getMonitors,
   getPlaylistTracks,
+  installUpdate,
   listConnectedAccounts,
   normalizeAppError,
   playPlaylist,
@@ -15,6 +17,7 @@ import {
   syncLibraryPlaylists,
   updateHotkey,
   updateSetting,
+  type UpdateCheckResult,
 } from "../ipc";
 import type {
   AppError,
@@ -37,6 +40,7 @@ interface SettingsStoreState {
   hotkeys: HotkeyBinding[];
   monitors: MonitorInfo[];
   dxgiSupported: boolean;
+  updateCheckResult: UpdateCheckResult | null;
   accounts: ProviderAccount[];
   playlists: UnifiedPlaylist[];
   playlistTracks: Record<string, UnifiedTrack[]>;
@@ -67,6 +71,8 @@ interface SettingsStoreState {
   startPlaylist: (playlistId: string, startTrackId?: string) => Promise<void>;
   runClearCache: () => Promise<StorageClearCacheResponse | null>;
   runFactoryReset: () => Promise<void>;
+  runCheckUpdates: () => Promise<UpdateCheckResult | null>;
+  runInstallUpdate: () => Promise<void>;
 }
 
 export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
@@ -75,6 +81,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   hotkeys: [],
   monitors: [],
   dxgiSupported: true,
+  updateCheckResult: null,
   accounts: [],
   playlists: [],
   playlistTracks: {},
@@ -274,10 +281,12 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     set({ busyAction: "storage:clear", lastError: null });
     try {
       const report = await clearStorageCache();
-      set({
+      const nowIso = new Date().toISOString();
+      set((state) => ({
         busyAction: null,
+        settings: { ...state.settings, last_cache_cleanup_at: nowIso },
         statusMessage: `Removed ${report.tracks_removed} orphaned tracks & ${report.lyrics_removed} cached lyrics (settings & Liked playlist preserved).`,
-      });
+      }));
       return report;
     } catch (err: unknown) {
       set({
@@ -297,6 +306,42 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         busyAction: null,
         playlistTracks: {},
         statusMessage: "Factory reset complete. Default settings restored.",
+      });
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+    }
+  },
+
+  runCheckUpdates: async () => {
+    set({ busyAction: "updates:check", lastError: null });
+    try {
+      const result = await checkForUpdates();
+      set({
+        updateCheckResult: result,
+        busyAction: null,
+        statusMessage: result.message,
+      });
+      return result;
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+      return null;
+    }
+  },
+
+  runInstallUpdate: async () => {
+    set({ busyAction: "updates:install", lastError: null });
+    try {
+      const result = await installUpdate();
+      set({
+        updateCheckResult: result,
+        busyAction: null,
+        statusMessage: result.message,
       });
     } catch (err: unknown) {
       set({

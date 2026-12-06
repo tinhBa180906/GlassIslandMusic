@@ -1,13 +1,40 @@
 import { useState } from "react";
-import { AlertTriangle, Database, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Database,
+  Download,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import { useSettingsStore } from "../../store";
 
+function formatLastCleanup(raw: string | undefined): string {
+  if (!raw || raw.trim().length === 0) {
+    return "Scheduled automatically every 7 days";
+  }
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    return "Scheduled automatically every 7 days";
+  }
+  return `Last automatic/manual maintenance: ${parsed.toLocaleString()}`;
+}
+
 export function StorageTab() {
+  const settings = useSettingsStore((s) => s.settings);
   const busyAction = useSettingsStore((s) => s.busyAction);
+  const updateCheckResult = useSettingsStore((s) => s.updateCheckResult);
   const runClearCache = useSettingsStore((s) => s.runClearCache);
   const runFactoryReset = useSettingsStore((s) => s.runFactoryReset);
+  const runCheckUpdates = useSettingsStore((s) => s.runCheckUpdates);
+  const runInstallUpdate = useSettingsStore((s) => s.runInstallUpdate);
 
   const [confirmingReset, setConfirmingReset] = useState(false);
+
+  const lastCleanupText = formatLastCleanup(settings["last_cache_cleanup_at"]);
+  const currentVersion = updateCheckResult?.current_version ?? "0.1.0";
+  const isCheckingUpdates = busyAction === "updates:check";
+  const isInstallingUpdate = busyAction === "updates:install";
 
   return (
     <div className="flex flex-col gap-5">
@@ -31,8 +58,11 @@ export function StorageTab() {
             </h3>
             <p className="mt-0.5 text-[11px] text-slate-300">
               Evicts orphaned track metadata (&gt;30 days), prunes LRU lyrics,
-              and runs SQLite VACUUM. Preserves accounts, settings, and Liked
-              Across Platforms.
+              and runs SQLite VACUUM when rows are reclaimed. Preserves
+              accounts, settings, and Liked Across Platforms.
+            </p>
+            <p className="mt-1.5 text-[11px] font-medium text-sky-300/90">
+              {lastCleanupText}
             </p>
           </div>
         </div>
@@ -45,6 +75,72 @@ export function StorageTab() {
           <Trash2 className="h-3.5 w-3.5" />
           {busyAction === "storage:clear" ? "Clearing..." : "Clear Cache"}
         </button>
+      </section>
+
+      {/* Application Updates (FR-D03) */}
+      <section className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Download className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" />
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-medium text-white">
+                  Application Updates
+                </h3>
+                <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-200">
+                  v{currentVersion}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-300">
+                Updates are cryptographically verified with Ed25519 signatures
+                before installation.
+              </p>
+              {updateCheckResult ? (
+                <p
+                  className={`mt-1.5 text-[11px] font-medium ${
+                    updateCheckResult.status === "UPDATE_AVAILABLE"
+                      ? "text-emerald-300"
+                      : updateCheckResult.status === "ERROR"
+                        ? "text-amber-300"
+                        : "text-slate-200"
+                  }`}
+                >
+                  {updateCheckResult.message}
+                </p>
+              ) : null}
+              {updateCheckResult?.release_notes ? (
+                <p className="mt-1 whitespace-pre-line text-[11px] text-slate-400">
+                  {updateCheckResult.release_notes}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {updateCheckResult?.status === "UPDATE_AVAILABLE" ? (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void runInstallUpdate()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {isInstallingUpdate ? "Installing..." : "Install & Restart"}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => void runCheckUpdates()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isCheckingUpdates ? "animate-spin" : ""}`}
+              />
+              {isCheckingUpdates ? "Checking..." : "Check for Updates"}
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Privacy & Security Summary (NFR-04) */}
