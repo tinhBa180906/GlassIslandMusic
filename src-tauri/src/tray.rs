@@ -244,6 +244,7 @@ fn handle_menu_event(app: &AppHandle, item_id: &str) {
         ID_QUIT => {
             info!("Quit requested from system tray; initiating graceful shutdown");
             if let Some(state) = app.try_state::<AppState>() {
+                state.orchestrator.shutdown_flush();
                 state.shutdown_token.cancel();
             }
             std::thread::sleep(Duration::from_millis(60));

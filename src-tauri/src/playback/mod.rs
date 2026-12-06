@@ -1,2 +1,7 @@
-//! PlaybackOrchestrator state machine, queue management, and retry/backoff controller.
-//! Implemented in Milestone 2+.
+//! PlaybackOrchestrator state machine, cross-platform queue service, and session persistence.
+
+pub mod orchestrator;
+pub mod queue_service;
+pub mod session_service;
+
+pub use orchestrator::{PlaybackEventSink, PlaybackOrchestrator, TauriPlaybackEventSink};

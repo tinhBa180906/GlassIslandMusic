@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { useIslandBounds } from "../../hooks/useIslandBounds";
 import { FFT_BAND_COUNT, subscribeFftChannel } from "../../ipc";
-import { getPreviewTrack, useUiStore } from "../../store";
+import { usePlaybackStore, useUiStore } from "../../store";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
+import { getProviderTheme } from "../player/SourceBadge";
 import { CompactView } from "./CompactView";
 import {
   AUTO_COLLAPSE_MS,
@@ -30,30 +31,26 @@ export function DynamicIsland() {
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
   const systemNotice = useUiStore((s) => s.systemNotice);
 
-  const previewTrackIndex = useUiStore((s) => s.previewTrackIndex);
-  const isPlaying = useUiStore((s) => s.isPlaying);
-  const progressPct = useUiStore((s) => s.progressPct);
-  const volumePct = useUiStore((s) => s.volumePct);
-  const isMuted = useUiStore((s) => s.isMuted);
-  const likedIds = useUiStore((s) => s.likedIds);
-
   const setIslandState = useUiStore((s) => s.setIslandState);
   const openPanel = useUiStore((s) => s.openPanel);
   const setActivePanel = useUiStore((s) => s.setActivePanel);
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
-  const togglePlay = useUiStore((s) => s.togglePlay);
-  const nextPreviewTrack = useUiStore((s) => s.nextPreviewTrack);
-  const prevPreviewTrack = useUiStore((s) => s.prevPreviewTrack);
-  const setProgressPct = useUiStore((s) => s.setProgressPct);
-  const setVolumePct = useUiStore((s) => s.setVolumePct);
-  const toggleMuted = useUiStore((s) => s.toggleMuted);
-  const toggleLikedCurrent = useUiStore((s) => s.toggleLikedCurrent);
 
-  const track = getPreviewTrack(previewTrackIndex);
-  const isLiked = Boolean(likedIds[track.id]);
+  const snapshot = usePlaybackStore((s) => s.snapshot);
+  const control = usePlaybackStore((s) => s.control);
+  const toggleLikeCurrent = usePlaybackStore((s) => s.toggleLikeCurrent);
+
+  const currentTrack = snapshot.current_track;
+  const isPlaying =
+    snapshot.status === "PLAYING" || snapshot.status === "BUFFERING";
+  const theme = getProviderTheme(currentTrack?.provider ?? null);
   const dims = ISLAND_DIMENSIONS[islandState];
 
-  const scheduleBoundsSync = useIslandBounds(pillRef, islandState, isSearchFocused);
+  const scheduleBoundsSync = useIslandBounds(
+    pillRef,
+    islandState,
+    isSearchFocused,
+  );
 
   const clearCollapseTimer = useCallback(() => {
     if (collapseTimerRef.current !== null) {
@@ -111,7 +108,10 @@ export function DynamicIsland() {
   // Esc key collapses EXTENDED -> COMPACT and immediately releases keyboard focus (FR-A03)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && (islandState === "EXTENDED" || isSearchFocused)) {
+      if (
+        event.key === "Escape" &&
+        (islandState === "EXTENDED" || isSearchFocused)
+      ) {
         setSearchFocused(false);
         setIslandState("COMPACT");
       }
@@ -120,7 +120,7 @@ export function DynamicIsland() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [islandState, isSearchFocused, setIslandState, setSearchFocused]);
 
-  // 10s idle-to-PEEK when paused in COMPACT state (FR-A01)
+  // 10s idle-to-PEEK when paused/stopped in COMPACT state (FR-A01)
   useEffect(() => {
     if (idlePeekTimerRef.current !== null) {
       window.clearTimeout(idlePeekTimerRef.current);
@@ -165,6 +165,42 @@ export function DynamicIsland() {
     }
   };
 
+  const handleTogglePlay = () => {
+    void control("TOGGLE");
+  };
+
+  const handlePrev = () => {
+    void control("PREV");
+  };
+
+  const handleNext = () => {
+    void control("NEXT");
+  };
+
+  const handleSeekMs = (positionMs: number) => {
+    void control("SEEK", { positionMs });
+  };
+
+  const handleVolumeChange = (volumePct: number) => {
+    void control("VOLUME", { volumePct });
+  };
+
+  const handleToggleMute = () => {
+    void control("MUTE_TOGGLE");
+  };
+
+  const handleToggleShuffle = () => {
+    void control("SHUFFLE_TOGGLE");
+  };
+
+  const handleCycleRepeat = () => {
+    void control("REPEAT_CYCLE");
+  };
+
+  const handleToggleLike = () => {
+    void toggleLikeCurrent();
+  };
+
   return (
     <div
       onPointerEnter={handlePointerEnter}
@@ -189,16 +225,18 @@ export function DynamicIsland() {
         className="relative"
       >
         <EcoGlassLayer
-          dominantColor={track.dominantColor}
-          accentColor={track.accentColor}
+          dominantColor={theme.dominantColor}
+          accentColor={theme.accentColor}
           borderRadius={dims.borderRadius}
           isPeek={islandState === "PEEK"}
         >
-          {islandState === "PEEK" && <PeekView accentColor={track.dominantColor} />}
+          {islandState === "PEEK" && (
+            <PeekView accentColor={theme.dominantColor} />
+          )}
 
           {islandState === "COMPACT" && (
             <CompactView
-              track={track}
+              track={currentTrack}
               isPlaying={isPlaying}
               systemNotice={systemNotice}
               bandsRef={fftBandsRef}
@@ -209,35 +247,31 @@ export function DynamicIsland() {
 
           {islandState === "EXPANDED" && (
             <ExpandedView
-              track={track}
-              isPlaying={isPlaying}
-              progressPct={progressPct}
-              volumePct={volumePct}
-              isMuted={isMuted}
-              isLiked={isLiked}
+              snapshot={snapshot}
               ecoModeActive={ecoModeActive}
               bandsRef={fftBandsRef}
               hasLiveSignalRef={hasLiveFftRef}
-              onTogglePlay={togglePlay}
-              onPrev={prevPreviewTrack}
-              onNext={nextPreviewTrack}
-              onSeek={setProgressPct}
-              onVolumeChange={setVolumePct}
-              onToggleMute={toggleMuted}
-              onToggleLike={toggleLikedCurrent}
+              onTogglePlay={handleTogglePlay}
+              onPrev={handlePrev}
+              onNext={handleNext}
+              onSeekMs={handleSeekMs}
+              onVolumeChange={handleVolumeChange}
+              onToggleMute={handleToggleMute}
+              onToggleShuffle={handleToggleShuffle}
+              onCycleRepeat={handleCycleRepeat}
+              onToggleLike={handleToggleLike}
               onOpenPanel={openPanel}
             />
           )}
 
           {islandState === "EXTENDED" && (
             <ExtendedView
-              track={track}
-              isPlaying={isPlaying}
+              snapshot={snapshot}
               activePanel={activePanel}
               onSelectPanel={setActivePanel}
-              onTogglePlay={togglePlay}
-              onPrev={prevPreviewTrack}
-              onNext={nextPreviewTrack}
+              onTogglePlay={handleTogglePlay}
+              onPrev={handlePrev}
+              onNext={handleNext}
               onCollapse={() => {
                 setSearchFocused(false);
                 setIslandState("COMPACT");

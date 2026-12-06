@@ -1,11 +1,11 @@
 import type { RefObject } from "react";
 import { Music } from "lucide-react";
-import type { PreviewTrack } from "../../store";
+import type { UnifiedTrack } from "../../types";
 import { FftVisualizer } from "../player/FftVisualizer";
-import { SourceBadge } from "../player/SourceBadge";
+import { getProviderTheme, SourceBadge } from "../player/SourceBadge";
 
 interface CompactViewProps {
-  track: PreviewTrack;
+  track: UnifiedTrack | null;
   isPlaying: boolean;
   systemNotice: string | null;
   bandsRef: RefObject<Float32Array>;
@@ -21,6 +21,8 @@ export function CompactView({
   hasLiveSignalRef,
   onExpand,
 }: CompactViewProps) {
+  const theme = getProviderTheme(track?.provider ?? null);
+
   return (
     <div
       onClick={onExpand}
@@ -29,21 +31,29 @@ export function CompactView({
       {/* Left: 24x24 Album Art + Provider Dot */}
       <div className="flex min-w-0 items-center gap-2">
         <div
-          className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-inner"
-          style={{ background: track.artGradient }}
+          className="relative flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full shadow-inner"
+          style={{ background: theme.artGradient }}
         >
-          <Music className="h-3 w-3 text-white/95" strokeWidth={2} />
+          {track?.artwork_url ? (
+            <img
+              src={track.artwork_url}
+              alt={track.title}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <Music className="h-3 w-3 text-white/95" strokeWidth={2} />
+          )}
         </div>
-        <SourceBadge provider={track.provider} variant="dot" />
+        {track && <SourceBadge provider={track.provider} variant="dot" />}
         <span className="truncate text-[11px] font-medium tracking-tight text-white/95">
-          {systemNotice ?? track.title}
+          {systemNotice ?? track?.title ?? "GlassIsland Music"}
         </span>
       </div>
 
       {/* Right: 5-bar real-time FFT visualizer (zero React re-renders) */}
       <FftVisualizer
         variant="compact"
-        colorHex={track.dominantColor}
+        colorHex={theme.dominantColor}
         isPlaying={isPlaying}
         bandsRef={bandsRef}
         hasLiveSignalRef={hasLiveSignalRef}

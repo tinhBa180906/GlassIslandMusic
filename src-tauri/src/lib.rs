@@ -10,6 +10,7 @@ pub mod tray;
 
 use std::sync::{Arc, RwLock};
 
+use reqwest::Client;
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tokio_util::sync::CancellationToken;
@@ -28,38 +29,21 @@ use crate::platform::windows::power::spawn_power_session_watcher;
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{configure_island_window, hwnd_from_raw};
+use crate::playback::{PlaybackOrchestrator, TauriPlaybackEventSink};
+use crate::providers::{ProviderRegistry, SoundCloudProvider, YtDlpFallback, YtmProvider};
 use crate::storage::{Database, DpapiVault, SecretVault};
 
 pub struct AppState {
     pub db: Arc<Database>,
     pub vault: Arc<dyn SecretVault>,
+    pub providers: Arc<ProviderRegistry>,
     pub audio_engine: Arc<AudioEngine>,
     pub fft_analyzer: Arc<FftAnalyzer>,
+    pub orchestrator: Arc<PlaybackOrchestrator>,
     pub island_bounds: Arc<AtomicIslandBounds>,
     pub runtime_flags: Arc<PlatformRuntimeFlags>,
     pub glass_mode: Arc<RwLock<GlassMode>>,
     pub shutdown_token: CancellationToken,
-}
-
-impl AppState {
-    pub fn new(
-        db: Database,
-        initial_glass_mode: GlassMode,
-        audio_engine: AudioEngine,
-        fft_analyzer: Arc<FftAnalyzer>,
-        shutdown_token: CancellationToken,
-    ) -> Self {
-        Self {
-            db: Arc::new(db),
-            vault: Arc::new(DpapiVault::new()),
-            audio_engine: Arc::new(audio_engine),
-            fft_analyzer,
-            island_bounds: Arc::new(AtomicIslandBounds::default()),
-            runtime_flags: Arc::new(PlatformRuntimeFlags::new()),
-            glass_mode: Arc::new(RwLock::new(initial_glass_mode)),
-            shutdown_token,
-        }
-    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -75,7 +59,7 @@ pub fn run() {
             let db_dir = app.path().app_local_data_dir()?;
             let db_path = db_dir.join("app.db");
             info!(path = %db_path.display(), "Opening SQLite WAL database");
-            let db = Database::open(&db_path)?;
+            let db = Arc::new(Database::open(&db_path)?);
 
             let prefs = hydrate_startup_preferences(&db);
 
@@ -91,14 +75,22 @@ pub fn run() {
             }
 
             let shutdown_token = CancellationToken::new();
-            let audio_engine = match AudioEngine::new(shutdown_token.clone(), None) {
-                Ok(engine) => engine,
+            let (audio_evt_tx, audio_evt_rx) = std::sync::mpsc::channel();
+            let audio_engine = match AudioEngine::new(
+                shutdown_token.clone(),
+                Some(audio_evt_tx.clone()),
+            ) {
+                Ok(engine) => Arc::new(engine),
                 Err(err) => {
                     warn!(
                         error = %err,
                         "Hardware audio output unavailable; falling back to headless AudioEngine"
                     );
-                    AudioEngine::new_headless(48_000, shutdown_token.clone(), None)?
+                    Arc::new(AudioEngine::new_headless(
+                        48_000,
+                        shutdown_token.clone(),
+                        Some(audio_evt_tx),
+                    )?)
                 }
             };
 
@@ -109,13 +101,48 @@ pub fn run() {
                 warn!(error = %err, "Failed to attach FFT analyzer tap to AudioEngine");
             }
 
-            let app_state = AppState::new(
+            let http_client = Client::builder()
+                .user_agent("GlassIslandMusic/0.1")
+                .build()
+                .unwrap_or_else(|_| Client::new());
+
+            let ytdlp = YtDlpFallback::default();
+            let mut registry = ProviderRegistry::new();
+            registry.register(Arc::new(YtmProvider::new(
+                http_client.clone(),
+                ytdlp.clone(),
+            )));
+            registry.register(Arc::new(SoundCloudProvider::new(
+                http_client.clone(),
+                ytdlp,
+            )));
+            let providers = Arc::new(registry);
+
+            let event_sink = Arc::new(TauriPlaybackEventSink::new(app.handle().clone()));
+            let orchestrator = PlaybackOrchestrator::new(
+                Arc::clone(&audio_engine),
+                Arc::clone(&providers),
+                Arc::clone(&db),
+                http_client,
+                event_sink,
+                shutdown_token.clone(),
+            )?;
+
+            let tokio_handle = tauri::async_runtime::handle().inner().clone();
+            orchestrator.start_background_loops(audio_evt_rx, tokio_handle);
+
+            let app_state = AppState {
                 db,
-                prefs.glass_mode,
+                vault: Arc::new(DpapiVault::new()),
+                providers,
                 audio_engine,
                 fft_analyzer,
+                orchestrator,
+                island_bounds: Arc::new(AtomicIslandBounds::default()),
+                runtime_flags: Arc::new(PlatformRuntimeFlags::new()),
+                glass_mode: Arc::new(RwLock::new(prefs.glass_mode)),
                 shutdown_token,
-            );
+            };
             app.manage(app_state);
 
             if let Err(err) = tray::setup_system_tray(app.handle(), &prefs) {
@@ -186,7 +213,15 @@ pub fn run() {
             commands::ping,
             commands::window::update_island_bounds,
             commands::window::set_glass_mode,
-            commands::audio::subscribe_fft_channel
+            commands::audio::subscribe_fft_channel,
+            commands::playback::playback_play_track,
+            commands::playback::playback_control,
+            commands::playback::queue_reorder,
+            commands::playback::queue_remove,
+            commands::playback::playback_get_snapshot,
+            commands::playback::queue_get,
+            commands::playback::queue_play_item,
+            commands::playback::toggle_like_track
         ]);
 
     match builder.build(tauri::generate_context!()) {
@@ -194,6 +229,7 @@ pub fn run() {
             app.run(|app_handle, event| {
                 if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
                     if let Some(state) = app_handle.try_state::<AppState>() {
+                        state.orchestrator.shutdown_flush();
                         state.shutdown_token.cancel();
                     }
                 }

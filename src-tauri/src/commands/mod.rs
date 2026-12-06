@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod playback;
 pub mod window;
 
 use crate::core::{AppResult, PingResponse};
