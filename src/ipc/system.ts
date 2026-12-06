@@ -1,6 +1,6 @@
-import { invoke } from "@tauri-apps/api/core";
-import type { PingResponse } from "../types/ipc";
+import type { PingResponse } from "../types";
+import { invokeCommand } from "./client";
 
 export async function pingBackend(): Promise<PingResponse> {
-  return invoke<PingResponse>("ping");
+  return invokeCommand<PingResponse>("ping");
 }

@@ -1,9 +1,9 @@
-use crate::core::PingResponse;
+use crate::core::{AppResult, PingResponse};
 
 #[tauri::command]
-pub fn ping() -> PingResponse {
-    PingResponse {
-        status: "ok",
-        app_version: env!("CARGO_PKG_VERSION"),
-    }
+pub fn ping() -> AppResult<PingResponse> {
+    Ok(PingResponse {
+        status: "ok".to_owned(),
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+    })
 }

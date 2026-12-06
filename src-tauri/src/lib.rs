@@ -12,12 +12,7 @@ use tracing::{error, info};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .try_init();
+    core::logging::init_logging();
 
     let builder = tauri::Builder::default()
         .on_window_event(|window, event| {
@@ -44,7 +39,7 @@ mod tests {
 
     #[test]
     fn ping_returns_ok_and_package_version() {
-        let response = ping();
+        let response = ping().expect("ping command should succeed");
         assert_eq!(response.status, "ok");
         assert_eq!(response.app_version, env!("CARGO_PKG_VERSION"));
     }
