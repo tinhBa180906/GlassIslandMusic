@@ -27,6 +27,10 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 keyring = { version = "3", features = ["windows-native"] }
 tokio-util = "0.7"
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "ogg", "vorbis", "wav", "pcm", "flac"] }
+cpal = "0.15"
+ringbuf = "0.4"
+rubato = "0.16"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
