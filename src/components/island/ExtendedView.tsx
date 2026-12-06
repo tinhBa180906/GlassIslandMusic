@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   ChevronUp,
   ListMusic,
@@ -13,6 +12,7 @@ import {
 import type { IslandPanelTab } from "../../store";
 import type { PlaybackSnapshot } from "../../types";
 import { QueuePanel } from "../panels/QueuePanel";
+import { QuickSearchPanel } from "../panels/QuickSearchPanel";
 import { getProviderTheme, SourceBadge } from "../player/SourceBadge";
 
 interface ExtendedViewProps {
@@ -42,7 +42,6 @@ export function ExtendedView({
   onCollapse,
   onSearchFocusChange,
 }: ExtendedViewProps) {
-  const [searchQuery, setSearchQuery] = useState("");
   const track = snapshot.current_track;
   const theme = getProviderTheme(track?.provider ?? null);
   const isPlaying =
@@ -146,30 +145,12 @@ export function ExtendedView({
       </div>
 
       {/* Lower Panel Content */}
-      <div className="mt-2.5 flex-1 overflow-hidden">
+      <div className="mt-2 flex-1 overflow-hidden">
         {activePanel === "SEARCH" && (
-          <div className="flex h-full flex-col gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-black/35 px-2.5 py-1.5">
-              <Search className="h-3.5 w-3.5 text-slate-300" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onFocus={() => onSearchFocusChange(true)}
-                onBlur={() => onSearchFocusChange(false)}
-                placeholder="Quick Search YTM, SoundCloud, Spotify... (Esc to close)"
-                className="w-full bg-transparent text-xs text-white placeholder-slate-300/70 outline-none"
-              />
-            </div>
-            <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-xl bg-black/20 px-4 text-center">
-              <p className="text-xs font-medium text-white/90">
-                Unified Quick Search
-              </p>
-              <p className="text-[11px] text-slate-200/75">
-                Live multi-provider search & keyboard navigation arrive in WBS-2.5.
-              </p>
-            </div>
-          </div>
+          <QuickSearchPanel
+            onCollapse={onCollapse}
+            onSearchFocusChange={onSearchFocusChange}
+          />
         )}
 
         {activePanel === "LYRICS" && (

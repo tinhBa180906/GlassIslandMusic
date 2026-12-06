@@ -4,4 +4,5 @@ pub mod fullscreen;
 pub mod hit_test;
 pub mod power;
 pub mod runtime_flags;
+pub mod smtc;
 pub mod win32_window;

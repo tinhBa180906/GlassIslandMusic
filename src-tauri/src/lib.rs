@@ -28,6 +28,8 @@ use crate::platform::windows::hit_test::AtomicIslandBounds;
 use crate::platform::windows::power::spawn_power_session_watcher;
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
+use crate::platform::windows::smtc::spawn_smtc_bridge;
+#[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{configure_island_window, hwnd_from_raw};
 use crate::playback::{PlaybackOrchestrator, TauriPlaybackEventSink};
 use crate::providers::{ProviderRegistry, SoundCloudProvider, YtDlpFallback, YtmProvider};
@@ -129,7 +131,7 @@ pub fn run() {
             )?;
 
             let tokio_handle = tauri::async_runtime::handle().inner().clone();
-            orchestrator.start_background_loops(audio_evt_rx, tokio_handle);
+            orchestrator.start_background_loops(audio_evt_rx, tokio_handle.clone());
 
             let app_state = AppState {
                 db,
@@ -191,6 +193,17 @@ pub fn run() {
                         ) {
                             error!(error = %err, "Failed to start power/session watcher");
                         }
+                        if let Err(err) = spawn_smtc_bridge(
+                            hwnd_raw,
+                            Arc::clone(&state.orchestrator),
+                            tokio_handle.clone(),
+                            state.shutdown_token.clone(),
+                        ) {
+                            warn!(
+                                error = %err,
+                                "Windows SMTC unavailable; continuing without hardware media key bridge"
+                            );
+                        }
                     }
                     Err(err) => {
                         error!(error = %err, "Failed to acquire island HWND during setup");
@@ -221,7 +234,8 @@ pub fn run() {
             commands::playback::playback_get_snapshot,
             commands::playback::queue_get,
             commands::playback::queue_play_item,
-            commands::playback::toggle_like_track
+            commands::playback::toggle_like_track,
+            commands::search::search_unified
         ]);
 
     match builder.build(tauri::generate_context!()) {
