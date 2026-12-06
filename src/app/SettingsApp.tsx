@@ -85,7 +85,7 @@ export function SettingsApp() {
 
         <div className="border-t border-slate-800 pt-3 px-2">
           <span className="inline-flex items-center rounded-full bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
-            v0.1.0 · Milestone 3
+            v1.0.0
           </span>
         </div>
       </aside>

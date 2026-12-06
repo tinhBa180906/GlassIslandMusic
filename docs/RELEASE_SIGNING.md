@@ -6,7 +6,18 @@ GlassIsland Music uses Tauri v2's `tauri-plugin-updater` with **Ed25519 (Minisig
 
 ---
 
-## 1. Generate the Ed25519 Signing Key Pair
+## 1. Local Unsigned Builds vs. Signed Release Builds
+
+GlassIsland Music uses a dual-mode Tauri v2 configuration so local developer builds never fail when `TAURI_SIGNING_PRIVATE_KEY` is absent:
+
+| Mode | Command | Updater Artifacts |
+| :--- | :--- | :--- |
+| **Local Unsigned Build** | `npx tauri build` | Disabled (`createUpdaterArtifacts: false` in `src-tauri/tauri.conf.json`) |
+| **Signed CI Release Build** | `npx tauri build --config src-tauri/tauri.release.conf.json` | Enabled (`createUpdaterArtifacts: true` in `src-tauri/tauri.release.conf.json`) |
+
+---
+
+## 2. Generate the Ed25519 Signing Key Pair
 
 Run once on a trusted release workstation:
 
@@ -20,15 +31,12 @@ This outputs:
 
 ---
 
-## 2. Configure the Public Key in `src-tauri/tauri.conf.json`
+## 3. Configure the Public Key in `src-tauri/tauri.conf.json`
 
 Paste the **base64 contents** of `glassisland-music.key.pub` into `plugins.updater.pubkey`:
 
 ```json
 {
-  "bundle": {
-    "createUpdaterArtifacts": true
-  },
   "plugins": {
     "updater": {
       "endpoints": [
@@ -44,7 +52,9 @@ Until `pubkey` is populated with a valid base64 Ed25519 public key, GlassIsland 
 
 ---
 
-## 3. Configure GitHub Actions Secrets (`WBS-4.6`)
+## 4. Automated GitHub Actions Release Pipeline
+
+The workflow at `.github/workflows/release.yml` automates verification (`tsc`, `node --test`, `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`) and signed Windows x64 MSI/NSIS builds on every `v*` tag push (or manual `workflow_dispatch`).
 
 Add the following repository secrets in **Settings → Secrets and variables → Actions**:
 
@@ -53,4 +63,4 @@ Add the following repository secrets in **Settings → Secrets and variables →
 | `TAURI_SIGNING_PRIVATE_KEY` | Full contents of `$HOME/.tauri/glassisland-music.key` |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Password used when running `npx tauri signer generate` (leave empty if unencrypted) |
 
-During release builds (`npm run tauri build`), Tauri automatically signs the Windows `.msi` / NSIS `.exe` updater bundles and produces `.sig` files alongside `latest.json` for GitHub Releases.
+When a tag such as `v1.0.0` is pushed, `tauri-apps/tauri-action@v0` runs `tauri build --config src-tauri/tauri.release.conf.json`, signs the `.msi` and NSIS `-setup.exe` installers, and uploads the installers, `.sig` files, and `latest.json` to a draft GitHub Release.

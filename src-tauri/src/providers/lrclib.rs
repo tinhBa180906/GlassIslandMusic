@@ -15,7 +15,11 @@ use crate::storage::repositories::tracks::TracksRepository;
 use crate::storage::Database;
 
 pub const DEFAULT_LRCLIB_API_BASE: &str = "https://lrclib.net";
-pub const LRCLIB_USER_AGENT: &str = "GlassIslandMusic/0.1.0 (https://github.com/glassisland-music)";
+pub const LRCLIB_USER_AGENT: &str = concat!(
+    "GlassIslandMusic/",
+    env!("CARGO_PKG_VERSION"),
+    " (https://github.com/glassisland-music)"
+);
 pub const SOURCE_LRCLIB: &str = "LRCLIB";
 pub const SOURCE_LRCLIB_INSTRUMENTAL: &str = "LRCLIB_INSTRUMENTAL";
 pub const SOURCE_NONE: &str = "NONE";

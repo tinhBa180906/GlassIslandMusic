@@ -32,7 +32,7 @@ export function StorageTab() {
   const [confirmingReset, setConfirmingReset] = useState(false);
 
   const lastCleanupText = formatLastCleanup(settings["last_cache_cleanup_at"]);
-  const currentVersion = updateCheckResult?.current_version ?? "0.1.0";
+  const currentVersion = updateCheckResult?.current_version ?? "1.0.0";
   const isCheckingUpdates = busyAction === "updates:check";
   const isInstallingUpdate = busyAction === "updates:install";
 
