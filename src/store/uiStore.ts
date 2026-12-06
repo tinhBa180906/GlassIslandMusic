@@ -43,19 +43,22 @@ export const useUiStore = create<UiStoreState>((set) => ({
   setIslandState: (islandState) =>
     set((state) => ({
       islandState,
-      isSearchFocused: islandState === "EXTENDED" ? state.isSearchFocused : false,
+      isSearchFocused:
+        islandState === "EXTENDED" && state.activePanel === "SEARCH",
     })),
 
   openPanel: (activePanel) =>
     set({
       islandState: "EXTENDED",
       activePanel,
+      isSearchFocused: activePanel === "SEARCH",
     }),
 
   setActivePanel: (activePanel) =>
     set((state) => ({
       activePanel,
-      isSearchFocused: activePanel === "SEARCH" ? state.isSearchFocused : false,
+      isSearchFocused:
+        state.islandState === "EXTENDED" && activePanel === "SEARCH",
     })),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),

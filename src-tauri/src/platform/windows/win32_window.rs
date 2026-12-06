@@ -14,13 +14,18 @@ use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 #[cfg(target_os = "windows")]
 use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 #[cfg(target_os = "windows")]
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+#[cfg(target_os = "windows")]
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 #[cfg(target_os = "windows")]
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+#[cfg(target_os = "windows")]
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetWindowLongPtrW, GetWindowRect, SetForegroundWindow, SetWindowDisplayAffinity,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    BringWindowToTop, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
+    GetWindowThreadProcessId, SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, WDA_EXCLUDEFROMCAPTURE,
+    WDA_NONE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 #[cfg(target_os = "windows")]
@@ -179,20 +184,59 @@ pub fn set_click_through(hwnd: HWND, click_through: bool) -> Result<(), CoreErro
 #[cfg(target_os = "windows")]
 pub fn set_focusable(hwnd: HWND, focusable: bool) -> Result<(), CoreError> {
     let no_activate_flag = WS_EX_NOACTIVATE.0 as isize;
-    // SAFETY: `hwnd` is the live island window handle. Toggling WS_EX_NOACTIVATE and calling
-    // SetForegroundWindow only when explicitly entering Quick Search obeys FR-A03.
+    let transparent_flag = WS_EX_TRANSPARENT.0 as isize;
+    // SAFETY: `hwnd` is the live island window handle. Toggling WS_EX_NOACTIVATE / WS_EX_TRANSPARENT
+    // with SWP_FRAMECHANGED and briefly attaching to the foreground thread input queue only when
+    // explicitly entering Quick Search ensures reliable keyboard focus without violating FR-A03.
     unsafe {
         let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let updated = if focusable {
-            current & !no_activate_flag
+            current & !(no_activate_flag | transparent_flag)
         } else {
             current | no_activate_flag
         };
         if updated != current {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, updated);
         }
+
         if focusable {
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+            );
+            let _ = BringWindowToTop(hwnd);
+
+            let fg_hwnd = GetForegroundWindow();
+            let cur_tid = GetCurrentThreadId();
+            let fg_tid = if !fg_hwnd.0.is_null() {
+                GetWindowThreadProcessId(fg_hwnd, None)
+            } else {
+                0
+            };
+
+            let attached = fg_tid != 0
+                && fg_tid != cur_tid
+                && AttachThreadInput(cur_tid, fg_tid, true).as_bool();
             let _ = SetForegroundWindow(hwnd);
+            let _ = SetFocus(Some(hwnd));
+            if attached {
+                let _ = AttachThreadInput(cur_tid, fg_tid, false);
+            }
+        } else {
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
         }
     }
     Ok(())

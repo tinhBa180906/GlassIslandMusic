@@ -85,10 +85,13 @@ export function DynamicIsland() {
   colorsRef.current.dominantHex = theme.dominantColor;
   colorsRef.current.accentHex = theme.accentColor;
 
+  const effectiveNeedsFocus =
+    (islandState === "EXTENDED" && activePanel === "SEARCH") || isSearchFocused;
+
   const scheduleBoundsSync = useIslandBounds(
     pillRef,
     islandState,
-    isSearchFocused,
+    effectiveNeedsFocus,
   );
 
   const syncPillGeometry = useCallback(() => {

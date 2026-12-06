@@ -76,10 +76,15 @@ export function QuickSearchPanel({
   const requestSeqRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
 
-  // Auto-focus search input on panel mount
+  // Auto-focus search input on panel mount (including delayed re-focus after Win32 clears WS_EX_NOACTIVATE)
   useEffect(() => {
+    onSearchFocusChange(true);
     inputRef.current?.focus();
+    const focusTimer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 50);
     return () => {
+      window.clearTimeout(focusTimer);
       onSearchFocusChange(false);
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
@@ -245,8 +250,11 @@ export function QuickSearchPanel({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onPointerDown={() => {
+            onSearchFocusChange(true);
+            window.setTimeout(() => inputRef.current?.focus(), 20);
+          }}
           onFocus={() => onSearchFocusChange(true)}
-          onBlur={() => onSearchFocusChange(false)}
           onKeyDown={handleKeyDown}
           placeholder="Search YTM, SoundCloud... (yt: / sc:)"
           aria-label="Unified music search"

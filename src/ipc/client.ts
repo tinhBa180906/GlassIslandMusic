@@ -57,6 +57,15 @@ export async function invokeCommand<
   TResponse,
   TArgs extends InvokeArgs | undefined = undefined,
 >(command: string, args?: TArgs): Promise<TResponse> {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+    const unavailableError: AppError = {
+      code: "INTERNAL_ERROR",
+      message:
+        "Desktop backend unavailable — please launch via GlassIsland Music app (npm run tauri dev), not a web browser.",
+      retryable: false,
+    };
+    throw unavailableError;
+  }
   try {
     return await invoke<TResponse>(command, args);
   } catch (err: unknown) {

@@ -1,6 +1,6 @@
 use std::sync::RwLock;
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tracing::warn;
 
 use crate::core::{
@@ -10,6 +10,8 @@ use crate::core::{
 };
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 use crate::platform::windows::win32_window::DEFAULT_TOP_MARGIN_PX;
+#[cfg(target_os = "windows")]
+use crate::platform::windows::win32_window::{hwnd_from_raw, set_focusable};
 use crate::storage::repositories::settings::SettingsRepository;
 use crate::storage::Database;
 use crate::{tray, AppState};
@@ -164,8 +166,10 @@ pub fn update_island_bounds(
     width: f64,
     height: f64,
     needs_focus: bool,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> AppResult<()> {
+    let prev_needs_focus = state.island_bounds.snapshot().needs_focus;
     let bounds = IslandBounds {
         x,
         y,
@@ -173,7 +177,27 @@ pub fn update_island_bounds(
         height,
         needs_focus,
     };
-    state.island_bounds.update(bounds).map_err(AppError::from)
+    state.island_bounds.update(bounds).map_err(AppError::from)?;
+
+    #[cfg(target_os = "windows")]
+    if prev_needs_focus != needs_focus {
+        if let Some(island) = app.get_webview_window("island") {
+            if let Ok(hwnd) = island.hwnd() {
+                if let Err(err) = set_focusable(hwnd_from_raw(hwnd.0 as isize), needs_focus) {
+                    warn!(error = %err, "Failed to update island focusable state");
+                }
+            }
+            if needs_focus {
+                if let Err(err) = island.set_focus() {
+                    warn!(error = %err, "Failed to focus island webview window");
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (&app, prev_needs_focus);
+
+    Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]

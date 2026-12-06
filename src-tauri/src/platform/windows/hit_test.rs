@@ -14,7 +14,7 @@ use crate::core::{CoreError, IslandBounds};
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
-    get_cursor_pos, get_window_rect_and_dpi, hwnd_from_raw, set_click_through, set_focusable,
+    get_cursor_pos, get_window_rect_and_dpi, hwnd_from_raw, set_click_through,
 };
 use crate::platform::windows::win32_window::{
     ISLAND_WINDOW_LOGICAL_HEIGHT, ISLAND_WINDOW_LOGICAL_WIDTH,
@@ -164,7 +164,6 @@ pub fn spawn_hit_test_worker(
         .spawn(move || {
             let hwnd = hwnd_from_raw(hwnd_raw);
             let mut last_click_through = true;
-            let mut last_focusable = false;
             let mut last_poll_had_error = false;
 
             debug!("Island 16ms hit-test sensor worker started");
@@ -176,13 +175,6 @@ pub fn spawn_hit_test_worker(
                 }
 
                 let snapshot = bounds.snapshot();
-
-                if snapshot.needs_focus != last_focusable {
-                    match set_focusable(hwnd, snapshot.needs_focus) {
-                        Ok(()) => last_focusable = snapshot.needs_focus,
-                        Err(err) => warn!(error = %err, "Failed to toggle island focusable style"),
-                    }
-                }
 
                 match (get_cursor_pos(), get_window_rect_and_dpi(hwnd)) {
                     (Ok((cx, cy)), Ok((win_x, win_y, dpi_scale))) => {
