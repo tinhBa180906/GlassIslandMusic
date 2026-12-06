@@ -10,6 +10,7 @@ html.island-window #root {
   width: 100%;
   height: 100%;
   user-select: none;
+  font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 html.settings-window,
@@ -19,4 +20,63 @@ html.settings-window #root {
   padding: 0;
   width: 100%;
   height: 100%;
+}
+
+/* Ref-driven 60fps Specular Rim Light (FR-B02) — zero React re-renders */
+.eco-glass-shell {
+  --specular-x: 50%;
+  --specular-y: 0%;
+  --specular-opacity: 0;
+}
+
+.eco-specular-rim {
+  padding: 1.5px;
+  opacity: var(--specular-opacity);
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    130px circle at var(--specular-x) var(--specular-y),
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.22) 45%,
+    transparent 75%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+@keyframes eq-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.38);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.eq-bar-active {
+  transform-origin: bottom center;
+  animation: eq-pulse 780ms ease-in-out infinite;
+}
+
+.island-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+.island-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
