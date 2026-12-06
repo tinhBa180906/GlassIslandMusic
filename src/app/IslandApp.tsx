@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { pingBackend, updateIslandBounds } from "../ipc";
+import { pingBackend, subscribeEvent, updateIslandBounds } from "../ipc";
+import { EVENT_ISLAND_SYSTEM } from "../types";
 
 const ISLAND_SPRING = {
   type: "spring" as const,
@@ -14,6 +15,7 @@ export function IslandApp() {
   const [backendVersion, setBackendVersion] = useState<string | null>(null);
   const [clickCount, setClickCount] = useState(0);
   const [needsFocus, setNeedsFocus] = useState(false);
+  const [ecoFallbackActive, setEcoFallbackActive] = useState(false);
 
   const reportBounds = useCallback((focusRequested: boolean) => {
     const el = pillRef.current;
@@ -49,6 +51,34 @@ export function IslandApp() {
   }, []);
 
   useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+
+    subscribeEvent(EVENT_ISLAND_SYSTEM, (evt) => {
+      if (evt.kind === "GLASS_MODE_FALLBACK") {
+        setEcoFallbackActive(evt.severity === "WARN");
+      }
+    })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {
+        // Running in browser dev mode without Tauri runtime
+      });
+
+    return () => {
+      disposed = true;
+      if (unlisten) {
+        unlisten();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     reportBounds(needsFocus);
     const el = pillRef.current;
     if (!el || typeof ResizeObserver === "undefined") {
@@ -73,7 +103,10 @@ export function IslandApp() {
         onClick={() => setClickCount((c) => c + 1)}
         className="flex h-[36px] w-[220px] cursor-pointer items-center justify-between rounded-full border border-white/20 bg-slate-950/75 px-3 text-xs font-medium text-white shadow-lg"
       >
-        <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+        <span
+          className={`h-2 w-2 rounded-full ${ecoFallbackActive ? "bg-amber-400" : "bg-emerald-400"}`}
+          aria-hidden="true"
+        />
         <span className="truncate tracking-tight">
           GlassIsland {backendVersion ? `v${backendVersion}` : ""} ({clickCount})
         </span>

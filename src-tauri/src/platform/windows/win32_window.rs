@@ -12,8 +12,9 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 #[cfg(target_os = "windows")]
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetWindowLongPtrW, GetWindowRect, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SW_HIDE,
+    SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT,
 };
 
 #[cfg(target_os = "windows")]
@@ -141,6 +142,17 @@ pub fn set_focusable(hwnd: HWND, focusable: bool) -> Result<(), CoreError> {
         if focusable {
             let _ = SetForegroundWindow(hwnd);
         }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+pub fn set_window_visible_no_activate(hwnd: HWND, visible: bool) -> Result<(), CoreError> {
+    let cmd = if visible { SW_SHOWNOACTIVATE } else { SW_HIDE };
+    // SAFETY: `hwnd` is the live island window handle. Using SW_SHOWNOACTIVATE on restore
+    // guarantees non-stealing focus (FR-A03) when exiting fullscreen or unlocking session.
+    unsafe {
+        let _ = ShowWindow(hwnd, cmd);
     }
     Ok(())
 }

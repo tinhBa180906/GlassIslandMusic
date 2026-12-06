@@ -14,8 +14,13 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info};
 
 #[cfg(target_os = "windows")]
+use crate::platform::windows::fullscreen::spawn_fullscreen_watcher;
+#[cfg(target_os = "windows")]
 use crate::platform::windows::hit_test::spawn_hit_test_worker;
 use crate::platform::windows::hit_test::AtomicIslandBounds;
+#[cfg(target_os = "windows")]
+use crate::platform::windows::power::spawn_power_session_watcher;
+use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
     configure_island_window, hwnd_from_raw, DEFAULT_TOP_MARGIN_PX,
@@ -23,6 +28,7 @@ use crate::platform::windows::win32_window::{
 
 pub struct AppState {
     pub island_bounds: Arc<AtomicIslandBounds>,
+    pub runtime_flags: Arc<PlatformRuntimeFlags>,
     pub shutdown_token: CancellationToken,
 }
 
@@ -30,6 +36,7 @@ impl AppState {
     pub fn new() -> Self {
         Self {
             island_bounds: Arc::new(AtomicIslandBounds::default()),
+            runtime_flags: Arc::new(PlatformRuntimeFlags::new()),
             shutdown_token: CancellationToken::new(),
         }
     }
@@ -51,6 +58,11 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "windows")]
             if let Some(island_window) = app.get_webview_window("island") {
+                let settings_hwnd_raw = app
+                    .get_webview_window("settings")
+                    .and_then(|w| w.hwnd().ok())
+                    .map(|h| h.0 as isize);
+
                 match island_window.hwnd() {
                     Ok(hwnd) => {
                         let hwnd_raw = hwnd.0 as isize;
@@ -63,9 +75,27 @@ pub fn run() {
                         if let Err(err) = spawn_hit_test_worker(
                             hwnd_raw,
                             Arc::clone(&state.island_bounds),
+                            Arc::clone(&state.runtime_flags),
                             state.shutdown_token.clone(),
                         ) {
                             error!(error = %err, "Failed to start island hit-test worker");
+                        }
+                        if let Err(err) = spawn_fullscreen_watcher(
+                            app.handle().clone(),
+                            hwnd_raw,
+                            settings_hwnd_raw,
+                            Arc::clone(&state.runtime_flags),
+                            state.shutdown_token.clone(),
+                        ) {
+                            error!(error = %err, "Failed to start fullscreen auto-hide watcher");
+                        }
+                        if let Err(err) = spawn_power_session_watcher(
+                            app.handle().clone(),
+                            hwnd_raw,
+                            Arc::clone(&state.runtime_flags),
+                            state.shutdown_token.clone(),
+                        ) {
+                            error!(error = %err, "Failed to start power/session watcher");
                         }
                     }
                     Err(err) => {

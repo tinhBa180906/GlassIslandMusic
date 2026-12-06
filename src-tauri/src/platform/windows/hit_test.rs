@@ -11,6 +11,8 @@ use tracing::{debug, warn};
 
 use crate::core::{CoreError, IslandBounds};
 #[cfg(target_os = "windows")]
+use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
+#[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
     get_cursor_pos, get_window_rect_and_dpi, hwnd_from_raw, set_click_through, set_focusable,
 };
@@ -154,6 +156,7 @@ pub fn is_cursor_inside_pill(
 pub fn spawn_hit_test_worker(
     hwnd_raw: isize,
     bounds: Arc<AtomicIslandBounds>,
+    runtime_flags: Arc<PlatformRuntimeFlags>,
     cancel: CancellationToken,
 ) -> Result<std::thread::JoinHandle<()>, CoreError> {
     std::thread::Builder::new()
@@ -167,6 +170,11 @@ pub fn spawn_hit_test_worker(
             debug!("Island 16ms hit-test sensor worker started");
 
             while !cancel.is_cancelled() {
+                if runtime_flags.should_hide_island() {
+                    std::thread::sleep(Duration::from_millis(HIT_TEST_POLL_INTERVAL_MS));
+                    continue;
+                }
+
                 let snapshot = bounds.snapshot();
 
                 if snapshot.needs_focus != last_focusable {
