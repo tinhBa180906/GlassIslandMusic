@@ -15,6 +15,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
+use crate::audio::{AudioEngine, AudioSampleTap, FftAnalyzer};
 use crate::commands::window::hydrate_startup_preferences;
 use crate::core::GlassMode;
 #[cfg(target_os = "windows")]
@@ -32,6 +33,8 @@ use crate::storage::{Database, DpapiVault, SecretVault};
 pub struct AppState {
     pub db: Arc<Database>,
     pub vault: Arc<dyn SecretVault>,
+    pub audio_engine: Arc<AudioEngine>,
+    pub fft_analyzer: Arc<FftAnalyzer>,
     pub island_bounds: Arc<AtomicIslandBounds>,
     pub runtime_flags: Arc<PlatformRuntimeFlags>,
     pub glass_mode: Arc<RwLock<GlassMode>>,
@@ -39,14 +42,22 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(db: Database, initial_glass_mode: GlassMode) -> Self {
+    pub fn new(
+        db: Database,
+        initial_glass_mode: GlassMode,
+        audio_engine: AudioEngine,
+        fft_analyzer: Arc<FftAnalyzer>,
+        shutdown_token: CancellationToken,
+    ) -> Self {
         Self {
             db: Arc::new(db),
             vault: Arc::new(DpapiVault::new()),
+            audio_engine: Arc::new(audio_engine),
+            fft_analyzer,
             island_bounds: Arc::new(AtomicIslandBounds::default()),
             runtime_flags: Arc::new(PlatformRuntimeFlags::new()),
             glass_mode: Arc::new(RwLock::new(initial_glass_mode)),
-            shutdown_token: CancellationToken::new(),
+            shutdown_token,
         }
     }
 }
@@ -79,7 +90,32 @@ pub fn run() {
                 warn!(error = %err, "Failed to reconcile Windows auto-start on startup");
             }
 
-            let app_state = AppState::new(db, prefs.glass_mode);
+            let shutdown_token = CancellationToken::new();
+            let audio_engine = match AudioEngine::new(shutdown_token.clone(), None) {
+                Ok(engine) => engine,
+                Err(err) => {
+                    warn!(
+                        error = %err,
+                        "Hardware audio output unavailable; falling back to headless AudioEngine"
+                    );
+                    AudioEngine::new_headless(48_000, shutdown_token.clone(), None)?
+                }
+            };
+
+            let fft_analyzer = Arc::new(FftAnalyzer::default());
+            if let Err(err) = audio_engine
+                .set_sample_tap(Some(Arc::clone(&fft_analyzer) as Arc<dyn AudioSampleTap>))
+            {
+                warn!(error = %err, "Failed to attach FFT analyzer tap to AudioEngine");
+            }
+
+            let app_state = AppState::new(
+                db,
+                prefs.glass_mode,
+                audio_engine,
+                fft_analyzer,
+                shutdown_token,
+            );
             app.manage(app_state);
 
             if let Err(err) = tray::setup_system_tray(app.handle(), &prefs) {
@@ -149,7 +185,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::ping,
             commands::window::update_island_bounds,
-            commands::window::set_glass_mode
+            commands::window::set_glass_mode,
+            commands::audio::subscribe_fft_channel
         ]);
 
     match builder.build(tauri::generate_context!()) {

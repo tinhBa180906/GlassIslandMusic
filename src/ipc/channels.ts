@@ -1,3 +1,5 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+
 export const FFT_BAND_COUNT = 16;
 export const FFT_FRAME_BYTES = FFT_BAND_COUNT * 4;
 export const DXGI_HEADER_BYTES = 8;
@@ -71,5 +73,41 @@ export function decodeDxgiFrame(raw: ArrayBuffer | Uint8Array): DecodedDxgiFrame
     height,
     avgLuminance,
     pixels,
+  };
+}
+
+/**
+ * Subscribes to the Rust `fft_channel` binary stream (`subscribe_fft_channel`).
+ * Invokes `onBands` directly with a decoded 16-element `Float32Array` (zero JSON parsing).
+ */
+export async function subscribeFftChannel(
+  onBands: (bands: Float32Array) => void,
+  fps?: number,
+): Promise<() => void> {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+    return () => {};
+  }
+
+  let active = true;
+  const channel = new Channel<ArrayBuffer | Uint8Array>();
+  channel.onmessage = (payload) => {
+    if (!active) {
+      return;
+    }
+    try {
+      const bands = decodeFftFrame(payload);
+      onBands(bands);
+    } catch {
+      // Ignore malformed frames defensively
+    }
+  };
+
+  await invoke<void>("subscribe_fft_channel", {
+    channel,
+    fps,
+  });
+
+  return () => {
+    active = false;
   };
 }

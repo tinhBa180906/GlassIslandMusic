@@ -1,20 +1,24 @@
+import type { RefObject } from "react";
 import { Music } from "lucide-react";
 import type { PreviewTrack } from "../../store";
+import { FftVisualizer } from "../player/FftVisualizer";
 import { SourceBadge } from "../player/SourceBadge";
 
 interface CompactViewProps {
   track: PreviewTrack;
   isPlaying: boolean;
   systemNotice: string | null;
+  bandsRef: RefObject<Float32Array>;
+  hasLiveSignalRef: RefObject<boolean>;
   onExpand: () => void;
 }
-
-const EQ_DELAYS = ["0ms", "140ms", "70ms", "210ms", "110ms"] as const;
 
 export function CompactView({
   track,
   isPlaying,
   systemNotice,
+  bandsRef,
+  hasLiveSignalRef,
   onExpand,
 }: CompactViewProps) {
   return (
@@ -36,24 +40,14 @@ export function CompactView({
         </span>
       </div>
 
-      {/* Right: 5-bar placeholder visualizer (real 60Hz FFT arrives in WBS-2.2) */}
-      <div
-        aria-label={isPlaying ? "Playing" : "Paused"}
-        className="flex h-3.5 shrink-0 items-end gap-[2px] pr-0.5"
-      >
-        {EQ_DELAYS.map((delay, idx) => (
-          <span
-            key={delay}
-            className={`w-[2.5px] rounded-full bg-white/90 transition-all duration-300 ${
-              isPlaying ? "eq-bar-active" : "h-[3px] opacity-45"
-            }`}
-            style={{
-              animationDelay: delay,
-              height: isPlaying ? `${8 + ((idx * 3) % 7)}px` : "3px",
-            }}
-          />
-        ))}
-      </div>
+      {/* Right: 5-bar real-time FFT visualizer (zero React re-renders) */}
+      <FftVisualizer
+        variant="compact"
+        colorHex={track.dominantColor}
+        isPlaying={isPlaying}
+        bandsRef={bandsRef}
+        hasLiveSignalRef={hasLiveSignalRef}
+      />
     </div>
   );
 }

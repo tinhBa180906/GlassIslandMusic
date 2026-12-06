@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { useIslandBounds } from "../../hooks/useIslandBounds";
+import { FFT_BAND_COUNT, subscribeFftChannel } from "../../ipc";
 import { getPreviewTrack, useUiStore } from "../../store";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
 import { CompactView } from "./CompactView";
@@ -20,6 +21,8 @@ export function DynamicIsland() {
   const collapseTimerRef = useRef<number | null>(null);
   const peekWakeTimerRef = useRef<number | null>(null);
   const idlePeekTimerRef = useRef<number | null>(null);
+  const fftBandsRef = useRef<Float32Array>(new Float32Array(FFT_BAND_COUNT));
+  const hasLiveFftRef = useRef<boolean>(false);
 
   const islandState = useUiStore((s) => s.islandState);
   const activePanel = useUiStore((s) => s.activePanel);
@@ -76,6 +79,34 @@ export function DynamicIsland() {
       }
     };
   }, [clearCollapseTimer, clearPeekWakeTimer]);
+
+  // Single shared FFT Binary Channel subscription writing strictly into refs (zero React re-renders)
+  useEffect(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | null = null;
+
+    subscribeFftChannel((incomingBands) => {
+      fftBandsRef.current.set(incomingBands);
+      hasLiveFftRef.current = incomingBands.some((val) => val > 0.001);
+    }, 30)
+      .then((unsub) => {
+        if (disposed) {
+          unsub();
+        } else {
+          unsubscribe = unsub;
+        }
+      })
+      .catch(() => {
+        // Running in browser dev mode without Tauri runtime
+      });
+
+    return () => {
+      disposed = true;
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    };
+  }, []);
 
   // Esc key collapses EXTENDED -> COMPACT and immediately releases keyboard focus (FR-A03)
   useEffect(() => {
@@ -170,6 +201,8 @@ export function DynamicIsland() {
               track={track}
               isPlaying={isPlaying}
               systemNotice={systemNotice}
+              bandsRef={fftBandsRef}
+              hasLiveSignalRef={hasLiveFftRef}
               onExpand={() => setIslandState("EXPANDED")}
             />
           )}
@@ -183,6 +216,8 @@ export function DynamicIsland() {
               isMuted={isMuted}
               isLiked={isLiked}
               ecoModeActive={ecoModeActive}
+              bandsRef={fftBandsRef}
+              hasLiveSignalRef={hasLiveFftRef}
               onTogglePlay={togglePlay}
               onPrev={prevPreviewTrack}
               onNext={nextPreviewTrack}

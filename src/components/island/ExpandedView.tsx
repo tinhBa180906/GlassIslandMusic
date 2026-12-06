@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import {
   Heart,
   ListMusic,
@@ -12,6 +13,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import type { IslandPanelTab, PreviewTrack } from "../../store";
+import { FftVisualizer } from "../player/FftVisualizer";
 import { SourceBadge } from "../player/SourceBadge";
 import { formatDurationMs } from "./constants";
 
@@ -23,6 +25,8 @@ interface ExpandedViewProps {
   isMuted: boolean;
   isLiked: boolean;
   ecoModeActive: boolean;
+  bandsRef: RefObject<Float32Array>;
+  hasLiveSignalRef: RefObject<boolean>;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -41,6 +45,8 @@ export function ExpandedView({
   isMuted,
   isLiked,
   ecoModeActive,
+  bandsRef,
+  hasLiveSignalRef,
   onTogglePlay,
   onPrev,
   onNext,
@@ -81,8 +87,15 @@ export function ExpandedView({
             {track.artist}
             {track.album ? ` · ${track.album}` : ""}
           </p>
-          <div className="mt-1.5 flex items-center gap-2 text-[10px] text-slate-200/75">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-200/75">
             <span>{ecoModeActive ? "Eco Glass" : "Liquid Glass"}</span>
+            <FftVisualizer
+              variant="expanded"
+              colorHex={track.dominantColor}
+              isPlaying={isPlaying}
+              bandsRef={bandsRef}
+              hasLiveSignalRef={hasLiveSignalRef}
+            />
           </div>
         </div>
       </div>
