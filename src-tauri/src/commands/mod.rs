@@ -1,3 +1,5 @@
+pub mod window;
+
 use crate::core::{AppResult, PingResponse};
 
 #[tauri::command]
