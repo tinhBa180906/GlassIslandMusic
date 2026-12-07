@@ -1,10 +1,12 @@
 import {
   Calendar,
+  Camera,
   Cat,
   CheckSquare,
   ChevronUp,
   ClipboardList,
   CloudSun,
+  FolderInput,
   ListMusic,
   Mic2,
   Moon,
@@ -14,6 +16,7 @@ import {
   Settings,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   StickyNote,
   Sun,
   Terminal,
@@ -24,11 +27,14 @@ import { openSettings } from "../../ipc";
 import type { IslandPanelTab, ThemeMode } from "../../store";
 import type { PlaybackSnapshot } from "../../types";
 import { CalendarPanel } from "../panels/CalendarPanel";
+import { CapturePanel } from "../panels/CapturePanel";
 import { ClipboardPanel } from "../panels/ClipboardPanel";
 import { CommandPanel } from "../panels/CommandPanel";
+import { ControlCenterPanel } from "../panels/ControlCenterPanel";
 import { NotesPanel } from "../panels/NotesPanel";
 import { QueuePanel } from "../panels/QueuePanel";
 import { QuickSearchPanel } from "../panels/QuickSearchPanel";
+import { ShelfPanel } from "../panels/ShelfPanel";
 import { SyncedLyricsPanel } from "../panels/SyncedLyricsPanel";
 import { TextToolsPanel } from "../panels/TextToolsPanel";
 import { TimerPanel } from "../panels/TimerPanel";
@@ -46,6 +52,7 @@ interface ExtendedViewProps {
   secondaryColor: string;
   hasIncompleteTodos: boolean;
   hasRunningTimer: boolean;
+  stagedFilesCount?: number;
   themeMode: ThemeMode;
   petEnabled: boolean;
   splitActivity?: SplitActivityEvent | null;
@@ -71,6 +78,9 @@ const PANEL_TABS: ReadonlyArray<{ id: IslandPanelTab; label: string }> = [
   { id: "CLIPBOARD", label: "Clip" },
   { id: "TEXT_TOOLS", label: "Text" },
   { id: "NOTES", label: "Notes" },
+  { id: "CAPTURE", label: "Cap" },
+  { id: "SHELF", label: "Shelf" },
+  { id: "CONTROLS", label: "Ctrl" },
 ];
 
 export function ExtendedView({
@@ -80,6 +90,7 @@ export function ExtendedView({
   secondaryColor,
   hasIncompleteTodos,
   hasRunningTimer,
+  stagedFilesCount = 0,
   themeMode,
   petEnabled,
   splitActivity = null,
@@ -171,7 +182,7 @@ export function ExtendedView({
 
       {/* Unified Sleek Top Icon Tab Strip + Quick Actions (Theme, Pet, Settings) */}
       <div className="mt-2 flex items-center justify-between gap-1">
-        <div className="flex items-center gap-0.5">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pb-0.5">
           {PANEL_TABS.map((tab) => {
             const active = activePanel === tab.id;
             return (
@@ -181,7 +192,7 @@ export function ExtendedView({
                 title={tab.label}
                 aria-label={tab.label}
                 onClick={() => onSelectPanel(tab.id)}
-                className={`relative inline-flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-1 text-[10px] font-medium transition-colors ${
+                className={`relative inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-1.5 py-1 text-[10px] font-medium transition-colors ${
                   active
                     ? "bg-white/20 px-2 text-white"
                     : "text-slate-200/75 hover:bg-white/10 hover:text-white"
@@ -198,6 +209,9 @@ export function ExtendedView({
                 {tab.id === "CLIPBOARD" && <ClipboardList className="h-3 w-3" />}
                 {tab.id === "TEXT_TOOLS" && <Wand2 className="h-3 w-3" />}
                 {tab.id === "NOTES" && <StickyNote className="h-3 w-3" />}
+                {tab.id === "CAPTURE" && <Camera className="h-3 w-3" />}
+                {tab.id === "SHELF" && <FolderInput className="h-3 w-3" />}
+                {tab.id === "CONTROLS" && <SlidersHorizontal className="h-3 w-3" />}
                 {active && <span>{tab.label}</span>}
                 {tab.id === "TODO" && hasIncompleteTodos && (
                   <span
@@ -207,6 +221,14 @@ export function ExtendedView({
                 )}
                 {tab.id === "TIMER" && hasRunningTimer && (
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                )}
+                {tab.id === "SHELF" && stagedFilesCount > 0 && (
+                  <span
+                    style={{ backgroundColor: primaryColor }}
+                    className="rounded-full px-1 font-mono text-[8.5px] font-bold text-slate-950"
+                  >
+                    {stagedFilesCount}
+                  </span>
                 )}
               </button>
             );
@@ -329,6 +351,16 @@ export function ExtendedView({
             primaryColor={primaryColor}
             onInputFocusChange={onSearchFocusChange}
           />
+        )}
+
+        {activePanel === "CAPTURE" && (
+          <CapturePanel primaryColor={primaryColor} />
+        )}
+
+        {activePanel === "SHELF" && <ShelfPanel primaryColor={primaryColor} />}
+
+        {activePanel === "CONTROLS" && (
+          <ControlCenterPanel primaryColor={primaryColor} />
         )}
       </div>
     </div>

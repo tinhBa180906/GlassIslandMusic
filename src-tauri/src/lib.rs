@@ -383,7 +383,22 @@ pub fn run() {
             commands::productivity_v2::reminder_create,
             commands::productivity_v2::reminder_mark_triggered,
             commands::productivity_v2::reminder_snooze,
-            commands::productivity_v2::reminder_delete
+            commands::productivity_v2::reminder_delete,
+            commands::capture_shelf_controls::capture_screenshot,
+            commands::capture_shelf_controls::open_screenshot_folder,
+            commands::capture_shelf_controls::eyedropper_sample_cursor,
+            commands::capture_shelf_controls::shelf_inspect_files,
+            commands::capture_shelf_controls::shelf_pick_files,
+            commands::capture_shelf_controls::shelf_copy_files_to_clipboard,
+            commands::capture_shelf_controls::shelf_open_file,
+            commands::capture_shelf_controls::shelf_reveal_file,
+            commands::capture_shelf_controls::system_volume_get,
+            commands::capture_shelf_controls::system_volume_set,
+            commands::capture_shelf_controls::system_volume_toggle_mute,
+            commands::capture_shelf_controls::system_lock_pc,
+            commands::capture_shelf_controls::system_display_off,
+            commands::capture_shelf_controls::system_sleep,
+            commands::capture_shelf_controls::system_open_settings_uri
         ]);
 
     match builder.build(tauri::generate_context!()) {

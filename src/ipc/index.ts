@@ -1,4 +1,5 @@
 export * from "./auth";
+export * from "./captureShelfControls";
 export * from "./client";
 export * from "./channels";
 export * from "./lyrics";

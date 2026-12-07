@@ -8,6 +8,7 @@ import { FFT_BAND_COUNT, subscribeFftChannel } from "../../ipc";
 import {
   usePlaybackStore,
   useProductivityStore,
+  useShelfStore,
   useUiStore,
   useWeatherStore,
 } from "../../store";
@@ -85,6 +86,8 @@ export function DynamicIsland() {
 
   const weatherReport = useWeatherStore((s) => s.report);
   const hydrateWeather = useWeatherStore((s) => s.hydrateWeather);
+  const stagedFilesCount = useShelfStore((s) => s.files.length);
+  const isDragHovering = useShelfStore((s) => s.isDragHovering);
 
   const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
@@ -574,6 +577,7 @@ export function DynamicIsland() {
                 secondaryColor={palette.secondary}
                 hasIncompleteTodos={hasIncompleteTodos}
                 hasRunningTimer={hasRunningTimer}
+                stagedFilesCount={stagedFilesCount}
                 themeMode={themeMode}
                 petEnabled={petEnabled}
                 splitActivity={splitActivity}
@@ -589,6 +593,22 @@ export function DynamicIsland() {
                 }}
                 onSearchFocusChange={setSearchFocused}
               />
+            )}
+
+            {/* Luminous OS Drag-Drop Halo ("Drop to Shelf") */}
+            {isDragHovering && (
+              <div
+                aria-hidden="true"
+                style={{
+                  borderColor: palette.primary,
+                  boxShadow: `inset 0 0 24px ${palette.primary}55`,
+                }}
+                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] border-2 border-dashed bg-slate-950/70 backdrop-blur-sm"
+              >
+                <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold tracking-tight text-white">
+                  Drop to Shelf
+                </span>
+              </div>
             )}
           </EcoGlassLayer>
 

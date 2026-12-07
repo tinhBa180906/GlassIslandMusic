@@ -1,8 +1,14 @@
 import { useEffect, useRef } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { DynamicIsland } from "../components/island/DynamicIsland";
 import { classifySystemEventToSplitPill } from "../components/island/splitPillLogic";
 import { subscribeEvent } from "../ipc";
-import { usePlaybackStore, useProductivityV2Store, useUiStore } from "../store";
+import {
+  usePlaybackStore,
+  useProductivityV2Store,
+  useShelfStore,
+  useUiStore,
+} from "../store";
 import {
   EVENT_CLIPBOARD_CHANGED,
   EVENT_ISLAND_SYSTEM,
@@ -59,6 +65,25 @@ export function IslandApp() {
         useProductivityV2Store.getState().prependClipboardItem(item);
       }),
     );
+
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      register(
+        getCurrentWebview().onDragDropEvent((event) => {
+          const shelf = useShelfStore.getState();
+          if (event.payload.type === "over" || event.payload.type === "enter") {
+            shelf.setDragHovering(true);
+          } else if (event.payload.type === "drop") {
+            shelf.setDragHovering(false);
+            if (event.payload.paths.length > 0) {
+              void shelf.addFilePaths(event.payload.paths);
+              useUiStore.getState().openPanel("SHELF");
+            }
+          } else {
+            shelf.setDragHovering(false);
+          }
+        }),
+      );
+    }
 
     register(
       subscribeEvent(EVENT_ISLAND_SYSTEM, (evt) => {

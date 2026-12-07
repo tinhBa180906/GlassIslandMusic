@@ -268,3 +268,48 @@ export interface ReminderItem {
   triggered: boolean;
   created_at: number;
 }
+
+export interface ScreenshotResult {
+  path: string;
+  filename: string;
+  width: number;
+  height: number;
+  thumbnail_data_url: string;
+}
+
+export interface SampledColor {
+  r: number;
+  g: number;
+  b: number;
+  hex: string;
+  rgb: string;
+  hsl: string;
+  x: number;
+  y: number;
+  left_button_down: boolean;
+}
+
+export type ShelfFileCategory =
+  | "image"
+  | "audio"
+  | "video"
+  | "document"
+  | "code"
+  | "archive"
+  | "folder"
+  | "other";
+
+export interface ShelfFileItem {
+  path: string;
+  name: string;
+  extension: string;
+  size_bytes: number;
+  is_dir: boolean;
+  category: ShelfFileCategory | string;
+}
+
+export interface SystemVolumeState {
+  volume_pct: number;
+  muted: boolean;
+  supported: boolean;
+}

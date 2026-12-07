@@ -18,7 +18,10 @@ export type IslandPanelTab =
   | "COMMAND"
   | "CLIPBOARD"
   | "TEXT_TOOLS"
-  | "NOTES";
+  | "NOTES"
+  | "CAPTURE"
+  | "SHELF"
+  | "CONTROLS";
 
 function isInputCapablePanel(panel: IslandPanelTab): boolean {
   return (

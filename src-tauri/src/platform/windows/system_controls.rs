@@ -1,0 +1,372 @@
+use std::ffi::c_void;
+
+use serde::{Deserialize, Serialize};
+#[cfg(target_os = "windows")]
+use windows::core::{s, w, GUID};
+#[cfg(target_os = "windows")]
+use windows::Win32::Foundation::HWND;
+#[cfg(target_os = "windows")]
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
+
+use crate::core::CoreError;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SystemVolumeState {
+    pub volume_pct: u8,
+    pub muted: bool,
+    pub supported: bool,
+}
+
+const ALLOWED_MS_SETTINGS_URIS: &[&str] = &[
+    "ms-settings:network-wifi",
+    "ms-settings:bluetooth",
+    "ms-settings:sound",
+    "ms-settings:display",
+    "ms-settings:powersleep",
+];
+
+#[cfg(target_os = "windows")]
+const CLSID_MM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xbcde0395_e52f_467c_8e3d_c4579291692e);
+#[cfg(target_os = "windows")]
+const IID_IMM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xa95664d2_9614_4f35_a746_de8db63617e6);
+#[cfg(target_os = "windows")]
+const IID_IAUDIO_ENDPOINT_VOLUME: GUID = GUID::from_u128(0x5cdf2c82_841e_4546_9722_0cf74078229a);
+
+#[cfg(target_os = "windows")]
+unsafe fn with_audio_endpoint_volume<T, F>(f: F) -> Result<T, CoreError>
+where
+    F: FnOnce(*mut c_void, *const *const c_void) -> Result<T, CoreError>,
+{
+    type CoInitializeExFn = unsafe extern "system" fn(*mut c_void, u32) -> i32;
+    type CoCreateInstanceFn = unsafe extern "system" fn(
+        *const GUID,
+        *mut c_void,
+        u32,
+        *const GUID,
+        *mut *mut c_void,
+    ) -> i32;
+    type ReleaseFn = unsafe extern "system" fn(*mut c_void) -> u32;
+    type GetDefaultEndpointFn =
+        unsafe extern "system" fn(*mut c_void, u32, u32, *mut *mut c_void) -> i32;
+    type ActivateFn = unsafe extern "system" fn(
+        *mut c_void,
+        *const GUID,
+        u32,
+        *mut c_void,
+        *mut *mut c_void,
+    ) -> i32;
+
+    const COINIT_MULTITHREADED: u32 = 0x0;
+    const CLSCTX_ALL: u32 = 0x17;
+
+    let ole32 = GetModuleHandleW(w!("ole32.dll"))
+        .or_else(|_| LoadLibraryW(w!("ole32.dll")))
+        .map_err(|err| CoreError::Win32(format!("ole32.dll unavailable: {err}")))?;
+    let co_init: CoInitializeExFn = std::mem::transmute(
+        GetProcAddress(ole32, s!("CoInitializeEx"))
+            .ok_or_else(|| CoreError::Win32("CoInitializeEx missing".to_owned()))?,
+    );
+    let co_create: CoCreateInstanceFn = std::mem::transmute(
+        GetProcAddress(ole32, s!("CoCreateInstance"))
+            .ok_or_else(|| CoreError::Win32("CoCreateInstance missing".to_owned()))?,
+    );
+
+    let _ = co_init(std::ptr::null_mut(), COINIT_MULTITHREADED);
+
+    let mut enumerator: *mut c_void = std::ptr::null_mut();
+    let hr = co_create(
+        &CLSID_MM_DEVICE_ENUMERATOR,
+        std::ptr::null_mut(),
+        CLSCTX_ALL,
+        &IID_IMM_DEVICE_ENUMERATOR,
+        &mut enumerator,
+    );
+    if hr < 0 || enumerator.is_null() {
+        return Err(CoreError::Win32(format!(
+            "IMMDeviceEnumerator creation failed (0x{:08X})",
+            hr as u32
+        )));
+    }
+
+    let enum_vtbl = *(enumerator as *const *const *const c_void);
+    let release_enum: ReleaseFn = std::mem::transmute(*enum_vtbl.add(2));
+    let get_default: GetDefaultEndpointFn = std::mem::transmute(*enum_vtbl.add(4));
+
+    let mut device: *mut c_void = std::ptr::null_mut();
+    let hr_dev = get_default(
+        enumerator,
+        0, /* eRender */
+        0, /* eConsole */
+        &mut device,
+    );
+    let _ = release_enum(enumerator);
+    if hr_dev < 0 || device.is_null() {
+        return Err(CoreError::Win32(format!(
+            "GetDefaultAudioEndpoint failed (0x{:08X})",
+            hr_dev as u32
+        )));
+    }
+
+    let dev_vtbl = *(device as *const *const *const c_void);
+    let release_dev: ReleaseFn = std::mem::transmute(*dev_vtbl.add(2));
+    let activate: ActivateFn = std::mem::transmute(*dev_vtbl.add(3));
+
+    let mut endpoint: *mut c_void = std::ptr::null_mut();
+    let hr_act = activate(
+        device,
+        &IID_IAUDIO_ENDPOINT_VOLUME,
+        CLSCTX_ALL,
+        std::ptr::null_mut(),
+        &mut endpoint,
+    );
+    let _ = release_dev(device);
+    if hr_act < 0 || endpoint.is_null() {
+        return Err(CoreError::Win32(format!(
+            "IAudioEndpointVolume activate failed (0x{:08X})",
+            hr_act as u32
+        )));
+    }
+
+    let ep_vtbl = *(endpoint as *const *const *const c_void);
+    let release_ep: ReleaseFn = std::mem::transmute(*ep_vtbl.add(2));
+    let res = f(endpoint, ep_vtbl);
+    let _ = release_ep(endpoint);
+    res
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_system_volume() -> SystemVolumeState {
+    // SAFETY: `IAudioEndpointVolume` vtable slot 9 is `GetMasterVolumeLevelScalar(float*)` and
+    // slot 15 is `GetMute(BOOL*)` per Windows SDK `endpointvolume.h`.
+    let res = unsafe {
+        with_audio_endpoint_volume(|ep, vtbl| {
+            type GetScalarFn = unsafe extern "system" fn(*mut c_void, *mut f32) -> i32;
+            type GetMuteFn = unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
+            let get_scalar: GetScalarFn = std::mem::transmute(*vtbl.add(9));
+            let get_mute: GetMuteFn = std::mem::transmute(*vtbl.add(15));
+            let mut scalar = 0.0f32;
+            let mut muted = 0i32;
+            let hr1 = get_scalar(ep, &mut scalar);
+            let hr2 = get_mute(ep, &mut muted);
+            if hr1 < 0 || hr2 < 0 {
+                return Err(CoreError::Win32("Failed to query master volume".to_owned()));
+            }
+            Ok(SystemVolumeState {
+                volume_pct: (scalar.clamp(0.0, 1.0) * 100.0).round() as u8,
+                muted: muted != 0,
+                supported: true,
+            })
+        })
+    };
+
+    res.unwrap_or(SystemVolumeState {
+        volume_pct: 50,
+        muted: false,
+        supported: false,
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn get_system_volume() -> SystemVolumeState {
+    SystemVolumeState {
+        volume_pct: 50,
+        muted: false,
+        supported: false,
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn set_system_volume(volume_pct: u8) -> Result<SystemVolumeState, CoreError> {
+    let clamped = volume_pct.min(100);
+    let scalar = f32::from(clamped) / 100.0;
+    // SAFETY: `IAudioEndpointVolume` vtable slot 7 is `SetMasterVolumeLevelScalar(float, LPCGUID)`.
+    unsafe {
+        with_audio_endpoint_volume(|ep, vtbl| {
+            type SetScalarFn = unsafe extern "system" fn(*mut c_void, f32, *const GUID) -> i32;
+            let set_scalar: SetScalarFn = std::mem::transmute(*vtbl.add(7));
+            let hr = set_scalar(ep, scalar, std::ptr::null());
+            if hr < 0 {
+                return Err(CoreError::Win32(format!(
+                    "SetMasterVolumeLevelScalar failed (0x{:08X})",
+                    hr as u32
+                )));
+            }
+            Ok(())
+        })?;
+    }
+    Ok(get_system_volume())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_system_volume(volume_pct: u8) -> Result<SystemVolumeState, CoreError> {
+    Ok(SystemVolumeState {
+        volume_pct: volume_pct.min(100),
+        muted: false,
+        supported: false,
+    })
+}
+
+#[cfg(target_os = "windows")]
+pub fn toggle_system_mute() -> Result<SystemVolumeState, CoreError> {
+    let current = get_system_volume();
+    let target_mute = i32::from(!current.muted);
+    // SAFETY: `IAudioEndpointVolume` vtable slot 14 is `SetMute(BOOL, LPCGUID)`.
+    unsafe {
+        with_audio_endpoint_volume(|ep, vtbl| {
+            type SetMuteFn = unsafe extern "system" fn(*mut c_void, i32, *const GUID) -> i32;
+            let set_mute: SetMuteFn = std::mem::transmute(*vtbl.add(14));
+            let hr = set_mute(ep, target_mute, std::ptr::null());
+            if hr < 0 {
+                return Err(CoreError::Win32(format!(
+                    "SetMute failed (0x{:08X})",
+                    hr as u32
+                )));
+            }
+            Ok(())
+        })?;
+    }
+    Ok(get_system_volume())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn toggle_system_mute() -> Result<SystemVolumeState, CoreError> {
+    Ok(SystemVolumeState {
+        volume_pct: 50,
+        muted: false,
+        supported: false,
+    })
+}
+
+#[cfg(target_os = "windows")]
+pub fn lock_workstation() -> Result<(), CoreError> {
+    type LockWorkStationFn = unsafe extern "system" fn() -> i32;
+    // SAFETY: `LockWorkStation` in `user32.dll` takes no parameters and locks the user's session.
+    unsafe {
+        let user32 = GetModuleHandleW(w!("user32.dll"))
+            .map_err(|err| CoreError::Win32(format!("user32.dll missing: {err}")))?;
+        let lock_fn: LockWorkStationFn = std::mem::transmute(
+            GetProcAddress(user32, s!("LockWorkStation"))
+                .ok_or_else(|| CoreError::Win32("LockWorkStation missing".to_owned()))?,
+        );
+        if lock_fn() == 0 {
+            return Err(CoreError::Win32("LockWorkStation failed".to_owned()));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn lock_workstation() -> Result<(), CoreError> {
+    Err(CoreError::Win32("Only supported on Windows".to_owned()))
+}
+
+#[cfg(target_os = "windows")]
+pub fn turn_display_off() -> Result<(), CoreError> {
+    type PostMessageWFn = unsafe extern "system" fn(HWND, u32, usize, isize) -> i32;
+    const HWND_BROADCAST: isize = 0xFFFF;
+    const WM_SYSCOMMAND: u32 = 0x0112;
+    const SC_MONITORPOWER: usize = 0xF170;
+
+    // SAFETY: Standard Win32 `PostMessageW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2)`.
+    unsafe {
+        let user32 = GetModuleHandleW(w!("user32.dll"))
+            .map_err(|err| CoreError::Win32(format!("user32.dll missing: {err}")))?;
+        let post_msg: PostMessageWFn = std::mem::transmute(
+            GetProcAddress(user32, s!("PostMessageW"))
+                .ok_or_else(|| CoreError::Win32("PostMessageW missing".to_owned()))?,
+        );
+        let _ = post_msg(
+            HWND(HWND_BROADCAST as *mut c_void),
+            WM_SYSCOMMAND,
+            SC_MONITORPOWER,
+            2,
+        );
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn turn_display_off() -> Result<(), CoreError> {
+    Err(CoreError::Win32("Only supported on Windows".to_owned()))
+}
+
+#[cfg(target_os = "windows")]
+pub fn sleep_system() -> Result<(), CoreError> {
+    type SetSuspendStateFn = unsafe extern "system" fn(u8, u8, u8) -> u8;
+    // SAFETY: `SetSuspendState(0, 0, 0)` in `powrprof.dll` requests user-space standby/sleep.
+    unsafe {
+        let powrprof = LoadLibraryW(w!("powrprof.dll"))
+            .map_err(|err| CoreError::Win32(format!("powrprof.dll unavailable: {err}")))?;
+        let suspend_fn: SetSuspendStateFn = std::mem::transmute(
+            GetProcAddress(powrprof, s!("SetSuspendState"))
+                .ok_or_else(|| CoreError::Win32("SetSuspendState missing".to_owned()))?,
+        );
+        if suspend_fn(0, 0, 0) == 0 {
+            return Err(CoreError::Win32("SetSuspendState failed".to_owned()));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn sleep_system() -> Result<(), CoreError> {
+    Err(CoreError::Win32("Only supported on Windows".to_owned()))
+}
+
+#[cfg(target_os = "windows")]
+pub fn open_ms_settings_uri(uri: &str) -> Result<(), CoreError> {
+    let trimmed = uri.trim();
+    if !ALLOWED_MS_SETTINGS_URIS.contains(&trimmed) {
+        return Err(CoreError::Validation(format!(
+            "Unsupported ms-settings URI: {trimmed}"
+        )));
+    }
+
+    type ShellExecuteWFn = unsafe extern "system" fn(
+        HWND,
+        *const u16,
+        *const u16,
+        *const u16,
+        *const u16,
+        i32,
+    ) -> isize;
+
+    let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+    let target: Vec<u16> = trimmed.encode_utf16().chain(std::iter::once(0)).collect();
+
+    // SAFETY: `uri` is strictly allowlisted against `ALLOWED_MS_SETTINGS_URIS` and passed as
+    // NUL-terminated UTF-16 to `ShellExecuteW`.
+    unsafe {
+        let shell32 = GetModuleHandleW(w!("shell32.dll"))
+            .or_else(|_| LoadLibraryW(w!("shell32.dll")))
+            .map_err(|err| CoreError::Win32(format!("shell32.dll unavailable: {err}")))?;
+        let shell_exec: ShellExecuteWFn = std::mem::transmute(
+            GetProcAddress(shell32, s!("ShellExecuteW"))
+                .ok_or_else(|| CoreError::Win32("ShellExecuteW missing".to_owned()))?,
+        );
+        let code = shell_exec(
+            HWND(std::ptr::null_mut()),
+            verb.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        );
+        if code <= 32 {
+            return Err(CoreError::Win32(format!(
+                "Failed to open {trimmed} (code {code})"
+            )));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn open_ms_settings_uri(uri: &str) -> Result<(), CoreError> {
+    if !ALLOWED_MS_SETTINGS_URIS.contains(&uri.trim()) {
+        return Err(CoreError::Validation(
+            "Unsupported ms-settings URI".to_owned(),
+        ));
+    }
+    Err(CoreError::Win32("Only supported on Windows".to_owned()))
+}

@@ -10,9 +10,15 @@ import {
   Timer,
 } from "lucide-react";
 import {
+  captureScreenshot,
+  systemLockPc,
+  systemVolumeToggleMute,
+} from "../../ipc";
+import {
   usePlaybackStore,
   useProductivityStore,
   useProductivityV2Store,
+  useShelfStore,
   useUiStore,
   type IslandPanelTab,
 } from "../../store";
@@ -42,6 +48,13 @@ const BASE_ACTIONS: readonly CommandPaletteAction[] = [
   { id: "PANEL:CLIPBOARD", label: "Clipboard History", keywords: ["clipboard", "copy", "paste", "history"], category: "PANEL" },
   { id: "PANEL:TEXT_TOOLS", label: "Text Tools Workbench", keywords: ["text", "json", "base64", "case", "url"], category: "PANEL" },
   { id: "PANEL:NOTES", label: "Quick Notes & Reminders", keywords: ["notes", "markdown", "remind", "reminder"], category: "PANEL" },
+  { id: "PANEL:SHELF", label: "Open File Shelf", keywords: ["shelf", "files", "drop", "tray"], category: "PANEL" },
+  { id: "PANEL:CONTROLS", label: "Open Control Center", keywords: ["controls", "volume", "wifi", "bluetooth", "power"], category: "PANEL" },
+  { id: "ACTION:CAPTURE_FULL", label: "Capture Fullscreen", keywords: ["screenshot", "capture", "screen", "snap"], category: "TOGGLE" },
+  { id: "ACTION:CAPTURE_3S", label: "Capture Screen (3s)", keywords: ["screenshot", "delay", "3s", "capture"], category: "TOGGLE" },
+  { id: "ACTION:EYEDROPPER", label: "Pick Color (Eyedropper)", keywords: ["color", "eyedropper", "hex", "picker"], category: "TOGGLE" },
+  { id: "ACTION:LOCK_PC", label: "Lock PC", keywords: ["lock", "workstation", "security"], category: "TOGGLE" },
+  { id: "ACTION:SYS_MUTE", label: "Toggle System Mute", keywords: ["mute", "sound", "volume", "audio"], category: "TOGGLE" },
   { id: "TOGGLE:THEME", label: "Toggle Light / Dark Glass Theme", keywords: ["theme", "light", "dark", "sun", "moon"], category: "TOGGLE" },
   { id: "TOGGLE:PET", label: "Toggle Notch Companion Pet", keywords: ["pet", "cat", "companion"], category: "TOGGLE" },
   { id: "MUSIC:TOGGLE", label: "Play / Pause Music", keywords: ["play", "pause", "music"], category: "MUSIC" },
@@ -66,6 +79,10 @@ export function CommandPanel({
   const startTimer = useProductivityStore((s) => s.startTimer);
   const copyRawText = useProductivityV2Store((s) => s.copyRawText);
   const createReminder = useProductivityV2Store((s) => s.createReminder);
+  const setLastScreenshot = useShelfStore((s) => s.setLastScreenshot);
+  const requestEyedropperAutoStart = useShelfStore(
+    (s) => s.requestEyedropperAutoStart,
+  );
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -149,6 +166,40 @@ export function CommandPanel({
     if (action.id.startsWith("PANEL:")) {
       const target = action.id.slice(6) as IslandPanelTab;
       onSelectPanel(target);
+      return;
+    }
+    if (action.id === "ACTION:CAPTURE_FULL") {
+      void captureScreenshot("fullscreen", 0)
+        .then((shot) => {
+          setLastScreenshot(shot);
+          onSelectPanel("CAPTURE");
+        })
+        .catch(() => {});
+      return;
+    }
+    if (action.id === "ACTION:CAPTURE_3S") {
+      showTempFeedback("Capturing in 3s...");
+      void captureScreenshot("fullscreen", 3000)
+        .then((shot) => {
+          setLastScreenshot(shot);
+          onSelectPanel("CAPTURE");
+        })
+        .catch(() => {});
+      return;
+    }
+    if (action.id === "ACTION:EYEDROPPER") {
+      requestEyedropperAutoStart(true);
+      onSelectPanel("CAPTURE");
+      return;
+    }
+    if (action.id === "ACTION:LOCK_PC") {
+      void systemLockPc().catch(() => {});
+      return;
+    }
+    if (action.id === "ACTION:SYS_MUTE") {
+      void systemVolumeToggleMute()
+        .then((st) => showTempFeedback(st.muted ? "System Muted" : `${st.volume_pct}%`))
+        .catch(() => {});
       return;
     }
     if (action.id === "TOGGLE:THEME") {
