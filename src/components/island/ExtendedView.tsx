@@ -2,7 +2,6 @@ import {
   ChevronUp,
   ListMusic,
   Mic2,
-  Music,
   Pause,
   Play,
   Search,
@@ -17,6 +16,7 @@ import { SyncedLyricsPanel } from "../panels/SyncedLyricsPanel";
 import { getProviderTheme, SourceBadge } from "../player/SourceBadge";
 import { InlineSplitPillBadge } from "./SplitPill";
 import type { SplitActivityEvent } from "./splitPillLogic";
+import { VinylArtwork } from "./VinylArtwork";
 
 interface ExtendedViewProps {
   snapshot: PlaybackSnapshot;
@@ -49,29 +49,27 @@ export function ExtendedView({
 }: ExtendedViewProps) {
   const track = snapshot.current_track;
   const theme = getProviderTheme(track?.provider ?? null);
-  const isPlaying =
-    snapshot.status === "PLAYING" || snapshot.status === "BUFFERING";
+  const isBuffering = snapshot.status === "BUFFERING";
+  const isPlaying = snapshot.status === "PLAYING" || isBuffering;
 
   return (
     <div className="flex h-full w-full flex-col px-4 py-3">
       {/* Compact Header Player Bar */}
       <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
+          <VinylArtwork
+            size="extended"
+            artworkUrl={track?.artwork_url}
+            title={track?.title ?? "Ready to play"}
+            dominantColor={theme.dominantColor}
+            artGradient={theme.artGradient}
+            isPlaying={isPlaying}
+            isBuffering={isBuffering}
+          />
           <div
-            className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/15"
-            style={{ background: theme.artGradient }}
+            key={track?.track_id ?? "idle-ext"}
+            className="track-meta-enter min-w-0"
           >
-            {track?.artwork_url ? (
-              <img
-                src={track.artwork_url}
-                alt={track.title}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <Music className="h-4 w-4 text-white/95" strokeWidth={1.8} />
-            )}
-          </div>
-          <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-xs font-semibold text-white">
                 {track ? track.title : "Ready to play"}
@@ -90,7 +88,7 @@ export function ExtendedView({
             type="button"
             onClick={onPrev}
             aria-label="Previous track"
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 hover:bg-white/15"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 transition-all hover:bg-white/15 active:scale-90"
           >
             <SkipBack className="h-3.5 w-3.5 fill-current" />
           </button>
@@ -98,7 +96,7 @@ export function ExtendedView({
             type="button"
             onClick={onTogglePlay}
             aria-label={isPlaying ? "Pause" : "Play"}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 transition-transform hover:scale-105 active:scale-90"
           >
             {isPlaying ? (
               <Pause className="h-3.5 w-3.5 fill-current" />
@@ -110,7 +108,7 @@ export function ExtendedView({
             type="button"
             onClick={onNext}
             aria-label="Next track"
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 hover:bg-white/15"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 transition-all hover:bg-white/15 active:scale-90"
           >
             <SkipForward className="h-3.5 w-3.5 fill-current" />
           </button>

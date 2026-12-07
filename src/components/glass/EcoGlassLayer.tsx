@@ -80,10 +80,33 @@ export function EcoGlassLayer({
           borderRadius: radiusStyle,
           boxShadow: isPeek
             ? "0 2px 8px rgba(0, 0, 0, 0.32)"
-            : "0 14px 34px rgba(0, 0, 0, 0.38)",
+            : "0 16px 38px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22)",
         }}
         className="relative h-full w-full overflow-hidden bg-transparent text-white"
       >
+        {/* Soft, slow-morphing Ambient Album Aura (900ms transition, zero FFT strobing) */}
+        {!isPeek && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              borderRadius: radiusStyle,
+              background: `radial-gradient(115% 95% at 14% 16%, ${dominantColor}2e 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}22 0%, transparent 62%)`,
+              transition: "background 900ms ease-out, opacity 900ms ease-out",
+            }}
+          />
+        )}
+        {/* Prismatic top-edge glass specular highlight */}
+        {!isPeek && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-4 top-0 h-[1px]"
+            style={{
+              background:
+                "linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.38) 32%, rgba(255, 255, 255, 0.56) 50%, rgba(255, 255, 255, 0.32) 68%, transparent 100%)",
+            }}
+          />
+        )}
         <div className="relative z-10 h-full w-full">{children}</div>
       </div>
     );
@@ -103,15 +126,25 @@ export function EcoGlassLayer({
       }}
       className="eco-glass-shell relative h-full w-full overflow-hidden text-white"
     >
-      {/* Ambient Album Glow (600ms smooth cross-fade per FR-B04) */}
+      {/* Ambient Album Aura (900ms smooth cross-fade, zero strobing) */}
       {!isPeek && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
             borderRadius: radiusStyle,
-            background: `radial-gradient(120% 95% at 14% 12%, ${dominantColor}36 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}28 0%, transparent 60%)`,
-            transition: "background 600ms ease, opacity 600ms ease",
+            background: `radial-gradient(120% 95% at 14% 14%, ${dominantColor}36 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}28 0%, transparent 60%)`,
+            transition: "background 900ms ease-out, opacity 900ms ease-out",
+          }}
+        />
+      )}
+      {!isPeek && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-4 top-0 h-[1px]"
+          style={{
+            background:
+              "linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.34) 32%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0.28) 68%, transparent 100%)",
           }}
         />
       )}

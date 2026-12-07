@@ -3,23 +3,25 @@ import {
   Heart,
   ListMusic,
   Mic2,
-  Music,
   Pause,
   Play,
   Repeat,
   Repeat1,
   Search,
+  Settings,
   Shuffle,
   SkipBack,
   SkipForward,
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { openSettings } from "../../ipc";
 import type { IslandPanelTab } from "../../store";
 import type { PlaybackSnapshot } from "../../types";
 import { FftVisualizer } from "../player/FftVisualizer";
 import { getProviderTheme, SourceBadge } from "../player/SourceBadge";
-import { formatDurationMs } from "./constants";
+import { SmoothProgressBar } from "./SmoothProgressBar";
+import { VinylArtwork } from "./VinylArtwork";
 
 interface ExpandedViewProps {
   snapshot: PlaybackSnapshot;
@@ -40,7 +42,6 @@ interface ExpandedViewProps {
 
 export function ExpandedView({
   snapshot,
-  ecoModeActive,
   bandsRef,
   hasLiveSignalRef,
   onTogglePlay,
@@ -56,11 +57,10 @@ export function ExpandedView({
 }: ExpandedViewProps) {
   const track = snapshot.current_track;
   const theme = getProviderTheme(track?.provider ?? null);
-  const isPlaying =
-    snapshot.status === "PLAYING" || snapshot.status === "BUFFERING";
+  const isBuffering = snapshot.status === "BUFFERING";
+  const isPlaying = snapshot.status === "PLAYING" || isBuffering;
   const isLiked = Boolean(track?.is_liked);
   const durationMs = snapshot.duration_ms || track?.duration_ms || 0;
-  const clampedPositionMs = Math.min(snapshot.position_ms, durationMs);
 
   const repeatLabel =
     snapshot.repeat_mode === "ONE"
@@ -69,51 +69,63 @@ export function ExpandedView({
         ? "Repeat All"
         : "Repeat Off";
 
+  const handleOpenSettings = () => {
+    void openSettings().catch(() => {
+      // Non-Tauri browser preview
+    });
+  };
+
   return (
     <div className="flex h-full w-full flex-col justify-between px-4 py-3.5">
-      {/* Row 1: Artwork + Metadata + Provider Badge */}
-      <div className="flex items-center gap-3">
-        <div
-          className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 shadow-lg"
-          style={{ background: theme.artGradient }}
-        >
-          {track?.artwork_url ? (
-            <img
-              src={track.artwork_url}
-              alt={track.title}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <Music className="h-6 w-6 text-white/95" strokeWidth={1.75} />
-          )}
-        </div>
+      {/* Row 1: Hero Spinning Vinyl + Tonearm + Crossfade Metadata + Provider Badge & Settings */}
+      <div className="flex items-center gap-3.5">
+        <VinylArtwork
+          size="expanded"
+          artworkUrl={track?.artwork_url}
+          title={track?.title ?? "Ready to play"}
+          dominantColor={theme.dominantColor}
+          artGradient={theme.artGradient}
+          isPlaying={isPlaying}
+          isBuffering={isBuffering}
+        />
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="truncate text-sm font-semibold tracking-tight text-white">
-              {track ? track.title : "Ready to play"}
-            </h2>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div
+              key={track?.track_id ?? "idle-meta"}
+              className="track-meta-enter min-w-0 flex-1"
+            >
+              <h2 className="truncate text-sm font-semibold tracking-tight text-white">
+                {track ? track.title : "Ready to play"}
+              </h2>
+              <p className="mt-0.5 truncate text-xs text-slate-200/85">
+                {track
+                  ? `${track.artist}${track.album ? ` · ${track.album}` : ""}`
+                  : "Search or select a track from your queue"}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5 self-start">
               {track?.is_preview && (
                 <span className="rounded-full bg-amber-500/25 px-1.5 py-0.5 text-[9px] font-semibold text-amber-200">
                   30s
                 </span>
               )}
               {track && <SourceBadge provider={track.provider} variant="pill" />}
+              <button
+                type="button"
+                onClick={handleOpenSettings}
+                title="Settings & Accounts"
+                aria-label="Open Settings"
+                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90"
+              >
+                <Settings className="h-3.5 w-3.5" strokeWidth={1.8} />
+              </button>
             </div>
           </div>
-          <p className="mt-0.5 truncate text-xs text-slate-200/85">
-            {track
-              ? `${track.artist}${track.album ? ` · ${track.album}` : ""}`
-              : "Search or select a track from your queue"}
-          </p>
+
           <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-200/75">
-            <span>
-              {snapshot.status === "BUFFERING"
-                ? "Buffering..."
-                : ecoModeActive
-                  ? "Eco Glass"
-                  : "Liquid Glass"}
+            <span className="truncate">
+              {isBuffering ? "Buffering..." : ""}
             </span>
             <FftVisualizer
               variant="expanded"
@@ -126,25 +138,15 @@ export function ExpandedView({
         </div>
       </div>
 
-      {/* Row 2: Seekable Progress Bar */}
-      <div className="flex items-center gap-2.5">
-        <span className="w-8 text-right font-mono text-[10px] text-slate-200/80">
-          {formatDurationMs(clampedPositionMs)}
-        </span>
-        <input
-          type="range"
-          min={0}
-          max={Math.max(durationMs, 1)}
-          value={durationMs > 0 ? clampedPositionMs : 0}
-          disabled={!track || durationMs === 0}
-          aria-label="Seek track position"
-          onChange={(e) => onSeekMs(Number(e.target.value))}
-          className="island-slider h-1 flex-1 cursor-pointer accent-white disabled:cursor-default disabled:opacity-40"
-        />
-        <span className="w-8 font-mono text-[10px] text-slate-200/80">
-          {formatDurationMs(durationMs)}
-        </span>
-      </div>
+      {/* Row 2: 60fps Smooth Interpolated Seekable Progress Bar */}
+      <SmoothProgressBar
+        positionMs={snapshot.position_ms}
+        durationMs={durationMs}
+        status={snapshot.status}
+        accentColor={theme.dominantColor}
+        disabled={!track || durationMs === 0}
+        onSeekMs={onSeekMs}
+      />
 
       {/* Row 3: Transport + Like + Shuffle/Repeat + Volume + Utility Panel Triggers */}
       <div className="flex items-center justify-between gap-2">
@@ -210,7 +212,7 @@ export function ExpandedView({
             onClick={onPrev}
             title="Previous track"
             aria-label="Previous track"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 active:scale-90"
           >
             <SkipBack className="h-4 w-4 fill-current" strokeWidth={1.6} />
           </button>
@@ -219,7 +221,7 @@ export function ExpandedView({
             onClick={onTogglePlay}
             title={isPlaying ? "Pause" : "Play"}
             aria-label={isPlaying ? "Pause" : "Play"}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 shadow-md transition-transform active:scale-95"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)] transition-transform duration-150 hover:scale-105 active:scale-90"
           >
             {isPlaying ? (
               <Pause className="h-4 w-4 fill-current" strokeWidth={1.8} />
@@ -232,7 +234,7 @@ export function ExpandedView({
             onClick={onNext}
             title="Next track"
             aria-label="Next track"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 active:scale-90"
           >
             <SkipForward className="h-4 w-4 fill-current" strokeWidth={1.6} />
           </button>

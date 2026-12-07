@@ -244,6 +244,21 @@ pub async fn get_monitors() -> AppResult<Vec<MonitorInfo>> {
     enumerate_monitors_dto().await
 }
 
+/// Shows, unminimizes, and focuses the Settings window cleanly from the Dynamic Island.
+#[tauri::command(rename_all = "snake_case")]
+pub fn open_settings(app: AppHandle) -> AppResult<()> {
+    if let Some(settings) = app.get_webview_window("settings") {
+        let _ = settings.unminimize();
+        settings.show().map_err(|err| {
+            AppError::from(CoreError::Internal(format!(
+                "Failed to show settings: {err}"
+            )))
+        })?;
+        let _ = settings.set_focus();
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

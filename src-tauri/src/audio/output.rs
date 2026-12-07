@@ -10,7 +10,7 @@ use crate::core::CoreError;
 
 /// ~200ms stereo ring buffer target keeping seek/pause latency well under <= 300ms (NFR-03).
 pub const RINGBUF_TARGET_MS: u32 = 200;
-const GAIN_RAMP_SECS: f32 = 0.010;
+const GAIN_RAMP_SECS: f32 = 0.018;
 
 /// Lock-free atomic state shared between the supervisor/UI threads and the real-time `cpal` callback.
 pub struct SharedAudioControl {
@@ -142,6 +142,11 @@ impl GainRamper {
     }
 
     #[inline]
+    pub fn reset_to_silence(&mut self) {
+        self.current_gain = 0.0;
+    }
+
+    #[inline]
     pub fn next_gain(&mut self, target_gain: f32) -> f32 {
         if (self.current_gain - target_gain).abs() <= self.step_per_frame {
             self.current_gain = target_gain;
@@ -177,6 +182,8 @@ pub fn render_output_frames<T: SizedSample + FromSample<f32>>(
         if stale > 0 {
             let _ = consumer.skip(stale);
         }
+        // Reset gain to 0.0 so track switches and seeks always fade in cleanly over ~18ms
+        ramper.reset_to_silence();
     }
 
     let is_playing = control.is_playing();
@@ -337,30 +344,39 @@ mod tests {
         control.set_volume_pct(100);
         control.set_playing(true);
 
-        let rb = HeapRb::<f32>::new(4096);
+        let rb = HeapRb::<f32>::new(8192);
         let (mut prod, mut cons) = rb.split();
         // Fill with constant 1.0 stereo signal
-        for _ in 0..1024 {
+        for _ in 0..2500 {
             let _ = prod.try_push(1.0);
             let _ = prod.try_push(1.0);
         }
 
         let mut ramper = GainRamper::new(sample_rate);
-        let mut out = vec![0.0_f32; 600 * 2]; // 600 frames (~12.5ms > 10ms ramp)
+        let mut out = vec![0.0_f32; 1000 * 2]; // 1000 frames (~20.8ms > 18ms ramp)
         render_output_frames(&mut out, 2, &mut cons, &control, &mut ramper);
 
         // First frame must ramp gently from ~0 (no abrupt 0 -> 1 step click)
         assert!(out[0] > 0.0 && out[0] < 0.05, "abrupt start: {}", out[0]);
-        // After ~10ms (480 frames), gain reaches 1.0 smoothly
-        assert!((out[599 * 2] - 1.0).abs() < 1e-5);
-        assert_eq!(control.played_frames.load(Ordering::Acquire), 600);
+        // After ~18ms (864 frames), gain reaches 1.0 smoothly
+        assert!((out[999 * 2] - 1.0).abs() < 1e-5);
+        assert_eq!(control.played_frames.load(Ordering::Acquire), 1000);
 
         // Now pause: should ramp smoothly down from 1.0 -> 0.0
         control.set_playing(false);
-        let mut out_pause = vec![0.0_f32; 600 * 2];
+        let mut out_pause = vec![0.0_f32; 1000 * 2];
         render_output_frames(&mut out_pause, 2, &mut cons, &control, &mut ramper);
         assert!(out_pause[0] < 1.0 && out_pause[0] > 0.95);
-        assert_eq!(out_pause[599 * 2], 0.0);
+        assert_eq!(out_pause[999 * 2], 0.0);
+
+        // Track switch / seek flush must reset ramper to silence for a click-free fade-in
+        control.set_playing(true);
+        control.request_flush();
+        let _ = prod.try_push(1.0);
+        let _ = prod.try_push(1.0);
+        let mut out_flush = vec![0.0_f32; 2];
+        render_output_frames(&mut out_flush, 2, &mut cons, &control, &mut ramper);
+        assert!(out_flush[0] <= 0.05);
     }
 
     #[test]

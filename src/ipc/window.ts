@@ -26,3 +26,7 @@ export async function setGlassMode(mode: GlassMode): Promise<SetGlassModeRespons
 export async function getMonitors(): Promise<MonitorInfo[]> {
   return invokeCommand<MonitorInfo[]>("list_monitors");
 }
+
+export async function openSettings(): Promise<void> {
+  return invokeCommand<void>("open_settings");
+}

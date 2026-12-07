@@ -392,6 +392,7 @@ export function DynamicIsland() {
               <CompactView
                 track={currentTrack}
                 isPlaying={isPlaying}
+                isBuffering={snapshot.status === "BUFFERING"}
                 systemNotice={systemNotice}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}

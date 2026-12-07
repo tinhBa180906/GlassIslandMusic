@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { memo, useEffect, useRef, type RefObject } from "react";
 import { useAdaptiveContrast } from "../../hooks/useAdaptiveContrast";
 import {
   subscribeDxgiChannel,
@@ -29,11 +29,12 @@ interface LiquidGlassCanvasProps {
 
 /**
  * Full-window `560x280` transparent WebGL2 canvas positioned behind Island controls (`z-0`).
+ * - Memoized so 250ms playback state ticks NEVER re-render or recreate the WebGL2 context.
  * - ZERO `useState` updates inside `requestAnimationFrame` or DXGI frame callbacks.
  * - Automatically pauses RAF on `document.hidden` and unsubscribes DXGI on Eco Mode / unmount.
  * - Handles `webglcontextlost` gracefully by requesting Eco Mode fallback.
  */
-export function LiquidGlassCanvas({
+export const LiquidGlassCanvas = memo(function LiquidGlassCanvas({
   enabled,
   geometryRef,
   splitGeometryRef,
@@ -224,4 +225,4 @@ export function LiquidGlassCanvas({
       className="pointer-events-none fixed inset-0 z-0 h-[280px] w-[560px]"
     />
   );
-}
+});

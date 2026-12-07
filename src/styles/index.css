@@ -80,3 +80,49 @@ html.settings-window #root {
   background: #ffffff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
+
+/* Artistic Spinning Vinyl Record & Smooth Track Crossfade */
+@keyframes vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes vinyl-buffer-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes track-fade-slide {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.vinyl-disc-spin {
+  animation: vinyl-spin 12s linear infinite;
+  will-change: transform;
+}
+
+.vinyl-buffer-ring {
+  animation: vinyl-buffer-spin 1.15s linear infinite;
+  will-change: transform;
+}
+
+.track-meta-enter {
+  animation: track-fade-slide 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

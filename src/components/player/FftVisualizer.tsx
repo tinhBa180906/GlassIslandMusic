@@ -18,7 +18,11 @@ const COMPACT_BUCKETS: ReadonlyArray<readonly [number, number]> = [
 
 const RESTING_SCALE = 0.16;
 
-function sampleCompactBucket(bands: Float32Array, start: number, end: number): number {
+function sampleCompactBucket(
+  bands: Float32Array,
+  start: number,
+  end: number,
+): number {
   let peak = 0;
   for (let i = start; i <= end; i += 1) {
     const val = bands[i] ?? 0;
@@ -30,8 +34,10 @@ function sampleCompactBucket(bands: Float32Array, start: number, end: number): n
 }
 
 /**
- * Zero-re-render 60fps FFT spectrum visualizer (`FR-C02`, `NFR-02`).
- * Mutates bar `transform: scaleY(...)` directly via DOM refs inside a single RAF loop.
+ * Zero-re-render 60fps Harmonic Gradient FFT spectrum visualizer (`FR-B05`, `NFR-02`).
+ * - Mutates bar `transform: scaleY(...)` directly via DOM refs inside a single RAF loop.
+ * - Uses smooth attack (`0.42`) and silky exponential falloff (`0.14`) so bars glide
+ *   artistically without jitter or strobing.
  */
 export function FftVisualizer({
   variant,
@@ -42,7 +48,9 @@ export function FftVisualizer({
 }: FftVisualizerProps) {
   const barCount = variant === "compact" ? 5 : 16;
   const barRefs = useRef<Array<HTMLSpanElement | null>>([]);
-  const smoothedRef = useRef<Float32Array>(new Float32Array(barCount).fill(RESTING_SCALE));
+  const smoothedRef = useRef<Float32Array>(
+    new Float32Array(barCount).fill(RESTING_SCALE),
+  );
 
   useEffect(() => {
     if (smoothedRef.current.length !== barCount) {
@@ -65,43 +73,47 @@ export function FftVisualizer({
       for (let i = 0; i < barCount; i += 1) {
         let target = RESTING_SCALE;
 
-        if (hasLive && bands) {
+        if (hasLive && bands && isPlaying) {
           let energy = 0;
           if (variant === "compact") {
             const bucket = COMPACT_BUCKETS[i];
-            energy = bucket ? sampleCompactBucket(bands, bucket[0], bucket[1]) : 0;
+            energy = bucket
+              ? sampleCompactBucket(bands, bucket[0], bucket[1])
+              : 0;
           } else {
             energy = bands[i] ?? 0;
           }
-          target = RESTING_SCALE + energy * (1 - RESTING_SCALE);
+          // Gentle logarithmic lift so mid/high harmonics stay visually expressive
+          const shaped = Math.pow(Math.max(0, Math.min(1, energy)), 0.82);
+          target = RESTING_SCALE + shaped * (1 - RESTING_SCALE);
         } else if (isPlaying) {
-          // Gentle procedural preview wave while M1 preview is active (before WBS-2.4 playback)
-          const phase = nowMs * 0.0065 + i * 0.65;
-          const wave = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(phase));
+          const phase = nowMs * 0.0055 + i * 0.62;
+          const wave = 0.28 + 0.42 * (0.5 + 0.5 * Math.sin(phase));
           target = RESTING_SCALE + wave * (1 - RESTING_SCALE);
         }
 
         const prev = smoothed[i] ?? RESTING_SCALE;
-        const alpha = target > prev ? 0.55 : 0.22;
+        const alpha = target > prev ? 0.42 : 0.14;
         const next = prev + alpha * (target - prev);
-        const clamped = next < RESTING_SCALE + 0.01 && !isPlaying && !hasLive
-          ? RESTING_SCALE
-          : Math.max(RESTING_SCALE, Math.min(1, next));
+        const clamped =
+          next < RESTING_SCALE + 0.008 && !isPlaying
+            ? RESTING_SCALE
+            : Math.max(RESTING_SCALE, Math.min(1, next));
 
         smoothed[i] = clamped;
-        if (clamped > RESTING_SCALE + 0.01) {
+        if (clamped > RESTING_SCALE + 0.008) {
           anyAboveRest = true;
         }
 
         const el = barRefs.current[i];
         if (el) {
           el.style.transform = `scaleY(${clamped.toFixed(3)})`;
-          el.style.opacity = clamped > RESTING_SCALE + 0.05 ? "0.95" : "0.48";
+          const opacity = 0.42 + ((clamped - RESTING_SCALE) / (1 - RESTING_SCALE)) * 0.56;
+          el.style.opacity = opacity.toFixed(2);
         }
       }
 
-      // Pause RAF cleanly when paused and settled at resting baseline
-      if (isPlaying || hasLive || anyAboveRest) {
+      if (isPlaying || anyAboveRest) {
         rafId = window.requestAnimationFrame(tick);
       } else {
         rafId = null;
@@ -119,6 +131,10 @@ export function FftVisualizer({
   }, [barCount, bandsRef, hasLiveSignalRef, isPlaying, variant]);
 
   const indices = Array.from({ length: barCount }, (_, idx) => idx);
+  const barGradient =
+    variant === "expanded"
+      ? `linear-gradient(to top, ${colorHex}b8 0%, ${colorHex} 58%, rgba(255, 255, 255, 0.96) 100%)`
+      : `linear-gradient(to top, ${colorHex}cc 0%, rgba(255, 255, 255, 0.96) 100%)`;
 
   return (
     <div
@@ -126,7 +142,7 @@ export function FftVisualizer({
       className={
         variant === "compact"
           ? "flex h-3.5 shrink-0 items-end gap-[2px] pr-0.5"
-          : "flex h-3 shrink-0 items-end gap-[2px]"
+          : "flex h-3.5 shrink-0 items-end gap-[2.5px]"
       }
     >
       {indices.map((idx) => (
@@ -138,12 +154,16 @@ export function FftVisualizer({
           className={
             variant === "compact"
               ? "h-full w-[2.5px] origin-bottom rounded-full will-change-transform"
-              : "h-full w-[2px] origin-bottom rounded-full will-change-transform"
+              : "h-full w-[2.5px] origin-bottom rounded-full will-change-transform"
           }
           style={{
-            backgroundColor: variant === "expanded" ? colorHex : "rgba(255, 255, 255, 0.92)",
+            background: barGradient,
+            boxShadow:
+              variant === "expanded"
+                ? `0 0 6px ${colorHex}55`
+                : undefined,
             transform: `scaleY(${RESTING_SCALE})`,
-            opacity: 0.48,
+            opacity: 0.42,
           }}
         />
       ))}
