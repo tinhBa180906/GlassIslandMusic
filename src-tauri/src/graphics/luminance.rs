@@ -361,7 +361,7 @@ mod tests {
         let h150 = 420usize;
         let pitch150 = w150 * 4;
         let mut bgra150 = vec![0u8; h150 * pitch150];
-        for px in bgra150.chunks_exact_mut(4) {
+        for px in bgra150.as_chunks_mut::<4>().0 {
             px[0] = 200; // B
             px[1] = 50; // G
             px[2] = 25; // R
@@ -381,14 +381,14 @@ mod tests {
         assert!((compute_perceptual_luminance_rgba(&white) - 1.0).abs() < 1e-4);
 
         let mut green = vec![0u8; 64];
-        for px in green.chunks_exact_mut(4) {
+        for px in green.as_chunks_mut::<4>().0 {
             px[1] = 255;
             px[3] = 255;
         }
         assert!((compute_perceptual_luminance_rgba(&green) - 0.7152).abs() < 1e-3);
 
         let mut blue = vec![0u8; 64];
-        for px in blue.chunks_exact_mut(4) {
+        for px in blue.as_chunks_mut::<4>().0 {
             px[2] = 255;
             px[3] = 255;
         }

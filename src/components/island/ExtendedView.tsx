@@ -1,4 +1,6 @@
 import {
+  Calendar,
+  CheckSquare,
   ChevronUp,
   ListMusic,
   Mic2,
@@ -7,12 +9,16 @@ import {
   Search,
   SkipBack,
   SkipForward,
+  Timer,
 } from "lucide-react";
 import type { IslandPanelTab } from "../../store";
 import type { PlaybackSnapshot } from "../../types";
+import { CalendarPanel } from "../panels/CalendarPanel";
 import { QueuePanel } from "../panels/QueuePanel";
 import { QuickSearchPanel } from "../panels/QuickSearchPanel";
 import { SyncedLyricsPanel } from "../panels/SyncedLyricsPanel";
+import { TimerPanel } from "../panels/TimerPanel";
+import { TodoPanel } from "../panels/TodoPanel";
 import { SourceBadge } from "../player/SourceBadge";
 import { InlineSplitPillBadge } from "./SplitPill";
 import type { SplitActivityEvent } from "./splitPillLogic";
@@ -23,6 +29,8 @@ interface ExtendedViewProps {
   activePanel: IslandPanelTab;
   primaryColor: string;
   secondaryColor: string;
+  hasIncompleteTodos: boolean;
+  hasRunningTimer: boolean;
   splitActivity?: SplitActivityEvent | null;
   onSelectPanel: (panel: IslandPanelTab) => void;
   onTogglePlay: () => void;
@@ -36,6 +44,9 @@ const PANEL_TABS: ReadonlyArray<{ id: IslandPanelTab; label: string }> = [
   { id: "SEARCH", label: "Search" },
   { id: "LYRICS", label: "Lyrics" },
   { id: "QUEUE", label: "Queue" },
+  { id: "TODO", label: "Todo" },
+  { id: "CALENDAR", label: "Calendar" },
+  { id: "TIMER", label: "Timer" },
 ];
 
 export function ExtendedView({
@@ -43,6 +54,8 @@ export function ExtendedView({
   activePanel,
   primaryColor,
   secondaryColor,
+  hasIncompleteTodos,
+  hasRunningTimer,
   splitActivity = null,
   onSelectPanel,
   onTogglePlay,
@@ -129,7 +142,7 @@ export function ExtendedView({
       </div>
 
       {/* Panel Switcher Pills */}
-      <div className="mt-2 flex items-center gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1">
         {PANEL_TABS.map((tab) => {
           const active = activePanel === tab.id;
           return (
@@ -137,7 +150,7 @@ export function ExtendedView({
               key={tab.id}
               type="button"
               onClick={() => onSelectPanel(tab.id)}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              className={`relative inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-medium transition-colors ${
                 active
                   ? "bg-white/20 text-white"
                   : "text-slate-200/75 hover:bg-white/10 hover:text-white"
@@ -146,7 +159,19 @@ export function ExtendedView({
               {tab.id === "SEARCH" && <Search className="h-3 w-3" />}
               {tab.id === "LYRICS" && <Mic2 className="h-3 w-3" />}
               {tab.id === "QUEUE" && <ListMusic className="h-3 w-3" />}
+              {tab.id === "TODO" && <CheckSquare className="h-3 w-3" />}
+              {tab.id === "CALENDAR" && <Calendar className="h-3 w-3" />}
+              {tab.id === "TIMER" && <Timer className="h-3 w-3" />}
               <span>{tab.label}</span>
+              {tab.id === "TODO" && hasIncompleteTodos && (
+                <span
+                  style={{ backgroundColor: primaryColor }}
+                  className="h-1.5 w-1.5 rounded-full"
+                />
+              )}
+              {tab.id === "TIMER" && hasRunningTimer && (
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+              )}
             </button>
           );
         })}
@@ -164,6 +189,28 @@ export function ExtendedView({
         {activePanel === "LYRICS" && <SyncedLyricsPanel />}
 
         {activePanel === "QUEUE" && <QueuePanel />}
+
+        {activePanel === "TODO" && (
+          <TodoPanel
+            primaryColor={primaryColor}
+            onInputFocusChange={onSearchFocusChange}
+          />
+        )}
+
+        {activePanel === "CALENDAR" && (
+          <CalendarPanel
+            primaryColor={primaryColor}
+            onInputFocusChange={onSearchFocusChange}
+          />
+        )}
+
+        {activePanel === "TIMER" && (
+          <TimerPanel
+            primaryColor={primaryColor}
+            secondaryColor={secondaryColor}
+            onInputFocusChange={onSearchFocusChange}
+          />
+        )}
       </div>
     </div>
   );

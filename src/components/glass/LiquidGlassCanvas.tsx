@@ -13,8 +13,8 @@ import {
   type PointerState,
 } from "./LiquidGlassRenderer";
 
-const LOGICAL_WIDTH = 560;
-const LOGICAL_HEIGHT = 280;
+const LOGICAL_WIDTH = 600;
+const LOGICAL_HEIGHT = 360;
 
 interface LiquidGlassCanvasProps {
   enabled: boolean;
@@ -222,7 +222,7 @@ export const LiquidGlassCanvas = memo(function LiquidGlassCanvas({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 h-[280px] w-[560px]"
+      className="pointer-events-none fixed inset-0 z-0 h-[360px] w-[600px]"
     />
   );
 });

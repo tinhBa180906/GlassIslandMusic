@@ -192,3 +192,12 @@ export interface PingResponse {
   status: string;
   app_version: string;
 }
+
+export interface TodoItem {
+  id: string;
+  title: string;
+  completed: boolean;
+  due_date: string | null;
+  created_at: number;
+  completed_at: number | null;
+}

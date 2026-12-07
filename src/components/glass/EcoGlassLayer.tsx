@@ -82,8 +82,8 @@ export function EcoGlassLayer({
             ? "rgba(11, 13, 18, 0.72)"
             : "rgba(11, 13, 18, 0.72)",
           boxShadow: isPeek
-            ? "0 2px 8px rgba(0, 0, 0, 0.36)"
-            : "0 18px 42px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.24)",
+            ? "0 2px 6px rgba(0, 0, 0, 0.34)"
+            : "0 10px 22px -6px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24)",
         }}
         className="relative h-full w-full overflow-hidden text-white"
       >
@@ -126,8 +126,8 @@ export function EcoGlassLayer({
           ? "rgba(11, 13, 18, 0.88)"
           : "rgba(11, 13, 18, 0.84)",
         boxShadow: isPeek
-          ? "0 2px 8px rgba(0, 0, 0, 0.44)"
-          : "0 18px 42px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
+          ? "0 2px 6px rgba(0, 0, 0, 0.40)"
+          : "0 10px 22px -6px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
       }}
       className="eco-glass-shell relative h-full w-full overflow-hidden text-white"
     >

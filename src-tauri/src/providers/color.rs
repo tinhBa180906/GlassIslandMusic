@@ -148,7 +148,7 @@ mod tests {
     fn extracts_vibrant_dominant_color_ignoring_dark_border() {
         let mut img = RgbImage::new(64, 64);
         for (x, y, px) in img.enumerate_pixels_mut() {
-            if x < 12 || x >= 52 || y < 12 || y >= 52 {
+            if !(12..52).contains(&x) || !(12..52).contains(&y) {
                 // Dark border (#0A0A0A)
                 *px = Rgb([10, 10, 10]);
             } else {

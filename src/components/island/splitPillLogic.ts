@@ -9,10 +9,10 @@ import type { IslandState, IslandSystemEvent } from "../../types";
 export const SPLIT_PILL_DIAMETER = 36;
 export const SPLIT_PILL_RADIUS = SPLIT_PILL_DIAMETER / 2;
 export const SPLIT_PILL_HOLD_MS = 2000;
-export const WINDOW_WIDTH_PX = 560;
-export const WINDOW_HEIGHT_PX = 280;
-/** Leaves 8px anti-aliasing & specular rim safety margin inside the 560px envelope. */
-export const WINDOW_SAFE_RIGHT_EDGE = 552;
+export const WINDOW_WIDTH_PX = 600;
+export const WINDOW_HEIGHT_PX = 360;
+/** Leaves 8px anti-aliasing & specular rim safety margin inside the 600px envelope. */
+export const WINDOW_SAFE_RIGHT_EDGE = 592;
 
 export type SplitPillKind =
   | "TRACK_CHANGE"

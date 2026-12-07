@@ -10,7 +10,7 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
 };
 #[cfg(target_os = "windows")]
-use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 #[cfg(target_os = "windows")]
 use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 #[cfg(target_os = "windows")]
@@ -33,11 +33,71 @@ use crate::core::CoreError;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::monitors::{enumerate_physical_monitors, resolve_target_monitor};
 
-pub const ISLAND_WINDOW_LOGICAL_WIDTH: f64 = 560.0;
-pub const ISLAND_WINDOW_LOGICAL_HEIGHT: f64 = 280.0;
+pub const ISLAND_WINDOW_LOGICAL_WIDTH: f64 = 600.0;
+pub const ISLAND_WINDOW_LOGICAL_HEIGHT: f64 = 360.0;
 pub const DEFAULT_TOP_MARGIN_PX: i32 = 8;
 /// Minimum Windows 10 Build (2004 / 20H1) that supports `WDA_EXCLUDEFROMCAPTURE` (`RSK-04`).
 pub const MIN_WDA_EXCLUDE_BUILD: u32 = 19041;
+
+#[cfg(target_os = "windows")]
+const DWMWA_NCRENDERING_POLICY: u32 = 2;
+#[cfg(target_os = "windows")]
+const DWMNCRP_DISABLED: u32 = 1;
+#[cfg(target_os = "windows")]
+const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+#[cfg(target_os = "windows")]
+const DWMWCP_DONOTROUND: u32 = 1;
+#[cfg(target_os = "windows")]
+const DWMWA_BORDER_COLOR: u32 = 34;
+#[cfg(target_os = "windows")]
+const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
+
+/// Disables Windows 11 DWM non-client shadow, corner rounding, and 1px dark border around
+/// frameless transparent windows using dynamic `dwmapi.dll` lookup (safe on Win10 & Win11).
+#[cfg(target_os = "windows")]
+pub fn disable_dwm_border_and_shadow(hwnd: HWND) {
+    type DwmSetWindowAttributeFn =
+        unsafe extern "system" fn(HWND, u32, *const std::ffi::c_void, u32) -> i32;
+
+    // SAFETY: `dwmapi.dll` is a standard Windows system DLL. `DwmSetWindowAttribute` has the exact
+    // `extern "system" fn(HWND, DWORD, LPCVOID, DWORD) -> HRESULT` ABI, and all attribute values
+    // are stack-allocated `u32` values passed with `size_of::<u32>() as u32`.
+    unsafe {
+        let Ok(dwmapi) =
+            GetModuleHandleW(w!("dwmapi.dll")).or_else(|_| LoadLibraryW(w!("dwmapi.dll")))
+        else {
+            return;
+        };
+        let Some(proc_addr) = GetProcAddress(dwmapi, s!("DwmSetWindowAttribute")) else {
+            return;
+        };
+        let dwm_set_attr: DwmSetWindowAttributeFn = std::mem::transmute(proc_addr);
+
+        let ncrp = DWMNCRP_DISABLED;
+        let _ = dwm_set_attr(
+            hwnd,
+            DWMWA_NCRENDERING_POLICY,
+            (&ncrp as *const u32).cast(),
+            size_of::<u32>() as u32,
+        );
+
+        let corner_pref = DWMWCP_DONOTROUND;
+        let _ = dwm_set_attr(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&corner_pref as *const u32).cast(),
+            size_of::<u32>() as u32,
+        );
+
+        let border_none = DWMWA_COLOR_NONE;
+        let _ = dwm_set_attr(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            (&border_none as *const u32).cast(),
+            size_of::<u32>() as u32,
+        );
+    }
+}
 
 /// Returns `true` if the Windows OS build supports `WDA_EXCLUDEFROMCAPTURE` (`RSK-04`).
 pub fn supports_wda_exclude_from_capture(build_number: u32) -> bool {
@@ -94,6 +154,9 @@ pub fn configure_island_window_for_monitor(
         let updated = current | required_ex_styles;
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, updated);
     }
+
+    // Remove Windows 11 DWM 1px border, corner rounding, and non-client shadow frame.
+    disable_dwm_border_and_shadow(hwnd);
 
     if let Ok(monitors) = enumerate_physical_monitors() {
         if let Some(target) = resolve_target_monitor(&monitors, target_monitor_id) {
@@ -344,30 +407,30 @@ mod tests {
     fn centers_window_across_standard_and_hidpi_scales() {
         // 1920x1080 @ 100% DPI
         let (x100, y100, w100, h100) = compute_centered_top_origin(0, 0, 1920, 1.0, 8);
-        assert_eq!((w100, h100), (560, 280));
-        assert_eq!((x100, y100), (680, 8));
+        assert_eq!((w100, h100), (600, 360));
+        assert_eq!((x100, y100), (660, 8));
 
         // 1920x1080 @ 125% DPI
         let (x125, y125, w125, h125) = compute_centered_top_origin(0, 0, 1920, 1.25, 8);
-        assert_eq!((w125, h125), (700, 350));
-        assert_eq!((x125, y125), (610, 10));
+        assert_eq!((w125, h125), (750, 450));
+        assert_eq!((x125, y125), (585, 10));
 
         // 2560x1440 @ 150% DPI
         let (x150, y150, w150, h150) = compute_centered_top_origin(0, 0, 2560, 1.5, 8);
-        assert_eq!((w150, h150), (840, 420));
-        assert_eq!((x150, y150), (860, 12));
+        assert_eq!((w150, h150), (900, 540));
+        assert_eq!((x150, y150), (830, 12));
 
         // 3840x2160 @ 200% DPI
         let (x200, y200, w200, h200) = compute_centered_top_origin(0, 0, 3840, 2.0, 8);
-        assert_eq!((w200, h200), (1120, 560));
-        assert_eq!((x200, y200), (1360, 16));
+        assert_eq!((w200, h200), (1200, 720));
+        assert_eq!((x200, y200), (1320, 16));
     }
 
     #[test]
     fn centers_window_with_negative_secondary_monitor_origin() {
         let (x, y, w, h) = compute_centered_top_origin(-1920, -100, 1920, 1.0, 8);
-        assert_eq!((w, h), (560, 280));
-        assert_eq!((x, y), (-1240, -92));
+        assert_eq!((w, h), (600, 360));
+        assert_eq!((x, y), (-1260, -92));
     }
 
     #[test]
@@ -375,17 +438,17 @@ mod tests {
         // Primary 1920x1080 @ 100% (x = 0)
         assert_eq!(
             compute_centered_top_origin(0, 0, 1920, 1.0, 8),
-            (680, 8, 560, 280)
+            (660, 8, 600, 360)
         );
         // Right 4K 3840x2160 @ 150% (x = 1920, y = 0)
         assert_eq!(
             compute_centered_top_origin(1920, 0, 3840, 1.5, 8),
-            (1920 + (3840 - 840) / 2, 12, 840, 420)
+            (1920 + (3840 - 900) / 2, 12, 900, 540)
         );
         // Left QHD 2560x1440 @ 125% (x = -2560, y = -180)
         assert_eq!(
             compute_centered_top_origin(-2560, -180, 2560, 1.25, 8),
-            (-2560 + (2560 - 700) / 2, -170, 700, 350)
+            (-2560 + (2560 - 750) / 2, -170, 750, 450)
         );
     }
 

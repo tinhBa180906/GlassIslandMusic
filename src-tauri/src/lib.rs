@@ -345,7 +345,12 @@ pub fn run() {
             commands::settings::storage_clear_cache,
             commands::settings::storage_factory_reset,
             commands::settings::app_check_updates,
-            commands::settings::app_install_update
+            commands::settings::app_install_update,
+            commands::todos::todo_list,
+            commands::todos::todo_create,
+            commands::todos::todo_toggle,
+            commands::todos::todo_delete,
+            commands::todos::todo_clear_completed
         ]);
 
     match builder.build(tauri::generate_context!()) {

@@ -5,6 +5,7 @@ pub mod lyrics;
 pub mod playback;
 pub mod search;
 pub mod settings;
+pub mod todos;
 pub mod window;
 
 use crate::core::{AppResult, PingResponse};

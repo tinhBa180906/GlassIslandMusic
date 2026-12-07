@@ -215,7 +215,7 @@ export function SplitPill({
           aria-hidden="true"
           viewBox={`0 0 ${WINDOW_WIDTH_PX} ${WINDOW_HEIGHT_PX}`}
           style={{ opacity: 0 }}
-          className="pointer-events-none fixed inset-0 z-[5] h-[280px] w-[560px]"
+          className="pointer-events-none fixed inset-0 z-[5] h-[360px] w-[600px]"
         >
           <defs>
             <filter id="eco-gooey-filter">

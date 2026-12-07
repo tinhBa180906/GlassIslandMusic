@@ -4,6 +4,11 @@ import { FftVisualizer } from "../player/FftVisualizer";
 import { SourceBadge } from "../player/SourceBadge";
 import { VinylArtwork } from "./VinylArtwork";
 
+export interface CompactLiveTimerBadge {
+  kind: "COUNTDOWN" | "STOPWATCH";
+  label: string;
+}
+
 interface CompactViewProps {
   track: UnifiedTrack | null;
   isPlaying: boolean;
@@ -12,10 +17,12 @@ interface CompactViewProps {
   secondaryColor: string;
   clockTime: string;
   liveLyricLine: string | null;
+  liveTimerBadge?: CompactLiveTimerBadge | null;
   systemNotice: string | null;
   bandsRef: RefObject<Float32Array>;
   hasLiveSignalRef: RefObject<boolean>;
   onExpand: () => void;
+  onOpenTimer?: () => void;
 }
 
 export function CompactView({
@@ -26,10 +33,12 @@ export function CompactView({
   secondaryColor,
   clockTime,
   liveLyricLine,
+  liveTimerBadge = null,
   systemNotice,
   bandsRef,
   hasLiveSignalRef,
   onExpand,
+  onOpenTimer,
 }: CompactViewProps) {
   const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
   const showingLyricTicker = Boolean(liveLyricLine && isPlaying && !systemNotice);
@@ -75,15 +84,37 @@ export function CompactView({
         )}
       </div>
 
-      {/* Right: 5-bar harmonic gradient FFT visualizer (zero React re-renders) */}
-      <FftVisualizer
-        variant="compact"
-        colorHex={primaryColor}
-        secondaryColorHex={secondaryColor}
-        isPlaying={isPlaying}
-        bandsRef={bandsRef}
-        hasLiveSignalRef={hasLiveSignalRef}
-      />
+      {/* Right: Optional Live Background Timer/Stopwatch Pill + 5-bar FFT visualizer */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        {liveTimerBadge && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenTimer?.();
+            }}
+            title={
+              liveTimerBadge.kind === "COUNTDOWN"
+                ? "Open Countdown Timer"
+                : "Open Stopwatch"
+            }
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/15 bg-white/12 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-white transition-colors hover:bg-white/22"
+          >
+            <span aria-hidden="true">
+              {liveTimerBadge.kind === "COUNTDOWN" ? "⏳" : "⏱"}
+            </span>
+            <span>{liveTimerBadge.label}</span>
+          </button>
+        )}
+        <FftVisualizer
+          variant="compact"
+          colorHex={primaryColor}
+          secondaryColorHex={secondaryColor}
+          isPlaying={isPlaying}
+          bandsRef={bandsRef}
+          hasLiveSignalRef={hasLiveSignalRef}
+        />
+      </div>
     </div>
   );
 }

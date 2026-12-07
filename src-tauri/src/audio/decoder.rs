@@ -302,14 +302,11 @@ mod tests {
 
         // Drain to EndOfStream
         let mut total_frames_after_seek = 0usize;
-        loop {
-            match decoder
-                .next_packet_interleaved(&mut samples)
-                .expect("decode next")
-            {
-                DecodeStep::Decoded { frames, .. } => total_frames_after_seek += frames,
-                DecodeStep::EndOfStream => break,
-            }
+        while let DecodeStep::Decoded { frames, .. } = decoder
+            .next_packet_interleaved(&mut samples)
+            .expect("decode next")
+        {
+            total_frames_after_seek += frames;
         }
         assert!(
             total_frames_after_seek > 15_000 && total_frames_after_seek < 30_000,

@@ -3,8 +3,8 @@ import { updateIslandBounds } from "../ipc";
 import type { VisibleIslandState } from "../store";
 import type { IslandBounds } from "../types";
 
-const WINDOW_MAX_WIDTH = 560;
-const WINDOW_MAX_HEIGHT = 280;
+const WINDOW_MAX_WIDTH = 600;
+const WINDOW_MAX_HEIGHT = 360;
 
 // Reachable top-center hit area for the thin 80x4 PEEK bar so Win32 click-through allows hover wake.
 const PEEK_HIT_BOUNDS: Omit<IslandBounds, "needs_focus"> = {

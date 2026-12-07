@@ -6,7 +6,22 @@ import {
 } from "../components/island/splitPillLogic";
 
 export type VisibleIslandState = "PEEK" | "COMPACT" | "EXPANDED" | "EXTENDED";
-export type IslandPanelTab = "SEARCH" | "LYRICS" | "QUEUE";
+export type IslandPanelTab =
+  | "SEARCH"
+  | "LYRICS"
+  | "QUEUE"
+  | "TODO"
+  | "CALENDAR"
+  | "TIMER";
+
+function isInputCapablePanel(panel: IslandPanelTab): boolean {
+  return (
+    panel === "SEARCH" ||
+    panel === "TODO" ||
+    panel === "CALENDAR" ||
+    panel === "TIMER"
+  );
+}
 
 let splitActivitySeq = 0;
 let splitMergeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -48,21 +63,21 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set((state) => ({
       islandState,
       isSearchFocused:
-        islandState === "EXTENDED" && state.activePanel === "SEARCH",
+        islandState === "EXTENDED" && isInputCapablePanel(state.activePanel),
     })),
 
   openPanel: (activePanel) =>
     set({
       islandState: "EXTENDED",
       activePanel,
-      isSearchFocused: activePanel === "SEARCH",
+      isSearchFocused: isInputCapablePanel(activePanel),
     }),
 
   setActivePanel: (activePanel) =>
     set((state) => ({
       activePanel,
       isSearchFocused:
-        state.islandState === "EXTENDED" && activePanel === "SEARCH",
+        state.islandState === "EXTENDED" && isInputCapablePanel(activePanel),
     })),
 
   toggleLiveLyricsMode: () =>

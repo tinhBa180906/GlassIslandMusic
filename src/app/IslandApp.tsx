@@ -126,7 +126,7 @@ export function IslandApp() {
   ]);
 
   return (
-    <div className="flex h-[280px] w-[560px] items-start justify-center overflow-hidden bg-transparent pt-[6px] select-none">
+    <div className="flex h-[360px] w-[600px] items-start justify-center overflow-hidden bg-transparent pt-[6px] select-none">
       <DynamicIsland />
     </div>
   );

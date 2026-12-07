@@ -10,50 +10,50 @@ import {
 } from "./splitPillLogic.ts";
 
 test("computeSplitPillGeometry guarantees zero clipping across COMPACT, EXPANDED, EXTENDED, and PEEK", () => {
-  // COMPACT (220x36 centered at x=280, y=24) -> DETACHED at centerX = 418 (124px margin)
+  // COMPACT (220x36 centered at x=300, y=24) -> DETACHED at centerX = 438 (136px margin)
   const compact = computeSplitPillGeometry("COMPACT", {
-    centerX: 280,
+    centerX: 300,
     centerY: 24,
     width: 220,
     height: 36,
   });
   assert.equal(compact.mode, "DETACHED");
   assert.equal(compact.radius, SPLIT_PILL_RADIUS);
-  assert.equal(compact.centerX, 418);
+  assert.equal(compact.centerX, 438);
   assert.equal(compact.centerY, 24);
   assert.ok(compact.centerX - compact.radius >= 0);
   assert.ok(compact.centerX + compact.radius <= WINDOW_SAFE_RIGHT_EDGE);
   assert.ok(compact.centerY - compact.radius >= 0);
   assert.ok(compact.centerY + compact.radius <= WINDOW_HEIGHT_PX);
 
-  // EXPANDED (420x180 centered at x=280, y=96) -> DETACHED at centerX = 516 (26px margin)
+  // EXPANDED (420x180 centered at x=300, y=96) -> DETACHED at centerX = 536 (38px margin)
   const expanded = computeSplitPillGeometry("EXPANDED", {
-    centerX: 280,
+    centerX: 300,
     centerY: 96,
     width: 420,
     height: 180,
   });
   assert.equal(expanded.mode, "DETACHED");
-  assert.equal(expanded.centerX, 516);
+  assert.equal(expanded.centerX, 536);
   assert.equal(expanded.centerY, 34);
   assert.ok(expanded.centerX - expanded.radius >= 0);
   assert.ok(expanded.centerX + expanded.radius <= WINDOW_SAFE_RIGHT_EDGE);
   assert.ok(expanded.centerY - expanded.radius >= 0);
   assert.ok(expanded.centerY + expanded.radius <= WINDOW_HEIGHT_PX);
 
-  // EXTENDED (480x260) -> MUST return INLINE so it never overflows 560px
+  // EXTENDED (500x296) -> MUST return INLINE so it never overflows 600px
   const extended = computeSplitPillGeometry("EXTENDED", {
-    centerX: 280,
-    centerY: 136,
-    width: 480,
-    height: 260,
+    centerX: 300,
+    centerY: 154,
+    width: 500,
+    height: 296,
   });
   assert.equal(extended.mode, "INLINE");
 
   // PEEK (80x4) & HIDDEN -> HIDDEN
   assert.equal(
     computeSplitPillGeometry("PEEK", {
-      centerX: 280,
+      centerX: 300,
       centerY: 8,
       width: 80,
       height: 4,
@@ -62,7 +62,7 @@ test("computeSplitPillGeometry guarantees zero clipping across COMPACT, EXPANDED
   );
   assert.equal(
     computeSplitPillGeometry("HIDDEN", {
-      centerX: 280,
+      centerX: 300,
       centerY: 24,
       width: 220,
       height: 36,

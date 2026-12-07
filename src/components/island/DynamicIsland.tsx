@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { motion } from "motion/react";
 import { useDynamicTrackPalette } from "../../hooks/useDynamicTrackPalette";
 import { useIslandBounds } from "../../hooks/useIslandBounds";
 import { useLiveClock } from "../../hooks/useLiveClock";
 import { useLiveLyrics } from "../../hooks/useLiveLyrics";
 import { FFT_BAND_COUNT, subscribeFftChannel } from "../../ipc";
-import { usePlaybackStore, useUiStore } from "../../store";
+import { usePlaybackStore, useProductivityStore, useUiStore } from "../../store";
+import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
 import { LiquidGlassCanvas } from "../glass/LiquidGlassCanvas";
 import type {
@@ -13,7 +14,7 @@ import type {
   PillGeometry,
   PointerState,
 } from "../glass/LiquidGlassRenderer";
-import { CompactView } from "./CompactView";
+import { CompactView, type CompactLiveTimerBadge } from "./CompactView";
 import {
   AUTO_COLLAPSE_MS,
   IDLE_PEEK_MS,
@@ -60,6 +61,48 @@ export function DynamicIsland() {
   const control = usePlaybackStore((s) => s.control);
   const toggleLikeCurrent = usePlaybackStore((s) => s.toggleLikeCurrent);
 
+  const todos = useProductivityStore((s) => s.todos);
+  const todosHydrated = useProductivityStore((s) => s.todosHydrated);
+  const hydrateTodos = useProductivityStore((s) => s.hydrateTodos);
+  const timerStatus = useProductivityStore((s) => s.timerStatus);
+  const timerRemainingMs = useProductivityStore((s) => s.timerRemainingMs);
+  const stopwatchStatus = useProductivityStore((s) => s.stopwatchStatus);
+  const getLiveStopwatchMs = useProductivityStore((s) => s.getLiveStopwatchMs);
+  const setTimerToolTab = useProductivityStore((s) => s.setTimerToolTab);
+
+  const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
+
+  useEffect(() => {
+    if (!todosHydrated) {
+      void hydrateTodos();
+    }
+  }, [hydrateTodos, todosHydrated]);
+
+  useEffect(() => {
+    if (islandState !== "COMPACT" || stopwatchStatus !== "RUNNING") {
+      return;
+    }
+    setCompactStopwatchSecMs(getLiveStopwatchMs());
+    const id = window.setInterval(() => {
+      setCompactStopwatchSecMs(getLiveStopwatchMs());
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [islandState, stopwatchStatus, getLiveStopwatchMs]);
+
+  const hasIncompleteTodos = todos.some((t) => !t.completed);
+  const hasRunningTimer =
+    timerStatus === "RUNNING" || stopwatchStatus === "RUNNING";
+
+  const compactTimerBadge: CompactLiveTimerBadge | null =
+    timerStatus === "RUNNING"
+      ? { kind: "COUNTDOWN", label: formatTimerMmSs(timerRemainingMs) }
+      : stopwatchStatus === "RUNNING"
+        ? {
+            kind: "STOPWATCH",
+            label: formatStopwatchMmSs(compactStopwatchSecMs),
+          }
+        : null;
+
   const currentTrack = snapshot.current_track;
   const isPlaying =
     snapshot.status === "PLAYING" || snapshot.status === "BUFFERING";
@@ -86,15 +129,17 @@ export function DynamicIsland() {
       ? { width: 544, height: 162, borderRadius: 28 }
       : showingCompactLyricTicker
         ? { width: 348, height: 38, borderRadius: 19 }
-        : islandState === "COMPACT"
-          ? { width: 248, height: 38, borderRadius: 19 }
-          : islandState === "EXPANDED"
-            ? { width: 420, height: 184, borderRadius: 28 }
-            : baseDims;
+        : islandState === "COMPACT" && compactTimerBadge
+          ? { width: 304, height: 38, borderRadius: 19 }
+          : islandState === "COMPACT"
+            ? { width: 248, height: 38, borderRadius: 19 }
+            : islandState === "EXPANDED"
+              ? { width: 420, height: 184, borderRadius: 28 }
+              : baseDims;
 
   // Zero-re-render refs synced at 60 FPS into WebGL2 LiquidGlassCanvas
   const pillGeometryRef = useRef<PillGeometry>({
-    centerX: 280,
+    centerX: 300,
     centerY: 6 + dims.height / 2,
     width: dims.width,
     height: dims.height,
@@ -102,12 +147,12 @@ export function DynamicIsland() {
   });
   const splitGeometryRef = useRef<SplitBlobUniforms>({
     active: 0,
-    centerX: 390,
+    centerX: 410,
     centerY: 24,
     radius: SPLIT_PILL_RADIUS,
   });
   const prevQueueItemIdRef = useRef<string | null>(null);
-  const pointerRef = useRef<PointerState>({ x: 280, y: 20, active: false });
+  const pointerRef = useRef<PointerState>({ x: 300, y: 20, active: false });
   const colorsRef = useRef<LiquidGlassColors>({
     dominantHex: palette.primary,
     accentHex: palette.secondary,
@@ -116,7 +161,12 @@ export function DynamicIsland() {
   colorsRef.current.accentHex = palette.secondary;
 
   const effectiveNeedsFocus =
-    (islandState === "EXTENDED" && activePanel === "SEARCH") || isSearchFocused;
+    (islandState === "EXTENDED" &&
+      (activePanel === "SEARCH" ||
+        activePanel === "TODO" ||
+        activePanel === "CALENDAR" ||
+        activePanel === "TIMER")) ||
+    isSearchFocused;
 
   const scheduleBoundsSync = useIslandBounds(
     pillRef,
@@ -427,10 +477,17 @@ export function DynamicIsland() {
                 secondaryColor={palette.secondary}
                 clockTime={clock.time}
                 liveLyricLine={liveLyricsMode ? liveLyrics.activeLine : null}
+                liveTimerBadge={compactTimerBadge}
                 systemNotice={systemNotice}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
                 onExpand={() => setIslandState("EXPANDED")}
+                onOpenTimer={() => {
+                  if (compactTimerBadge) {
+                    setTimerToolTab(compactTimerBadge.kind);
+                  }
+                  openPanel("TIMER");
+                }}
               />
             )}
 
@@ -443,6 +500,8 @@ export function DynamicIsland() {
                 clock={clock}
                 liveLyricsMode={liveLyricsMode}
                 liveLyrics={liveLyrics}
+                hasIncompleteTodos={hasIncompleteTodos}
+                hasRunningTimer={hasRunningTimer}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
                 onToggleLiveLyrics={toggleLiveLyricsMode}
@@ -465,6 +524,8 @@ export function DynamicIsland() {
                 activePanel={activePanel}
                 primaryColor={palette.primary}
                 secondaryColor={palette.secondary}
+                hasIncompleteTodos={hasIncompleteTodos}
+                hasRunningTimer={hasRunningTimer}
                 splitActivity={splitActivity}
                 onSelectPanel={setActivePanel}
                 onTogglePlay={handleTogglePlay}

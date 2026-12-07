@@ -17,7 +17,7 @@ export const ISLAND_DIMENSIONS: Record<VisibleIslandState, StateDimension> = {
   PEEK: { width: 80, height: 4, borderRadius: 999 },
   COMPACT: { width: 220, height: 36, borderRadius: 18 },
   EXPANDED: { width: 420, height: 180, borderRadius: 28 },
-  EXTENDED: { width: 480, height: 260, borderRadius: 30 },
+  EXTENDED: { width: 500, height: 296, borderRadius: 30 },
 };
 
 export const PEEK_WAKE_HOVER_MS = 200;

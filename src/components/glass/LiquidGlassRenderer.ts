@@ -174,8 +174,8 @@ export class LiquidGlassRenderer {
   private readonly kawaseUp: KawaseProgramInfo;
   private readonly composite: CompositeProgramInfo;
 
-  private logicalWidth = 560;
-  private logicalHeight = 280;
+  private logicalWidth = 600;
+  private logicalHeight = 360;
   private blurDirty = false;
   private hasFrame = false;
   private lastRenderMs = 0;

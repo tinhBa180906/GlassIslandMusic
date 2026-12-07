@@ -6,6 +6,7 @@ pub mod playback_state;
 pub mod playlists;
 pub mod queue;
 pub mod settings;
+pub mod todos;
 pub mod tracks;
 
 use crate::core::{

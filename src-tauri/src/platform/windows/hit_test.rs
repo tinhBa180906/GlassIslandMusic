@@ -35,7 +35,7 @@ pub struct AtomicIslandBounds {
 impl Default for AtomicIslandBounds {
     fn default() -> Self {
         Self::new(IslandBounds {
-            x: 170.0,
+            x: 190.0,
             y: 8.0,
             width: 220.0,
             height: 36.0,
@@ -283,7 +283,7 @@ mod tests {
 
         // Reject out-of-envelope width
         let too_wide = IslandBounds {
-            x: 100.0,
+            x: 150.0,
             y: 0.0,
             width: 500.0,
             height: 40.0,

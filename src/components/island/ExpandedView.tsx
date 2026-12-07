@@ -1,5 +1,7 @@
 import type { RefObject } from "react";
 import {
+  Calendar,
+  CheckSquare,
   Heart,
   ListMusic,
   Mic2,
@@ -12,6 +14,7 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Timer,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -33,6 +36,8 @@ interface ExpandedViewProps {
   clock: LiveClockSnapshot;
   liveLyricsMode: boolean;
   liveLyrics: LiveLyricsState;
+  hasIncompleteTodos: boolean;
+  hasRunningTimer: boolean;
   bandsRef: RefObject<Float32Array>;
   hasLiveSignalRef: RefObject<boolean>;
   onToggleLiveLyrics: () => void;
@@ -55,6 +60,8 @@ export function ExpandedView({
   clock,
   liveLyricsMode,
   liveLyrics,
+  hasIncompleteTodos,
+  hasRunningTimer,
   bandsRef,
   hasLiveSignalRef,
   onToggleLiveLyrics,
@@ -135,6 +142,47 @@ export function ExpandedView({
     </button>
   );
 
+  const productivityButtons = (
+    <>
+      <button
+        type="button"
+        onClick={() => onOpenPanel("TODO")}
+        title="Todo List"
+        aria-label="Open Todo List"
+        className="relative flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90"
+      >
+        <CheckSquare className="h-3 w-3" strokeWidth={1.9} />
+        {hasIncompleteTodos && (
+          <span
+            style={{ backgroundColor: primaryColor }}
+            className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full"
+          />
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => onOpenPanel("CALENDAR")}
+        title="Mini Calendar"
+        aria-label="Open Calendar"
+        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90"
+      >
+        <Calendar className="h-3 w-3" strokeWidth={1.9} />
+      </button>
+      <button
+        type="button"
+        onClick={() => onOpenPanel("TIMER")}
+        title="Timer & Stopwatch"
+        aria-label="Open Timer and Stopwatch"
+        className="relative flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90"
+      >
+        <Timer className="h-3 w-3" strokeWidth={1.9} />
+        {hasRunningTimer && (
+          <span className="absolute top-0.5 right-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+        )}
+      </button>
+    </>
+  );
+
   // Wide Horizontal 2-Column Split-Lyrics Showcase (544x162)
   if (liveLyricsMode) {
     return (
@@ -150,6 +198,7 @@ export function ExpandedView({
             </span>
             <div className="flex shrink-0 items-center gap-1">
               {track && <SourceBadge provider={track.provider} variant="dot" />}
+              {productivityButtons}
               <button
                 type="button"
                 onClick={handleOpenSettings}
@@ -320,6 +369,7 @@ export function ExpandedView({
             </span>
           )}
           {track && <SourceBadge provider={track.provider} variant="pill" />}
+          {productivityButtons}
           <button
             type="button"
             onClick={handleOpenSettings}
