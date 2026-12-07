@@ -1,9 +1,12 @@
 import type { RefObject } from "react";
+import type { PetTelemetryState } from "../../hooks/usePetTelemetry";
 import type { ThemeMode } from "../../store";
 import type { UnifiedTrack } from "../../types";
 import { FftVisualizer } from "../player/FftVisualizer";
 import { SourceBadge } from "../player/SourceBadge";
+import { IdlePetFace } from "./IdlePetFace";
 import { NotchCompanionFace } from "./NotchCompanion";
+import { ScrollingLyricText } from "./ScrollingLyricText";
 import { VinylArtwork } from "./VinylArtwork";
 
 export interface CompactLiveTimerBadge {
@@ -20,9 +23,12 @@ interface CompactViewProps {
   clockTime: string;
   weatherBadge?: string | null;
   petEnabled?: boolean;
+  isPetIdleMode?: boolean;
+  petTelemetry?: PetTelemetryState;
   isHovered?: boolean;
   themeMode?: ThemeMode;
   liveLyricLine: string | null;
+  liveLyricDurationMs?: number | null;
   liveTimerBadge?: CompactLiveTimerBadge | null;
   systemNotice: string | null;
   bandsRef: RefObject<Float32Array>;
@@ -40,9 +46,18 @@ export function CompactView({
   clockTime,
   weatherBadge = null,
   petEnabled = true,
+  isPetIdleMode = false,
+  petTelemetry = {
+    normX: 0,
+    normY: 0,
+    distance: 1,
+    idleMs: 0,
+    cursorActive: false,
+  },
   isHovered = false,
   themeMode = "dark",
   liveLyricLine,
+  liveLyricDurationMs = null,
   liveTimerBadge = null,
   systemNotice,
   bandsRef,
@@ -52,6 +67,23 @@ export function CompactView({
 }: CompactViewProps) {
   const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
   const showingLyricTicker = Boolean(liveLyricLine && isPlaying && !systemNotice);
+
+  // Paused-Mode Cute Minimalist Pet Face (clean, uncluttered pill with cursor gaze)
+  if (isPetIdleMode) {
+    return (
+      <div
+        onClick={onExpand}
+        className="flex h-full w-full cursor-pointer items-center justify-center px-3"
+      >
+        <IdlePetFace
+          primaryColor={primaryColor}
+          secondaryColor={secondaryColor}
+          themeMode={themeMode}
+          telemetry={petTelemetry}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -71,13 +103,12 @@ export function CompactView({
         />
         {track && <SourceBadge provider={track.provider} variant="dot" />}
 
-        {showingLyricTicker ? (
-          <span
-            key={liveLyricLine}
-            className="track-meta-enter truncate text-[11px] font-medium tracking-tight text-white"
-          >
-            {liveLyricLine}
-          </span>
+        {showingLyricTicker && liveLyricLine ? (
+          <ScrollingLyricText
+            text={liveLyricLine}
+            lineDurationMs={liveLyricDurationMs}
+            className="text-[11px] font-medium tracking-tight text-white"
+          />
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-white/75">

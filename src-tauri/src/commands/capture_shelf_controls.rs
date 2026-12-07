@@ -15,8 +15,9 @@ use crate::platform::windows::shelf::{
     pick_files_native_dialog, reveal_file_in_explorer, ShelfFileItem,
 };
 use crate::platform::windows::system_controls::{
-    get_system_volume, lock_workstation, open_ms_settings_uri, set_system_volume, sleep_system,
-    toggle_system_mute, turn_display_off, SystemVolumeState,
+    get_pet_telemetry, get_system_idle_ms, get_system_volume, lock_workstation,
+    open_ms_settings_uri, set_system_volume, sleep_system, toggle_system_mute, turn_display_off,
+    PetTelemetry, SystemVolumeState,
 };
 
 // ============================================================================
@@ -141,4 +142,21 @@ pub fn system_sleep() -> AppResult<()> {
 #[tauri::command(rename_all = "snake_case")]
 pub fn system_open_settings_uri(uri: String) -> AppResult<()> {
     open_ms_settings_uri(&uri).map_err(AppError::from)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn system_get_idle_ms() -> AppResult<u64> {
+    Ok(get_system_idle_ms())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn system_get_pet_telemetry(window: tauri::WebviewWindow) -> AppResult<PetTelemetry> {
+    #[cfg(target_os = "windows")]
+    let hwnd_raw = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    #[cfg(not(target_os = "windows"))]
+    let hwnd_raw: isize = {
+        let _ = window;
+        0
+    };
+    Ok(get_pet_telemetry(hwnd_raw))
 }

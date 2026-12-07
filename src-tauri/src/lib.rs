@@ -404,6 +404,8 @@ pub fn run() {
             commands::capture_shelf_controls::system_display_off,
             commands::capture_shelf_controls::system_sleep,
             commands::capture_shelf_controls::system_open_settings_uri,
+            commands::capture_shelf_controls::system_get_idle_ms,
+            commands::capture_shelf_controls::system_get_pet_telemetry,
             commands::launcher::launcher_pick_app,
             commands::launcher::launcher_scan_installed_apps,
             commands::launcher::launcher_extract_icon,

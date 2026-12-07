@@ -233,7 +233,7 @@ export function SyncedLyricsPanel() {
           {lyrics.lines.map((line, idx) => (
             <p
               key={`${idx}-${line.text.slice(0, 12)}`}
-              className="text-xs leading-relaxed text-white/90"
+              className="whitespace-normal break-words text-xs leading-snug text-white/90"
             >
               {line.text}
             </p>
@@ -263,7 +263,7 @@ export function SyncedLyricsPanel() {
                   ? { textShadow: `0 0 14px ${theme.dominantColor}B0` }
                   : undefined
               }
-              className={`max-w-full cursor-pointer rounded-lg px-2 py-0.5 transition-all duration-200 hover:bg-white/10 ${
+              className={`max-w-full cursor-pointer rounded-lg px-2 py-0.5 whitespace-normal break-words leading-snug transition-all duration-200 hover:bg-white/10 ${
                 isActive
                   ? "scale-[1.03] text-[13.5px] font-semibold text-white"
                   : isNear

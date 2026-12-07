@@ -4,6 +4,7 @@ import { useDynamicTrackPalette } from "../../hooks/useDynamicTrackPalette";
 import { useIslandBounds } from "../../hooks/useIslandBounds";
 import { useLiveClock } from "../../hooks/useLiveClock";
 import { useLiveLyrics } from "../../hooks/useLiveLyrics";
+import { usePetTelemetry } from "../../hooks/usePetTelemetry";
 import { FFT_BAND_COUNT, subscribeFftChannel } from "../../ipc";
 import {
   usePlaybackStore,
@@ -13,6 +14,7 @@ import {
   useWeatherStore,
 } from "../../store";
 import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
+import { shouldEnterIdlePetMode } from "../../utils/petMoodLogic";
 import { wmoCodeToVisual } from "../../utils/weatherLogic";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
 import { LiquidGlassCanvas } from "../glass/LiquidGlassCanvas";
@@ -144,6 +146,15 @@ export function DynamicIsland() {
     liveLyricsMode && (islandState === "COMPACT" || islandState === "EXPANDED"),
   );
 
+  const isPetIdleMode = shouldEnterIdlePetMode({
+    isPlaying,
+    islandState,
+    isHovered,
+    petEnabled,
+    hasActiveToast: Boolean(splitActivity || systemNotice),
+  });
+  const petTelemetry = usePetTelemetry(isPetIdleMode);
+
   const showingCompactLyricTicker =
     islandState === "COMPACT" &&
     liveLyricsMode &&
@@ -155,17 +166,19 @@ export function DynamicIsland() {
   const dims =
     islandState === "EXPANDED" && liveLyricsMode
       ? { width: 544, height: 162, borderRadius: 28 }
-      : showingCompactLyricTicker
-        ? { width: 348, height: 38, borderRadius: 19 }
-        : islandState === "COMPACT" && compactTimerBadge
-          ? { width: 326, height: 38, borderRadius: 19 }
-          : islandState === "COMPACT" && weatherCompactBadge
-            ? { width: 296, height: 38, borderRadius: 19 }
-            : islandState === "COMPACT"
-              ? { width: 256, height: 38, borderRadius: 19 }
-            : islandState === "EXPANDED"
-              ? { width: 420, height: 184, borderRadius: 28 }
-              : baseDims;
+      : isPetIdleMode
+        ? { width: 172, height: 38, borderRadius: 19 }
+        : showingCompactLyricTicker
+          ? { width: 400, height: 38, borderRadius: 19 }
+          : islandState === "COMPACT" && compactTimerBadge
+            ? { width: 326, height: 38, borderRadius: 19 }
+            : islandState === "COMPACT" && weatherCompactBadge
+              ? { width: 296, height: 38, borderRadius: 19 }
+              : islandState === "COMPACT"
+                ? { width: 256, height: 38, borderRadius: 19 }
+                : islandState === "EXPANDED"
+                  ? { width: 420, height: 184, borderRadius: 28 }
+                  : baseDims;
 
   // Zero-re-render refs synced at 60 FPS into WebGL2 LiquidGlassCanvas
   const pillGeometryRef = useRef<PillGeometry>({
@@ -334,7 +347,7 @@ export function DynamicIsland() {
       window.clearTimeout(idlePeekTimerRef.current);
       idlePeekTimerRef.current = null;
     }
-    if (islandState === "COMPACT" && !isPlaying) {
+    if (islandState === "COMPACT" && !isPlaying && !petEnabled) {
       idlePeekTimerRef.current = window.setTimeout(() => {
         setIslandState("PEEK");
       }, IDLE_PEEK_MS);
@@ -345,7 +358,7 @@ export function DynamicIsland() {
         idlePeekTimerRef.current = null;
       }
     };
-  }, [islandState, isPlaying, setIslandState]);
+  }, [islandState, isPlaying, petEnabled, setIslandState]);
 
   const handlePointerEnter = () => {
     setIsHovered(true);
@@ -516,9 +529,14 @@ export function DynamicIsland() {
                 clockTime={clock.time}
                 weatherBadge={weatherCompactBadge}
                 petEnabled={petEnabled}
+                isPetIdleMode={isPetIdleMode}
+                petTelemetry={petTelemetry}
                 isHovered={isHovered}
                 themeMode={themeMode}
                 liveLyricLine={liveLyricsMode ? liveLyrics.activeLine : null}
+                liveLyricDurationMs={
+                  liveLyricsMode ? liveLyrics.activeLineDurationMs : null
+                }
                 liveTimerBadge={compactTimerBadge}
                 systemNotice={systemNotice}
                 bandsRef={fftBandsRef}

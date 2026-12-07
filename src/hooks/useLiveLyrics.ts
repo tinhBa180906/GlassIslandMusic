@@ -12,6 +12,7 @@ export interface LiveLyricsState {
   isInstrumental: boolean;
   prevLine: string | null;
   activeLine: string | null;
+  activeLineDurationMs: number | null;
   nextLine: string | null;
 }
 
@@ -134,6 +135,7 @@ export function useLiveLyrics(
       isInstrumental: false,
       prevLine: null,
       activeLine: null,
+      activeLineDurationMs: null,
       nextLine: null,
     };
   }
@@ -145,6 +147,7 @@ export function useLiveLyrics(
       isInstrumental: false,
       prevLine: null,
       activeLine: null,
+      activeLineDurationMs: null,
       nextLine: null,
     };
   }
@@ -156,6 +159,7 @@ export function useLiveLyrics(
       isInstrumental: false,
       prevLine: null,
       activeLine: null,
+      activeLineDurationMs: null,
       nextLine: null,
     };
   }
@@ -167,22 +171,27 @@ export function useLiveLyrics(
       isInstrumental: true,
       prevLine: null,
       activeLine: "♪ Instrumental ♪",
+      activeLineDurationMs: null,
       nextLine: null,
     };
   }
 
   if (lyrics.lines.length > 0) {
     const idx = lyrics.synced && activeIndex >= 0 ? activeIndex : 0;
+    const cur = lyrics.lines[idx];
+    const nxt = idx + 1 < lyrics.lines.length ? lyrics.lines[idx + 1] : null;
+    const activeLineDurationMs =
+      lyrics.synced && cur && nxt && nxt.time_ms > cur.time_ms
+        ? nxt.time_ms - cur.time_ms
+        : null;
     return {
       isLoading: false,
       hasLyrics: true,
       isInstrumental: false,
       prevLine: idx > 0 ? (lyrics.lines[idx - 1]?.text ?? null) : null,
-      activeLine: lyrics.lines[idx]?.text ?? null,
-      nextLine:
-        idx + 1 < lyrics.lines.length
-          ? (lyrics.lines[idx + 1]?.text ?? null)
-          : null,
+      activeLine: cur?.text ?? null,
+      activeLineDurationMs,
+      nextLine: nxt?.text ?? null,
     };
   }
 
@@ -192,6 +201,7 @@ export function useLiveLyrics(
     isInstrumental: false,
     prevLine: null,
     activeLine: null,
+    activeLineDurationMs: null,
     nextLine: null,
   };
 }

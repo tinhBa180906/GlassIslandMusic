@@ -85,3 +85,18 @@ export function systemOpenSettingsUri(uri: string): Promise<void> {
     uri,
   });
 }
+
+export function systemGetIdleMs(): Promise<number> {
+  return invokeCommand<number>("system_get_idle_ms");
+}
+
+export interface PetTelemetry {
+  norm_x: number;
+  norm_y: number;
+  distance: number;
+  idle_ms: number;
+}
+
+export function systemGetPetTelemetry(): Promise<PetTelemetry> {
+  return invokeCommand<PetTelemetry>("system_get_pet_telemetry");
+}

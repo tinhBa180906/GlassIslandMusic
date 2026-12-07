@@ -17,6 +17,14 @@ pub struct SystemVolumeState {
     pub supported: bool,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct PetTelemetry {
+    pub norm_x: f32,
+    pub norm_y: f32,
+    pub distance: f32,
+    pub idle_ms: u64,
+}
+
 const ALLOWED_MS_SETTINGS_URIS: &[&str] = &[
     "ms-settings:network-wifi",
     "ms-settings:bluetooth",
@@ -369,4 +377,290 @@ pub fn open_ms_settings_uri(uri: &str) -> Result<(), CoreError> {
         ));
     }
     Err(CoreError::Win32("Only supported on Windows".to_owned()))
+}
+
+/// Computes elapsed milliseconds between two 32-bit Windows `GetTickCount` values,
+/// handling the ~49.7-day `u32` wrap-around cleanly via `wrapping_sub`.
+pub fn elapsed_tick_ms(now_tick: u32, last_input_tick: u32) -> u64 {
+    u64::from(now_tick.wrapping_sub(last_input_tick))
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct LastInputInfo {
+    cb_size: u32,
+    dw_time: u32,
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_system_idle_ms() -> u64 {
+    type GetLastInputInfoFn = unsafe extern "system" fn(*mut LastInputInfo) -> i32;
+    type GetTickCountFn = unsafe extern "system" fn() -> u32;
+
+    // SAFETY: `GetLastInputInfo` (`user32.dll`) and `GetTickCount` (`kernel32.dll`) are
+    // read-only Win32 queries; `lii` is stack-allocated with `cb_size` initialized.
+    unsafe {
+        let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else {
+            return 0;
+        };
+        let Ok(kernel32) = GetModuleHandleW(w!("kernel32.dll")) else {
+            return 0;
+        };
+        let Some(lii_addr) = GetProcAddress(user32, s!("GetLastInputInfo")) else {
+            return 0;
+        };
+        let Some(tick_addr) = GetProcAddress(kernel32, s!("GetTickCount")) else {
+            return 0;
+        };
+        let get_lii: GetLastInputInfoFn = std::mem::transmute(lii_addr);
+        let get_tick: GetTickCountFn = std::mem::transmute(tick_addr);
+
+        let mut lii = LastInputInfo {
+            cb_size: std::mem::size_of::<LastInputInfo>() as u32,
+            dw_time: 0,
+        };
+        if get_lii(&mut lii) == 0 {
+            return 0;
+        }
+        let now_tick = get_tick();
+        elapsed_tick_ms(now_tick, lii.dw_time)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn get_system_idle_ms() -> u64 {
+    0
+}
+
+/// Computes normalized cursor direction `(norm_x, norm_y)` clamped to `[-1.0, 1.0]`
+/// relative to the pet face center anchor, plus normalized Euclidean proximity `distance`
+/// in `[0.0, 1.0]` (`0.0` at the pet center, `1.0` at the far screen corner).
+pub fn compute_normalized_gaze(
+    cursor_x: i32,
+    cursor_y: i32,
+    anchor_x: i32,
+    anchor_y: i32,
+    span_x: f32,
+    span_y: f32,
+) -> (f32, f32, f32) {
+    let safe_span_x = span_x.max(1.0);
+    let safe_span_y = span_y.max(1.0);
+    let dx = (cursor_x - anchor_x) as f32;
+    let dy = (cursor_y - anchor_y) as f32;
+    let norm_x = (dx / safe_span_x).clamp(-1.0, 1.0);
+    let norm_y = (dy / safe_span_y).clamp(-1.0, 1.0);
+    let distance =
+        ((norm_x * norm_x + norm_y * norm_y).sqrt() / std::f32::consts::SQRT_2).clamp(0.0, 1.0);
+    (norm_x, norm_y, distance)
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct WinPoint {
+    x: i32,
+    y: i32,
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct WinRect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct MonitorInfo {
+    cb_size: u32,
+    rc_monitor: WinRect,
+    rc_work: WinRect,
+    dw_flags: u32,
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_pet_telemetry(hwnd_raw: isize) -> PetTelemetry {
+    type GetCursorPosFn = unsafe extern "system" fn(*mut WinPoint) -> i32;
+    type GetWindowRectFn = unsafe extern "system" fn(HWND, *mut WinRect) -> i32;
+    type GetSystemMetricsFn = unsafe extern "system" fn(i32) -> i32;
+    type MonitorFromWindowFn = unsafe extern "system" fn(HWND, u32) -> isize;
+    type GetMonitorInfoWFn = unsafe extern "system" fn(isize, *mut MonitorInfo) -> i32;
+
+    const SM_CXSCREEN: i32 = 0;
+    const SM_CYSCREEN: i32 = 1;
+    const MONITOR_DEFAULTTONEAREST: u32 = 2;
+
+    let idle_ms = get_system_idle_ms();
+
+    // SAFETY: `GetCursorPos`, `GetWindowRect`, `GetSystemMetrics`, `MonitorFromWindow`, and
+    // `GetMonitorInfoW` in `user32.dll` are read-only Win32 queries operating on stack-allocated
+    // POD structs with `cb_size` initialized.
+    unsafe {
+        let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else {
+            return PetTelemetry {
+                norm_x: 0.0,
+                norm_y: 0.0,
+                distance: 1.0,
+                idle_ms,
+            };
+        };
+
+        let Some(cursor_addr) = GetProcAddress(user32, s!("GetCursorPos")) else {
+            return PetTelemetry {
+                norm_x: 0.0,
+                norm_y: 0.0,
+                distance: 1.0,
+                idle_ms,
+            };
+        };
+        let get_cursor_pos: GetCursorPosFn = std::mem::transmute(cursor_addr);
+        let mut pt = WinPoint { x: 0, y: 0 };
+        if get_cursor_pos(&mut pt) == 0 {
+            return PetTelemetry {
+                norm_x: 0.0,
+                norm_y: 0.0,
+                distance: 1.0,
+                idle_ms,
+            };
+        }
+
+        let hwnd = HWND(hwnd_raw as *mut c_void);
+
+        let mut monitor_left = 0i32;
+        let mut monitor_top = 0i32;
+        let mut monitor_w = 1920i32;
+        let mut monitor_h = 1080i32;
+
+        let mut got_monitor = false;
+        if hwnd_raw != 0 {
+            if let (Some(mon_from_win_addr), Some(mon_info_addr)) = (
+                GetProcAddress(user32, s!("MonitorFromWindow")),
+                GetProcAddress(user32, s!("GetMonitorInfoW")),
+            ) {
+                let monitor_from_window: MonitorFromWindowFn =
+                    std::mem::transmute(mon_from_win_addr);
+                let get_monitor_info: GetMonitorInfoWFn = std::mem::transmute(mon_info_addr);
+                let hmon = monitor_from_window(hwnd, MONITOR_DEFAULTTONEAREST);
+                if hmon != 0 {
+                    let mut info = MonitorInfo {
+                        cb_size: std::mem::size_of::<MonitorInfo>() as u32,
+                        rc_monitor: WinRect {
+                            left: 0,
+                            top: 0,
+                            right: 0,
+                            bottom: 0,
+                        },
+                        rc_work: WinRect {
+                            left: 0,
+                            top: 0,
+                            right: 0,
+                            bottom: 0,
+                        },
+                        dw_flags: 0,
+                    };
+                    if get_monitor_info(hmon, &mut info) != 0 {
+                        monitor_left = info.rc_monitor.left;
+                        monitor_top = info.rc_monitor.top;
+                        monitor_w = (info.rc_monitor.right - info.rc_monitor.left).max(320);
+                        monitor_h = (info.rc_monitor.bottom - info.rc_monitor.top).max(320);
+                        got_monitor = true;
+                    }
+                }
+            }
+        }
+
+        if !got_monitor {
+            if let Some(metrics_addr) = GetProcAddress(user32, s!("GetSystemMetrics")) {
+                let get_metrics: GetSystemMetricsFn = std::mem::transmute(metrics_addr);
+                let w = get_metrics(SM_CXSCREEN);
+                let h = get_metrics(SM_CYSCREEN);
+                if w > 0 {
+                    monitor_w = w;
+                }
+                if h > 0 {
+                    monitor_h = h;
+                }
+            }
+        }
+
+        let mut anchor_x = monitor_left + monitor_w / 2;
+        let mut anchor_y = monitor_top + 28;
+        if hwnd_raw != 0 {
+            if let Some(rect_addr) = GetProcAddress(user32, s!("GetWindowRect")) {
+                let get_window_rect: GetWindowRectFn = std::mem::transmute(rect_addr);
+                let mut rect = WinRect {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                };
+                if get_window_rect(hwnd, &mut rect) != 0 {
+                    anchor_x = (rect.left + rect.right) / 2;
+                    anchor_y = rect.top + 28;
+                }
+            }
+        }
+
+        let span_x = (monitor_w as f32 * 0.5).max(320.0);
+        let span_y = (monitor_h as f32 * 0.65).max(320.0);
+        let (norm_x, norm_y, distance) =
+            compute_normalized_gaze(pt.x, pt.y, anchor_x, anchor_y, span_x, span_y);
+
+        PetTelemetry {
+            norm_x,
+            norm_y,
+            distance,
+            idle_ms,
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn get_pet_telemetry(_hwnd_raw: isize) -> PetTelemetry {
+    PetTelemetry {
+        norm_x: 0.0,
+        norm_y: 0.0,
+        distance: 1.0,
+        idle_ms: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn elapsed_tick_ms_handles_normal_and_u32_wraparound() {
+        assert_eq!(elapsed_tick_ms(15_000, 3_000), 12_000);
+        assert_eq!(elapsed_tick_ms(100, 100), 0);
+        assert_eq!(elapsed_tick_ms(100, u32::MAX), 101);
+        assert_eq!(elapsed_tick_ms(500, u32::MAX - 500), 1_001);
+    }
+
+    #[test]
+    fn compute_normalized_gaze_clamps_and_centers() {
+        let (nx, ny, dist) = compute_normalized_gaze(960, 28, 960, 28, 960.0, 700.0);
+        assert!((nx - 0.0).abs() < 1e-6);
+        assert!((ny - 0.0).abs() < 1e-6);
+        assert!((dist - 0.0).abs() < 1e-6);
+
+        let (nx_far, ny_far, dist_far) = compute_normalized_gaze(4000, 3000, 960, 28, 960.0, 700.0);
+        assert!((nx_far - 1.0).abs() < 1e-6);
+        assert!((ny_far - 1.0).abs() < 1e-6);
+        assert!((dist_far - 1.0).abs() < 1e-5);
+
+        let (nx_left, ny_up, dist_left) =
+            compute_normalized_gaze(-2000, -1000, 960, 28, 960.0, 700.0);
+        assert!((nx_left + 1.0).abs() < 1e-6);
+        assert!((ny_up + 1.0).abs() < 1e-6);
+        assert!((dist_left - 1.0).abs() < 1e-5);
+
+        // Zero span safety (no NaN/Inf)
+        let (nx_zero, ny_zero, dist_zero) = compute_normalized_gaze(100, 100, 50, 50, 0.0, -5.0);
+        assert!(nx_zero.is_finite() && ny_zero.is_finite() && dist_zero.is_finite());
+        assert!((nx_zero - 1.0).abs() < 1e-6);
+        assert!((ny_zero - 1.0).abs() < 1e-6);
+    }
 }
