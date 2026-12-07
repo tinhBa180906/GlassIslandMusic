@@ -55,7 +55,7 @@ impl SymphoniaDecoder {
                 },
                 &MetadataOptions::default(),
             )
-            .map_err(|err| CoreError::Audio(format!("Failed to probe audio container: {err}")))?;
+            .map_err(|err| format_probe_error(&err))?;
 
         let format = probed.format;
         let track = format
@@ -212,6 +212,16 @@ impl SymphoniaDecoder {
             (ts.saturating_mul(1000)) / u64::from(self.sample_rate)
         }
     }
+}
+
+fn format_probe_error(err: &SymphoniaError) -> CoreError {
+    let raw = err.to_string();
+    if raw.to_ascii_lowercase().contains("adts") {
+        return CoreError::Audio(
+            "Unsupported multi-frame AAC ADTS stream from source; try another track".to_owned(),
+        );
+    }
+    CoreError::Audio(format!("Failed to probe audio container: {raw}"))
 }
 
 fn time_to_ms(time: Time) -> u64 {

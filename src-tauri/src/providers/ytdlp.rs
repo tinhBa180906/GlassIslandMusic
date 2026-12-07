@@ -3,13 +3,13 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tokio::process::Command;
+use tracing::warn;
 
 use crate::core::CoreError;
 use crate::providers::traits::{ResolvedStream, StreamResolverKind, StreamTransport};
 
 const YTDLP_TIMEOUT: Duration = Duration::from_secs(15);
-const YTDLP_FORMAT_SELECTOR: &str =
-    "bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http][ext=m4a]/bestaudio[ext=mp3]/bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio";
+pub const YTDLP_FORMAT_SELECTOR: &str = "bestaudio[ext=mp3][protocol^=http]/bestaudio[acodec=mp3][protocol^=http]/bestaudio[ext=mp3]/bestaudio[acodec=mp3]/bestaudio[ext=m4a][protocol^=http]/bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio";
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -132,8 +132,18 @@ pub fn parse_ytdlp_json(raw: &str) -> Result<ResolvedStream, CoreError> {
         .map(str::trim)
         .unwrap_or_default()
         .to_ascii_lowercase();
+    let is_raw_adts_aac = matches!(ext_raw.as_deref(), Some("aac" | "adts"))
+        || (ext_raw.is_none() && (acodec_raw == "aac" || acodec_raw == "adts"));
+
     let hint_ext = if ext_raw.as_deref() == Some("mp3") || acodec_raw.contains("mp3") {
         Some("mp3".to_owned())
+    } else if is_raw_adts_aac {
+        warn!(
+            ext = ?ext_raw,
+            acodec = %acodec_raw,
+            "yt-dlp returned raw ADTS AAC stream; avoiding forced ADTS hint"
+        );
+        None
     } else if ext_raw.is_some() {
         ext_raw
     } else if acodec_raw.starts_with("mp4a") {
@@ -223,5 +233,20 @@ mod tests {
         assert_eq!(resolved.transport, StreamTransport::Hls);
         assert_eq!(resolved.hint_ext.as_deref(), Some("mp3"));
         assert_eq!(resolved.duration_ms, Some(185_000));
+    }
+
+    #[test]
+    fn format_selector_prioritizes_mp3_ahead_of_m4a_and_aac() {
+        let mp3_idx = YTDLP_FORMAT_SELECTOR
+            .find("ext=mp3")
+            .expect("mp3 selector present");
+        let m4a_idx = YTDLP_FORMAT_SELECTOR
+            .find("ext=m4a")
+            .expect("m4a selector present");
+        let mp4a_idx = YTDLP_FORMAT_SELECTOR
+            .find("acodec^=mp4a")
+            .expect("mp4a selector present");
+        assert!(mp3_idx < m4a_idx);
+        assert!(m4a_idx < mp4a_idx);
     }
 }

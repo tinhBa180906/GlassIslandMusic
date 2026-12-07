@@ -263,8 +263,11 @@ impl PlaybackOrchestrator {
                         }
                         Ok(AudioEngineEvent::Error(err)) => {
                             warn!(error = %err, "Audio engine reported playback error");
-                            orchestrator_evt
-                                .emit_toast(format!("Playback error: {err}"), EventSeverity::Error);
+                            let err_msg = err.to_string();
+                            let orch = Arc::clone(&orchestrator_evt);
+                            handle_evt.spawn(async move {
+                                orch.handle_audio_error(err_msg).await;
+                            });
                         }
                         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
@@ -712,6 +715,35 @@ impl PlaybackOrchestrator {
         }
     }
 
+    async fn handle_audio_error(self: &Arc<Self>, err: String) {
+        if is_unsupported_codec_or_probe_message(&err) {
+            let candidate = self.lock_inner().ok().and_then(|guard| {
+                if guard.is_cross_matched {
+                    return None;
+                }
+                let q_id = guard.current_queue_item_id.clone()?;
+                let item = guard.queue.iter().find(|i| i.queue_item_id == q_id)?;
+                if item.track.provider == ProviderKind::Sc {
+                    Some((q_id, item.track.clone()))
+                } else {
+                    None
+                }
+            });
+
+            if let Some((queue_item_id, track)) = candidate {
+                let generation = self.load_generation.load(Ordering::Acquire);
+                if let Some(Ok(())) = self
+                    .try_soundcloud_crossmatch_fallback(generation, &queue_item_id, &track, 0)
+                    .await
+                {
+                    return;
+                }
+            }
+        }
+
+        self.emit_toast(format!("Playback error: {err}"), EventSeverity::Error);
+    }
+
     async fn handle_track_ended(self: &Arc<Self>) -> Result<(), CoreError> {
         let should_advance = {
             let guard = self.lock_inner()?;
@@ -885,6 +917,21 @@ impl PlaybackOrchestrator {
                             )
                             .await
                         {
+                            if track.provider == ProviderKind::Sc
+                                && is_unsupported_codec_or_probe_error(&err)
+                            {
+                                if let Some(Ok(())) = self
+                                    .try_soundcloud_crossmatch_fallback(
+                                        generation,
+                                        &queue_item_id,
+                                        &track,
+                                        start_position_ms,
+                                    )
+                                    .await
+                                {
+                                    return;
+                                }
+                            }
                             last_err = Some(err);
                         } else {
                             return;
@@ -898,6 +945,19 @@ impl PlaybackOrchestrator {
                             error = %err,
                             "Stream resolution attempt failed"
                         );
+                        if track.provider == ProviderKind::Sc && attempt == 0 {
+                            if let Some(Ok(())) = self
+                                .try_soundcloud_crossmatch_fallback(
+                                    generation,
+                                    &queue_item_id,
+                                    &track,
+                                    start_position_ms,
+                                )
+                                .await
+                            {
+                                return;
+                            }
+                        }
                         last_err = Some(err);
                     }
                 }
@@ -934,6 +994,72 @@ impl PlaybackOrchestrator {
                 }
                 None => return,
             }
+        }
+    }
+
+    /// Automatically routes a failed or unsupported (ADTS/Opus/404) SoundCloud track
+    /// through `CrossMatcher` -> YouTube Music while preserving original SoundCloud metadata.
+    async fn try_soundcloud_crossmatch_fallback(
+        &self,
+        generation: u64,
+        queue_item_id: &str,
+        track: &UnifiedTrack,
+        start_position_ms: u64,
+    ) -> Option<Result<(), CoreError>> {
+        let matcher = self.cross_matcher.lock().ok().and_then(|g| g.clone())?;
+        let outcome = match matcher.resolve_target_track(track).await {
+            Ok(outcome) => outcome,
+            Err(err) => {
+                warn!(
+                    track = %track.title,
+                    error = %err,
+                    "SoundCloud CrossMatcher fallback found no YTM match"
+                );
+                return Some(Err(err));
+            }
+        };
+
+        let target_provider = matcher.target_provider();
+        let stream = match target_provider
+            .resolve_stream(&outcome.target_track.provider_track_id)
+            .await
+        {
+            Ok(stream) => stream,
+            Err(err) => {
+                warn!(
+                    track = %track.title,
+                    error = %err,
+                    "SoundCloud CrossMatcher YTM target stream resolution failed"
+                );
+                return Some(Err(err));
+            }
+        };
+
+        let fallback_audio = ResolvedPlaybackAudio::Encoded {
+            stream,
+            active_audio_source: target_provider.provider_id(),
+            is_cross_matched: true,
+        };
+
+        match self
+            .open_and_play_resolved(
+                generation,
+                queue_item_id,
+                track,
+                fallback_audio,
+                start_position_ms,
+            )
+            .await
+        {
+            Ok(()) => {
+                tracing::info!(
+                    track = %track.title,
+                    matched_ytm = %outcome.target_track.title,
+                    "SoundCloud track fell back to CrossMatcher -> YTM"
+                );
+                Some(Ok(()))
+            }
+            Err(err) => Some(Err(err)),
         }
     }
 
@@ -1286,6 +1412,18 @@ impl PlaybackOrchestrator {
             CoreError::Internal(format!("PlaybackOrchestrator lock poisoned: {err}"))
         })
     }
+}
+
+fn is_unsupported_codec_or_probe_message(msg: &str) -> bool {
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("adts")
+        || lower.contains("failed to probe audio container")
+        || lower.contains("unsupported")
+        || lower.contains("codec")
+}
+
+fn is_unsupported_codec_or_probe_error(err: &CoreError) -> bool {
+    is_unsupported_codec_or_probe_message(&err.to_string())
 }
 
 #[cfg(test)]
@@ -1989,6 +2127,168 @@ mod tests {
         assert!(
             sc_cross_matched,
             "Expected ASM-06 SC preview to cross-match to YTM"
+        );
+
+        cancel.cancel();
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn soundcloud_adts_probe_failure_falls_back_automatically_via_cross_matcher_to_ytm() {
+        let wav_bytes = Arc::new(generate_wav_bytes(44_100, 0.2, 440.0));
+        let corrupt_bytes = Arc::new(b"NOT_A_VALID_AUDIO_CONTAINER_ADTS_GARBAGE".to_vec());
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind local test server");
+        let addr = listener.local_addr().expect("local addr");
+
+        let wav_srv = Arc::clone(&wav_bytes);
+        let corrupt_srv = Arc::clone(&corrupt_bytes);
+        let server_task = tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let wav_body = Arc::clone(&wav_srv);
+                let bad_body = Arc::clone(&corrupt_srv);
+                tokio::spawn(async move {
+                    let mut req_buf = [0u8; 2048];
+                    let n = socket.read(&mut req_buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&req_buf[..n]);
+                    let body = if req.contains("GET /bad.aac") {
+                        bad_body.as_slice()
+                    } else {
+                        wav_body.as_slice()
+                    };
+                    let header = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = socket.write_all(header.as_bytes()).await;
+                    let _ = socket.write_all(body).await;
+                });
+            }
+        });
+
+        let bad_sc_url = format!("http://{addr}/bad.aac");
+        let good_ytm_url = format!("http://{addr}/good.wav");
+
+        let db = Arc::new(Database::open_in_memory().expect("in-memory db"));
+        let cancel = CancellationToken::new();
+        let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+        let audio = Arc::new(
+            AudioEngine::new_headless(44_100, cancel.clone(), Some(evt_tx)).expect("audio"),
+        );
+
+        let ytm_provider: Arc<dyn MusicProvider> = Arc::new(LocalWavProvider {
+            kind: ProviderKind::Ytm,
+            stream_url: good_ytm_url,
+        });
+        let sc_provider: Arc<dyn MusicProvider> = Arc::new(LocalWavProvider {
+            kind: ProviderKind::Sc,
+            stream_url: bad_sc_url,
+        });
+
+        // Seed cached CrossMatch mapping: SC 1947931679 -> YTM yt_fallback
+        let sc_src_id = TracksRepository::new(&db)
+            .upsert(&UpsertTrackInput {
+                provider: ProviderKind::Sc,
+                provider_track_id: "1947931679".to_owned(),
+                title: "ADTS Failing SC Track".to_owned(),
+                artist: "SC Artist".to_owned(),
+                album: None,
+                duration_ms: 200,
+                artwork_url: None,
+                isrc_code: None,
+                is_preview: false,
+            })
+            .expect("upsert sc src");
+        let sc_track = UnifiedTrack {
+            track_id: sc_src_id.clone(),
+            provider: ProviderKind::Sc,
+            provider_track_id: "1947931679".to_owned(),
+            title: "ADTS Failing SC Track".to_owned(),
+            artist: "SC Artist".to_owned(),
+            album: None,
+            duration_ms: 200,
+            artwork_url: None,
+            isrc_code: None,
+            is_preview: false,
+            is_liked: false,
+        };
+        let ytm_target_id = TracksRepository::new(&db)
+            .upsert(&UpsertTrackInput {
+                provider: ProviderKind::Ytm,
+                provider_track_id: "yt_fallback".to_owned(),
+                title: "ADTS Failing SC Track".to_owned(),
+                artist: "SC Artist".to_owned(),
+                album: None,
+                duration_ms: 200,
+                artwork_url: None,
+                isrc_code: None,
+                is_preview: false,
+            })
+            .expect("upsert ytm target");
+        crate::storage::repositories::cross_match::CrossMatchRepository::new(&db)
+            .upsert(
+                &crate::storage::repositories::cross_match::UpsertCrossMatchInput {
+                    source_track_id: sc_src_id,
+                    target_track_id: ytm_target_id,
+                    match_method: crate::core::CrossMatchMethod::Fuzzy,
+                    confidence: 0.94,
+                    verified_by_user: false,
+                },
+            )
+            .expect("seed cross match");
+
+        let matcher = Arc::new(crate::providers::CrossMatcher::new(
+            Arc::clone(&db),
+            Arc::clone(&ytm_provider),
+        ));
+
+        let mut registry = ProviderRegistry::new();
+        registry.register(ytm_provider);
+        registry.register(sc_provider);
+
+        let sink = Arc::new(MockEventSink::default());
+        let orch = PlaybackOrchestrator::with_retry_delays(
+            audio,
+            Arc::new(registry),
+            Arc::clone(&db),
+            Client::new(),
+            Arc::clone(&sink) as Arc<dyn PlaybackEventSink>,
+            cancel.clone(),
+            vec![Duration::from_millis(20)],
+        )
+        .expect("orch");
+        orch.set_cross_matcher(matcher);
+        orch.start_background_loops(evt_rx, tokio::runtime::Handle::current());
+
+        let q_id = orch
+            .play_track(sc_track.track_id.clone(), Some(sc_track.clone()), true)
+            .await
+            .expect("play sc track");
+
+        let mut played_via_fallback = false;
+        for _ in 0..150 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let states = sink.states.lock().expect("lock states");
+            if states.iter().any(|s| {
+                s.current_queue_item_id.as_deref() == Some(q_id.as_str())
+                    && s.is_cross_matched
+                    && s.status == PlaybackStatus::Playing
+                    && s.current_track.as_ref().is_some_and(|t| {
+                        t.provider == ProviderKind::Sc && t.title == sc_track.title
+                    })
+            }) {
+                played_via_fallback = true;
+                break;
+            }
+        }
+        assert!(
+            played_via_fallback,
+            "Expected SoundCloud probe/ADTS failure to fall back seamlessly via CrossMatcher -> YTM"
         );
 
         cancel.cancel();

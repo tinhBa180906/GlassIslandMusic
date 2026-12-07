@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::RwLock;
 
 use async_trait::async_trait;
@@ -14,13 +15,16 @@ use crate::providers::ytdlp::YtDlpFallback;
 
 const SC_HOME_URL: &str = "https://soundcloud.com";
 const SC_API_V2_BASE: &str = "https://api-v2.soundcloud.com";
+const MAX_CACHED_PERMALINKS: usize = 512;
 
 /// SoundCloud Guest-Mode provider (`ASM-03`, `ASM-04`, `ASM-06`).
 /// Automatically discovers & refreshes public `client_id`, flags Go+ 30s previews,
-/// prefers progressive MP3 over HLS, and falls back to `yt-dlp` on extraction failure.
+/// prefers progressive MP3 over HLS, caches search `permalink_url`s, and falls back
+/// to `yt-dlp` on extraction failure.
 pub struct SoundCloudProvider {
     client: Client,
     client_id: RwLock<Option<String>>,
+    permalink_cache: RwLock<HashMap<String, String>>,
     ytdlp: YtDlpFallback,
 }
 
@@ -29,6 +33,7 @@ impl SoundCloudProvider {
         Self {
             client,
             client_id: RwLock::new(None),
+            permalink_cache: RwLock::new(HashMap::new()),
             ytdlp,
         }
     }
@@ -37,8 +42,33 @@ impl SoundCloudProvider {
         Self {
             client,
             client_id: RwLock::new(Some(client_id)),
+            permalink_cache: RwLock::new(HashMap::new()),
             ytdlp,
         }
+    }
+
+    /// Stores `provider_track_id -> permalink_url` mappings extracted from search responses
+    /// so `yt-dlp` fallback can resolve real public URLs instead of `/tracks/{id}`.
+    pub fn cache_permalinks_from_search(&self, json: &Value) {
+        let pairs = extract_soundcloud_permalinks(json);
+        if pairs.is_empty() {
+            return;
+        }
+        if let Ok(mut cache) = self.permalink_cache.write() {
+            if cache.len() + pairs.len() > MAX_CACHED_PERMALINKS {
+                cache.clear();
+            }
+            for (id, permalink) in pairs {
+                cache.insert(id, permalink);
+            }
+        }
+    }
+
+    pub fn cached_permalink(&self, provider_track_id: &str) -> Option<String> {
+        self.permalink_cache
+            .read()
+            .ok()
+            .and_then(|cache| cache.get(provider_track_id).cloned())
     }
 
     async fn get_or_discover_client_id(&self, force_refresh: bool) -> Result<String, CoreError> {
@@ -130,8 +160,31 @@ impl SoundCloudProvider {
         let meta_url = format!("{SC_API_V2_BASE}/tracks/{track_id}");
         let meta_json = match self.fetch_json_with_client_id(&meta_url, None).await {
             Ok(json) => json,
+            Err(first_err) if first_err.to_string().contains("404") => {
+                let resolve_endpoint = format!(
+                    "{SC_API_V2_BASE}/resolve?url=https://soundcloud.com/tracks/{track_id}"
+                );
+                match self
+                    .fetch_json_with_client_id(&resolve_endpoint, None)
+                    .await
+                {
+                    Ok(json) => json,
+                    Err(resolve_err) => {
+                        debug!(
+                            track_id = track_id,
+                            error = %resolve_err,
+                            "SoundCloud /tracks and /resolve both failed; deferring to yt-dlp"
+                        );
+                        return (None, Err(first_err));
+                    }
+                }
+            }
             Err(err) => {
-                warn!(track_id = track_id, error = %err, "SoundCloud track metadata fetch failed");
+                debug!(
+                    track_id = track_id,
+                    error = %err,
+                    "SoundCloud track metadata fetch failed; deferring to yt-dlp"
+                );
                 return (None, Err(err));
             }
         };
@@ -227,6 +280,7 @@ impl MusicProvider for SoundCloudProvider {
             limit.clamp(1, 50)
         );
         let json = self.fetch_json_with_client_id(&endpoint, None).await?;
+        self.cache_permalinks_from_search(&json);
         Ok(parse_soundcloud_search_response(&json, limit))
     }
 
@@ -235,9 +289,11 @@ impl MusicProvider for SoundCloudProvider {
         match native_result {
             Ok(stream) => Ok(stream),
             Err(native_err) => {
-                let fallback_url = permalink_url.unwrap_or_else(|| {
-                    format!("https://api.soundcloud.com/tracks/{provider_track_id}")
-                });
+                let fallback_url = permalink_url
+                    .or_else(|| self.cached_permalink(provider_track_id))
+                    .unwrap_or_else(|| {
+                        format!("https://api.soundcloud.com/tracks/{provider_track_id}")
+                    });
                 warn!(
                     track_id = provider_track_id,
                     error = %native_err,
@@ -309,6 +365,28 @@ pub fn extract_client_id_from_script(js: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Extracts `(provider_track_id, permalink_url)` pairs from SoundCloud search JSON.
+pub fn extract_soundcloud_permalinks(json: &Value) -> Vec<(String, String)> {
+    let Some(collection) = json.get("collection").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in collection {
+        let Some(id_num) = item.get("id").and_then(Value::as_u64) else {
+            continue;
+        };
+        if let Some(permalink) = item
+            .get("permalink_url")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+        {
+            out.push((id_num.to_string(), permalink.to_owned()));
+        }
+    }
+    out
 }
 
 /// Pure-Rust parser for SoundCloud API v2 `/search/tracks` responses (enforcing `ASM-06` Go+ preview flag).
@@ -639,5 +717,30 @@ mod tests {
             "track_authorization".to_owned(),
             "eyJhbGciOiJIUzI1NiJ9.auth".to_owned()
         )));
+    }
+
+    #[test]
+    fn caches_permalink_urls_from_search_results_for_ytdlp_fallback() {
+        let provider = SoundCloudProvider::new(Client::new(), YtDlpFallback::default());
+        let search_json = json!({
+            "collection": [
+                {
+                    "id": 1947931679_u64,
+                    "title": "Lofi Chill",
+                    "permalink_url": "https://soundcloud.com/lofi-artist/lofi-chill"
+                },
+                {
+                    "id": 999999_u64,
+                    "title": "No Permalink"
+                }
+            ]
+        });
+
+        provider.cache_permalinks_from_search(&search_json);
+        assert_eq!(
+            provider.cached_permalink("1947931679").as_deref(),
+            Some("https://soundcloud.com/lofi-artist/lofi-chill")
+        );
+        assert_eq!(provider.cached_permalink("999999"), None);
     }
 }
