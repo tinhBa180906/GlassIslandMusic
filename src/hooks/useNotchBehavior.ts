@@ -54,7 +54,9 @@ export function useNotchBehavior({
 }: UseNotchBehaviorOptions): NotchBehaviorState {
   const [env, setEnv] = useState<NotchEnvironment>(DEFAULT_ENV);
   const [altHeldMs, setAltHeldMs] = useState(0);
+  const [leftButtonHeldMs, setLeftButtonHeldMs] = useState(0);
   const altHeldSinceRef = useRef<number | null>(null);
+  const leftButtonHeldSinceRef = useRef<number | null>(null);
   const lastGhostSyncedRef = useRef<boolean>(false);
 
   const shouldPoll =
@@ -63,7 +65,9 @@ export function useNotchBehavior({
   useEffect(() => {
     if (!shouldPoll) {
       altHeldSinceRef.current = null;
+      leftButtonHeldSinceRef.current = null;
       setAltHeldMs(0);
+      setLeftButtonHeldMs(0);
       setEnv(DEFAULT_ENV);
       return;
     }
@@ -91,6 +95,15 @@ export function useNotchBehavior({
             altHeldSinceRef.current = null;
             setAltHeldMs(0);
           }
+          if (next.left_button_held) {
+            if (leftButtonHeldSinceRef.current === null) {
+              leftButtonHeldSinceRef.current = now;
+            }
+            setLeftButtonHeldMs(now - leftButtonHeldSinceRef.current);
+          } else {
+            leftButtonHeldSinceRef.current = null;
+            setLeftButtonHeldMs(0);
+          }
           setEnv(next);
         })
         .catch(() => {
@@ -113,7 +126,7 @@ export function useNotchBehavior({
     ghostClickThrough,
     islandState,
     altHeldMs,
-    leftButtonHeld: env.left_button_held,
+    leftButtonHeldMs,
     pointerDownInsideIsland,
   });
 
@@ -125,7 +138,6 @@ export function useNotchBehavior({
     isHovered,
     cursorAtTopReveal: env.cursor_at_top_reveal,
     hasActiveToast,
-    isGhostDodge,
   });
 
   // Deduplicated Win32 ghost click-through sync

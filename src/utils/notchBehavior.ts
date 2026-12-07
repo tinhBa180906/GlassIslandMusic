@@ -9,6 +9,7 @@ export type NotchStyleMode = "floating" | "docked";
 export const DEFAULT_NOTCH_STYLE: NotchStyleMode = "docked";
 export const DOCKED_FILLET_RADIUS_PX = 12;
 export const GHOST_ALT_HOLD_MS = 160;
+export const GHOST_DRAG_HOLD_MS = 180;
 export const DOCKED_HOVER_INTENT_MS = 240;
 export const FLOATING_HOVER_INTENT_MS = 0;
 
@@ -137,12 +138,13 @@ export interface AutoTuckInput {
   isHovered: boolean;
   cursorAtTopReveal: boolean;
   hasActiveToast: boolean;
-  isGhostDodge: boolean;
+  isGhostDodge?: boolean;
 }
 
 /**
  * Determines whether the Docked Notch should smoothly tuck into the slim `132x10px`
  * hardware indicator bar so maximized apps (Chrome, VS Code, etc.) have unobstructed top chrome.
+ * Intentionally independent of `isGhostDodge` so Ghost Mode never causes a tucked notch to drop down.
  */
 export function shouldAutoTuckNotch(input: AutoTuckInput): boolean {
   return (
@@ -152,8 +154,7 @@ export function shouldAutoTuckNotch(input: AutoTuckInput): boolean {
     input.foregroundMaximized &&
     !input.isHovered &&
     !input.cursorAtTopReveal &&
-    !input.hasActiveToast &&
-    !input.isGhostDodge
+    !input.hasActiveToast
   );
 }
 
@@ -161,15 +162,15 @@ export interface GhostDodgeInput {
   ghostClickThrough: boolean;
   islandState: "PEEK" | "COMPACT" | "EXPANDED" | "EXTENDED";
   altHeldMs: number;
-  leftButtonHeld: boolean;
+  leftButtonHeldMs: number;
   pointerDownInsideIsland: boolean;
 }
 
 /**
  * Determines whether Ghost Click-Through mode should fade the Island and pass clicks through.
  * - Requires `altHeldMs >= 160` so quick `Alt + Space` taps NEVER flicker ghost mode.
- * - Requires `!pointerDownInsideIsland && islandState === "COMPACT"` so internal clicks/drags
- *   inside the Island NEVER ghost out.
+ * - Requires `leftButtonHeldMs >= 180 && !pointerDownInsideIsland` so normal clicks anywhere
+ *   on screen (< 180ms) and internal Island drags NEVER flicker or ghost out.
  */
 export function shouldActivateGhostDodge(input: GhostDodgeInput): boolean {
   if (!input.ghostClickThrough || input.islandState !== "COMPACT") {
@@ -178,7 +179,9 @@ export function shouldActivateGhostDodge(input: GhostDodgeInput): boolean {
   const altActive =
     Number.isFinite(input.altHeldMs) && input.altHeldMs >= GHOST_ALT_HOLD_MS;
   const externalDragActive =
-    input.leftButtonHeld && !input.pointerDownInsideIsland;
+    Number.isFinite(input.leftButtonHeldMs) &&
+    input.leftButtonHeldMs >= GHOST_DRAG_HOLD_MS &&
+    !input.pointerDownInsideIsland;
   return altActive || externalDragActive;
 }
 

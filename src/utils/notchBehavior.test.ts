@@ -41,15 +41,16 @@ test("shouldAutoTuckNotch tucks only when docked, maximized, compact, and unhove
     false,
   );
   assert.equal(shouldAutoTuckNotch({ ...base, hasActiveToast: true }), false);
-  assert.equal(shouldAutoTuckNotch({ ...base, isGhostDodge: true }), false);
+  // Stays tucked even when Ghost Dodge is active (never drops down during clicks/drags)
+  assert.equal(shouldAutoTuckNotch({ ...base, isGhostDodge: true }), true);
 });
 
-test("shouldActivateGhostDodge guards Alt+Space taps and internal Island drags", () => {
+test("shouldActivateGhostDodge guards quick clicks, Alt+Space taps, and internal Island drags", () => {
   const base = {
     ghostClickThrough: true,
     islandState: "COMPACT" as const,
     altHeldMs: 0,
-    leftButtonHeld: false,
+    leftButtonHeldMs: 0,
     pointerDownInsideIsland: false,
   };
 
@@ -64,15 +65,25 @@ test("shouldActivateGhostDodge guards Alt+Space taps and internal Island drags",
   assert.equal(shouldActivateGhostDodge({ ...base, altHeldMs: 160 }), true);
   assert.equal(shouldActivateGhostDodge({ ...base, altHeldMs: 400 }), true);
 
-  // External mouse drag -> true; internal drag inside Island -> false
+  // Normal quick mouse click (< 180ms) -> false
   assert.equal(
-    shouldActivateGhostDodge({ ...base, leftButtonHeld: true }),
+    shouldActivateGhostDodge({ ...base, leftButtonHeldMs: 60 }),
+    false,
+  );
+  assert.equal(
+    shouldActivateGhostDodge({ ...base, leftButtonHeldMs: 179 }),
+    false,
+  );
+
+  // Sustained external mouse drag (>= 180ms) -> true; internal drag inside Island -> false
+  assert.equal(
+    shouldActivateGhostDodge({ ...base, leftButtonHeldMs: 180 }),
     true,
   );
   assert.equal(
     shouldActivateGhostDodge({
       ...base,
-      leftButtonHeld: true,
+      leftButtonHeldMs: 320,
       pointerDownInsideIsland: true,
     }),
     false,
