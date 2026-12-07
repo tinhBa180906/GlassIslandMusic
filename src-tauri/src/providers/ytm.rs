@@ -278,6 +278,27 @@ fn parse_responsive_item(renderer: &Value) -> Option<UnifiedTrack> {
         }
     }
 
+    // YTM playlists & Liked Music place track duration inside `fixedColumns`
+    if duration_ms == 0 {
+        if let Some(fixed_cols) = renderer.get("fixedColumns").and_then(Value::as_array) {
+            'fixed: for col in fixed_cols {
+                if let Some(runs) = col
+                    .pointer("/musicResponsiveListItemFixedColumnRenderer/text/runs")
+                    .and_then(Value::as_array)
+                {
+                    for run in runs {
+                        if let Some(text) = run.get("text").and_then(Value::as_str) {
+                            if let Some(parsed_ms) = parse_duration_label(text) {
+                                duration_ms = parsed_ms;
+                                break 'fixed;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if artist.is_empty() {
         artist = "Unknown Artist".to_owned();
     }

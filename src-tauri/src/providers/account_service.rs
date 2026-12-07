@@ -1644,4 +1644,41 @@ mod tests {
         assert_eq!(loaded[0].provider_track_id, "dQw4w9WgXcQ");
         assert_eq!(loaded[0].title, "Midnight Lofi");
     }
+
+    #[test]
+    fn parses_ytm_browse_fixed_column_durations_mm_ss_and_hh_mm_ss() {
+        let browse_json = serde_json::json!({
+            "contents": [
+                {
+                    "musicResponsiveListItemRenderer": {
+                        "playlistItemData": { "videoId": "vid_short" },
+                        "flexColumns": [
+                            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Track A" }] } } },
+                            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Artist A" }] } } }
+                        ],
+                        "fixedColumns": [
+                            { "musicResponsiveListItemFixedColumnRenderer": { "text": { "runs": [{ "text": "3:46" }] } } }
+                        ]
+                    }
+                },
+                {
+                    "musicResponsiveListItemRenderer": {
+                        "playlistItemData": { "videoId": "vid_long" },
+                        "flexColumns": [
+                            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Track B" }] } } },
+                            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Artist B" }] } } }
+                        ],
+                        "fixedColumns": [
+                            { "musicResponsiveListItemFixedColumnRenderer": { "text": { "runs": [{ "text": "1:02:05" }] } } }
+                        ]
+                    }
+                }
+            ]
+        });
+
+        let parsed = parse_ytm_browse_tracks(&browse_json, 10);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].duration_ms, 226_000);
+        assert_eq!(parsed[1].duration_ms, 3_725_000);
+    }
 }

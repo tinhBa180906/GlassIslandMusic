@@ -259,6 +259,80 @@ pub fn open_settings(app: AppHandle) -> AppResult<()> {
     Ok(())
 }
 
+const MAX_ARTWORK_BYTES: usize = 2 * 1024 * 1024;
+const ALLOWED_ARTWORK_HOST_SUFFIXES: &[&str] = &[
+    "ggpht.com",
+    "googleusercontent.com",
+    "ytimg.com",
+    "sndcdn.com",
+    "scdn.co",
+    "spotifycdn.com",
+    "youtube.com",
+];
+
+fn is_allowed_artwork_url(raw: &str) -> Result<url::Url, CoreError> {
+    let parsed = url::Url::parse(raw.trim())
+        .map_err(|_| CoreError::Validation("Invalid artwork URL".to_owned()))?;
+    if parsed.scheme() != "https" {
+        return Err(CoreError::Validation(
+            "Artwork URL must use https".to_owned(),
+        ));
+    }
+    let host = parsed
+        .host_str()
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let allowed = ALLOWED_ARTWORK_HOST_SUFFIXES
+        .iter()
+        .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")));
+    if !allowed {
+        return Err(CoreError::Validation(
+            "Artwork host is not in music CDN allowlist".to_owned(),
+        ));
+    }
+    Ok(parsed)
+}
+
+/// CORS-safe artwork byte proxy for dynamic palette extraction (`<= 2 MB`, music CDN allowlist).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn fetch_artwork_bytes(url: String) -> AppResult<Vec<u8>> {
+    let parsed = is_allowed_artwork_url(&url).map_err(AppError::from)?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .map_err(|err| AppError::from(CoreError::Network(format!("HTTP client error: {err}"))))?;
+
+    let resp = client.get(parsed).send().await.map_err(|err| {
+        AppError::from(CoreError::Network(format!("Artwork fetch failed: {err}")))
+    })?;
+
+    if !resp.status().is_success() {
+        return Err(AppError::from(CoreError::Network(format!(
+            "Artwork HTTP {}",
+            resp.status().as_u16()
+        ))));
+    }
+
+    if let Some(len) = resp.content_length() {
+        if len as usize > MAX_ARTWORK_BYTES {
+            return Err(AppError::from(CoreError::Validation(
+                "Artwork exceeds 2 MB limit".to_owned(),
+            )));
+        }
+    }
+
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|err| AppError::from(CoreError::Network(format!("Artwork read failed: {err}"))))?;
+    if bytes.len() > MAX_ARTWORK_BYTES {
+        return Err(AppError::from(CoreError::Validation(
+            "Artwork exceeds 2 MB limit".to_owned(),
+        )));
+    }
+    Ok(bytes.to_vec())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

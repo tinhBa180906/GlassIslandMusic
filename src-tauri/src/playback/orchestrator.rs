@@ -1126,7 +1126,7 @@ impl PlaybackOrchestrator {
         resolved: ResolvedPlaybackAudio,
         start_position_ms: u64,
     ) -> Result<(), CoreError> {
-        let is_cross_matched = match resolved {
+        let (is_cross_matched, resolved_duration_ms) = match resolved {
             ResolvedPlaybackAudio::Encoded {
                 stream,
                 is_cross_matched,
@@ -1148,14 +1148,19 @@ impl PlaybackOrchestrator {
                     return Ok(());
                 }
 
-                let duration_ms = stream.duration_ms.or(Some(track.duration_ms));
+                let stream_dur = stream.duration_ms.filter(|&d| d > 0);
+                let duration_ms = stream_dur.or(if track.duration_ms > 0 {
+                    Some(track.duration_ms)
+                } else {
+                    None
+                });
                 self.audio
                     .load_encoded(source, stream.hint_ext, duration_ms, true)?;
 
                 if start_position_ms > 0 {
                     let _ = self.audio.seek(start_position_ms);
                 }
-                is_cross_matched
+                (is_cross_matched, stream_dur)
             }
             ResolvedPlaybackAudio::RawPcm {
                 input,
@@ -1165,40 +1170,63 @@ impl PlaybackOrchestrator {
                 if self.is_stale_generation(generation) || self.cancel.is_cancelled() {
                     return Ok(());
                 }
-                match input {
+                let stream_dur = match input {
                     AudioSourceInput::RawPcm {
                         receiver,
                         sample_rate,
                         channels,
                         duration_ms,
                     } => {
+                        let dur = duration_ms.filter(|&d| d > 0);
                         self.audio.load_raw_pcm(
                             receiver,
                             sample_rate,
                             channels,
-                            duration_ms.or(Some(track.duration_ms)),
+                            dur.or(if track.duration_ms > 0 {
+                                Some(track.duration_ms)
+                            } else {
+                                None
+                            }),
                             true,
                         )?;
+                        dur
                     }
                     AudioSourceInput::Encoded {
                         reader,
                         hint_ext,
                         duration_ms,
                     } => {
+                        let dur = duration_ms.filter(|&d| d > 0);
                         self.audio.load_encoded(
                             reader,
                             hint_ext,
-                            duration_ms.or(Some(track.duration_ms)),
+                            dur.or(if track.duration_ms > 0 {
+                                Some(track.duration_ms)
+                            } else {
+                                None
+                            }),
                             true,
                         )?;
+                        dur
                     }
-                }
-                is_cross_matched
+                };
+                (is_cross_matched, stream_dur)
             }
         };
 
         let snap = {
             let mut guard = self.lock_inner()?;
+            if let Some(dur) = resolved_duration_ms {
+                if let Some(item) = guard
+                    .queue
+                    .iter_mut()
+                    .find(|i| i.queue_item_id == queue_item_id)
+                {
+                    if item.track.duration_ms == 0 {
+                        item.track.duration_ms = dur;
+                    }
+                }
+            }
             guard.status = PlaybackStatus::Playing;
             guard.stream_loaded_for_item_id = Some(queue_item_id.to_owned());
             guard.position_ms = start_position_ms;
@@ -1324,8 +1352,24 @@ impl PlaybackOrchestrator {
                 return;
             }
 
-            let live_pos = self.audio.position_ms();
+            let audio_snap = self.audio.snapshot();
+            let live_pos = audio_snap.position_ms;
             guard.position_ms = live_pos;
+
+            // Propagate decoder-probed duration when initial playlist metadata had 0ms
+            if let Some(probed_dur) = audio_snap.duration_ms.filter(|&d| d > 0) {
+                if let Some(active_id) = guard.current_queue_item_id.clone() {
+                    if let Some(item) = guard
+                        .queue
+                        .iter_mut()
+                        .find(|i| i.queue_item_id == active_id)
+                    {
+                        if item.track.duration_ms == 0 {
+                            item.track.duration_ms = probed_dur;
+                        }
+                    }
+                }
+            }
 
             let history_hit = guard.listen_tracker.advance(TICK_INTERVAL_MS);
             let now = Instant::now();

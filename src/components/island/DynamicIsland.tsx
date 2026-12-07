@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type PointerEvent } from "react";
 import { motion } from "motion/react";
+import { useDynamicTrackPalette } from "../../hooks/useDynamicTrackPalette";
 import { useIslandBounds } from "../../hooks/useIslandBounds";
 import { FFT_BAND_COUNT, subscribeFftChannel } from "../../ipc";
 import { usePlaybackStore, useUiStore } from "../../store";
@@ -10,7 +11,6 @@ import type {
   PillGeometry,
   PointerState,
 } from "../glass/LiquidGlassRenderer";
-import { getProviderTheme } from "../player/SourceBadge";
 import { CompactView } from "./CompactView";
 import {
   AUTO_COLLAPSE_MS,
@@ -59,7 +59,7 @@ export function DynamicIsland() {
   const currentTrack = snapshot.current_track;
   const isPlaying =
     snapshot.status === "PLAYING" || snapshot.status === "BUFFERING";
-  const theme = getProviderTheme(currentTrack?.provider ?? null);
+  const palette = useDynamicTrackPalette(currentTrack?.artwork_url);
   const dims = ISLAND_DIMENSIONS[islandState];
 
   // Zero-re-render refs synced at 60 FPS into WebGL2 LiquidGlassCanvas
@@ -79,11 +79,11 @@ export function DynamicIsland() {
   const prevQueueItemIdRef = useRef<string | null>(null);
   const pointerRef = useRef<PointerState>({ x: 280, y: 20, active: false });
   const colorsRef = useRef<LiquidGlassColors>({
-    dominantHex: theme.dominantColor,
-    accentHex: theme.accentColor,
+    dominantHex: palette.primary,
+    accentHex: palette.secondary,
   });
-  colorsRef.current.dominantHex = theme.dominantColor;
-  colorsRef.current.accentHex = theme.accentColor;
+  colorsRef.current.dominantHex = palette.primary;
+  colorsRef.current.accentHex = palette.secondary;
 
   const effectiveNeedsFocus =
     (islandState === "EXTENDED" && activePanel === "SEARCH") || isSearchFocused;
@@ -188,13 +188,13 @@ export function DynamicIsland() {
       triggerSplitActivity({
         kind: "TRACK_CHANGE",
         label: snapshot.current_track?.title,
-        accentHex: theme.dominantColor,
+        accentHex: palette.primary,
       });
     }
   }, [
     snapshot.current_queue_item_id,
     snapshot.current_track?.title,
-    theme.dominantColor,
+    palette.primary,
     triggerSplitActivity,
   ]);
 
@@ -378,14 +378,14 @@ export function DynamicIsland() {
           className="relative"
         >
           <EcoGlassLayer
-            dominantColor={theme.dominantColor}
-            accentColor={theme.accentColor}
+            dominantColor={palette.primary}
+            accentColor={palette.secondary}
             borderRadius={dims.borderRadius}
             isPeek={islandState === "PEEK"}
             transparentSurface={showLiquidSurface}
           >
             {islandState === "PEEK" && (
-              <PeekView accentColor={theme.dominantColor} />
+              <PeekView accentColor={palette.primary} />
             )}
 
             {islandState === "COMPACT" && (
@@ -393,6 +393,8 @@ export function DynamicIsland() {
                 track={currentTrack}
                 isPlaying={isPlaying}
                 isBuffering={snapshot.status === "BUFFERING"}
+                primaryColor={palette.primary}
+                secondaryColor={palette.secondary}
                 systemNotice={systemNotice}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
@@ -404,6 +406,8 @@ export function DynamicIsland() {
               <ExpandedView
                 snapshot={snapshot}
                 ecoModeActive={!showLiquidSurface}
+                primaryColor={palette.primary}
+                secondaryColor={palette.secondary}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
                 onTogglePlay={handleTogglePlay}
@@ -423,6 +427,8 @@ export function DynamicIsland() {
               <ExtendedView
                 snapshot={snapshot}
                 activePanel={activePanel}
+                primaryColor={palette.primary}
+                secondaryColor={palette.secondary}
                 splitActivity={splitActivity}
                 onSelectPanel={setActivePanel}
                 onTogglePlay={handleTogglePlay}

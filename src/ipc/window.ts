@@ -30,3 +30,11 @@ export async function getMonitors(): Promise<MonitorInfo[]> {
 export async function openSettings(): Promise<void> {
   return invokeCommand<void>("open_settings");
 }
+
+export async function fetchArtworkBytes(url: string): Promise<Uint8Array> {
+  const bytes = await invokeCommand<number[], { url: string }>(
+    "fetch_artwork_bytes",
+    { url },
+  );
+  return new Uint8Array(bytes);
+}

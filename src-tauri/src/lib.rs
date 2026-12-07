@@ -316,6 +316,7 @@ pub fn run() {
             commands::window::list_monitors,
             commands::window::get_monitors,
             commands::window::open_settings,
+            commands::window::fetch_artwork_bytes,
             commands::audio::subscribe_fft_channel,
             commands::graphics::subscribe_dxgi_channel,
             commands::graphics::unsubscribe_dxgi_channel,

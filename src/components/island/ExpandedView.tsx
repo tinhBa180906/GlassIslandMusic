@@ -19,13 +19,15 @@ import { openSettings } from "../../ipc";
 import type { IslandPanelTab } from "../../store";
 import type { PlaybackSnapshot } from "../../types";
 import { FftVisualizer } from "../player/FftVisualizer";
-import { getProviderTheme, SourceBadge } from "../player/SourceBadge";
+import { SourceBadge } from "../player/SourceBadge";
 import { SmoothProgressBar } from "./SmoothProgressBar";
 import { VinylArtwork } from "./VinylArtwork";
 
 interface ExpandedViewProps {
   snapshot: PlaybackSnapshot;
   ecoModeActive: boolean;
+  primaryColor: string;
+  secondaryColor: string;
   bandsRef: RefObject<Float32Array>;
   hasLiveSignalRef: RefObject<boolean>;
   onTogglePlay: () => void;
@@ -42,6 +44,8 @@ interface ExpandedViewProps {
 
 export function ExpandedView({
   snapshot,
+  primaryColor,
+  secondaryColor,
   bandsRef,
   hasLiveSignalRef,
   onTogglePlay,
@@ -56,7 +60,7 @@ export function ExpandedView({
   onOpenPanel,
 }: ExpandedViewProps) {
   const track = snapshot.current_track;
-  const theme = getProviderTheme(track?.provider ?? null);
+  const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
   const isBuffering = snapshot.status === "BUFFERING";
   const isPlaying = snapshot.status === "PLAYING" || isBuffering;
   const isLiked = Boolean(track?.is_liked);
@@ -83,8 +87,8 @@ export function ExpandedView({
           size="expanded"
           artworkUrl={track?.artwork_url}
           title={track?.title ?? "Ready to play"}
-          dominantColor={theme.dominantColor}
-          artGradient={theme.artGradient}
+          dominantColor={primaryColor}
+          artGradient={artGradient}
           isPlaying={isPlaying}
           isBuffering={isBuffering}
         />
@@ -129,7 +133,8 @@ export function ExpandedView({
             </span>
             <FftVisualizer
               variant="expanded"
-              colorHex={theme.dominantColor}
+              colorHex={primaryColor}
+              secondaryColorHex={secondaryColor}
               isPlaying={isPlaying}
               bandsRef={bandsRef}
               hasLiveSignalRef={hasLiveSignalRef}
@@ -140,11 +145,13 @@ export function ExpandedView({
 
       {/* Row 2: 60fps Smooth Interpolated Seekable Progress Bar */}
       <SmoothProgressBar
+        trackId={track?.track_id ?? null}
         positionMs={snapshot.position_ms}
         durationMs={durationMs}
         status={snapshot.status}
-        accentColor={theme.dominantColor}
-        disabled={!track || durationMs === 0}
+        accentColor={primaryColor}
+        secondaryColor={secondaryColor}
+        disabled={!track}
         onSeekMs={onSeekMs}
       />
 

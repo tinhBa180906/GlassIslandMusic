@@ -13,7 +13,7 @@ import type { PlaybackSnapshot } from "../../types";
 import { QueuePanel } from "../panels/QueuePanel";
 import { QuickSearchPanel } from "../panels/QuickSearchPanel";
 import { SyncedLyricsPanel } from "../panels/SyncedLyricsPanel";
-import { getProviderTheme, SourceBadge } from "../player/SourceBadge";
+import { SourceBadge } from "../player/SourceBadge";
 import { InlineSplitPillBadge } from "./SplitPill";
 import type { SplitActivityEvent } from "./splitPillLogic";
 import { VinylArtwork } from "./VinylArtwork";
@@ -21,6 +21,8 @@ import { VinylArtwork } from "./VinylArtwork";
 interface ExtendedViewProps {
   snapshot: PlaybackSnapshot;
   activePanel: IslandPanelTab;
+  primaryColor: string;
+  secondaryColor: string;
   splitActivity?: SplitActivityEvent | null;
   onSelectPanel: (panel: IslandPanelTab) => void;
   onTogglePlay: () => void;
@@ -39,6 +41,8 @@ const PANEL_TABS: ReadonlyArray<{ id: IslandPanelTab; label: string }> = [
 export function ExtendedView({
   snapshot,
   activePanel,
+  primaryColor,
+  secondaryColor,
   splitActivity = null,
   onSelectPanel,
   onTogglePlay,
@@ -48,7 +52,7 @@ export function ExtendedView({
   onSearchFocusChange,
 }: ExtendedViewProps) {
   const track = snapshot.current_track;
-  const theme = getProviderTheme(track?.provider ?? null);
+  const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
   const isBuffering = snapshot.status === "BUFFERING";
   const isPlaying = snapshot.status === "PLAYING" || isBuffering;
 
@@ -61,8 +65,8 @@ export function ExtendedView({
             size="extended"
             artworkUrl={track?.artwork_url}
             title={track?.title ?? "Ready to play"}
-            dominantColor={theme.dominantColor}
-            artGradient={theme.artGradient}
+            dominantColor={primaryColor}
+            artGradient={artGradient}
             isPlaying={isPlaying}
             isBuffering={isBuffering}
           />

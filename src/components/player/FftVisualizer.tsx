@@ -3,6 +3,7 @@ import { useEffect, useRef, type RefObject } from "react";
 interface FftVisualizerProps {
   variant: "compact" | "expanded";
   colorHex: string;
+  secondaryColorHex?: string;
   isPlaying: boolean;
   bandsRef: RefObject<Float32Array>;
   hasLiveSignalRef: RefObject<boolean>;
@@ -42,6 +43,7 @@ function sampleCompactBucket(
 export function FftVisualizer({
   variant,
   colorHex,
+  secondaryColorHex,
   isPlaying,
   bandsRef,
   hasLiveSignalRef,
@@ -131,10 +133,11 @@ export function FftVisualizer({
   }, [barCount, bandsRef, hasLiveSignalRef, isPlaying, variant]);
 
   const indices = Array.from({ length: barCount }, (_, idx) => idx);
+  const midColor = secondaryColorHex ?? colorHex;
   const barGradient =
     variant === "expanded"
-      ? `linear-gradient(to top, ${colorHex}b8 0%, ${colorHex} 58%, rgba(255, 255, 255, 0.96) 100%)`
-      : `linear-gradient(to top, ${colorHex}cc 0%, rgba(255, 255, 255, 0.96) 100%)`;
+      ? `linear-gradient(to top, ${colorHex}cc 0%, ${midColor} 58%, rgba(255, 255, 255, 0.96) 100%)`
+      : `linear-gradient(to top, ${colorHex}d4 0%, ${midColor} 60%, rgba(255, 255, 255, 0.96) 100%)`;
 
   return (
     <div

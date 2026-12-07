@@ -1,13 +1,15 @@
 import type { RefObject } from "react";
 import type { UnifiedTrack } from "../../types";
 import { FftVisualizer } from "../player/FftVisualizer";
-import { getProviderTheme, SourceBadge } from "../player/SourceBadge";
+import { SourceBadge } from "../player/SourceBadge";
 import { VinylArtwork } from "./VinylArtwork";
 
 interface CompactViewProps {
   track: UnifiedTrack | null;
   isPlaying: boolean;
   isBuffering?: boolean;
+  primaryColor: string;
+  secondaryColor: string;
   systemNotice: string | null;
   bandsRef: RefObject<Float32Array>;
   hasLiveSignalRef: RefObject<boolean>;
@@ -18,12 +20,14 @@ export function CompactView({
   track,
   isPlaying,
   isBuffering = false,
+  primaryColor,
+  secondaryColor,
   systemNotice,
   bandsRef,
   hasLiveSignalRef,
   onExpand,
 }: CompactViewProps) {
-  const theme = getProviderTheme(track?.provider ?? null);
+  const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
 
   return (
     <div
@@ -36,8 +40,8 @@ export function CompactView({
           size="compact"
           artworkUrl={track?.artwork_url}
           title={track?.title ?? "GlassIsland Music"}
-          dominantColor={theme.dominantColor}
-          artGradient={theme.artGradient}
+          dominantColor={primaryColor}
+          artGradient={artGradient}
           isPlaying={isPlaying}
           isBuffering={isBuffering}
         />
@@ -53,7 +57,8 @@ export function CompactView({
       {/* Right: 5-bar harmonic gradient FFT visualizer (zero React re-renders) */}
       <FftVisualizer
         variant="compact"
-        colorHex={theme.dominantColor}
+        colorHex={primaryColor}
+        secondaryColorHex={secondaryColor}
         isPlaying={isPlaying}
         bandsRef={bandsRef}
         hasLiveSignalRef={hasLiveSignalRef}
