@@ -30,15 +30,6 @@
 
 ---
 
-## Giao diện minh họa
-
-> 💡 *Gợi ý: Bạn có thể chụp ảnh màn hình hoặc quay GIF các chế độ hoạt động và lưu vào thư mục `docs/screenshots/` để hiển thị trực quan trên GitHub.*
-
-| Chế độ Tai thỏ & Trình phát nhạc | Linh vật Pet theo dõi chuột | Bộ công cụ & Cài đặt Studio |
-| :---: | :---: | :---: |
-| ![Docked Notch Player](docs/screenshots/notch-player.png) | ![Notch Pet](docs/screenshots/notch-pet.png) | ![Studio Settings](docs/screenshots/settings-studio.png) |
-
----
 
 ## Tính năng nổi bật
 
@@ -132,30 +123,6 @@ npx tauri build
 
 ---
 
-## Cấu trúc thư mục
-
-```text
-GlassIslandMusic/
-├── src/                        # Frontend React 19 + TypeScript
-│   ├── app/                    # Entry & cửa sổ Island / Settings
-│   ├── components/
-│   │   ├── glass/              # WebGL2 Liquid Glass, Eco Glass & LiquidWaveEdge
-│   │   ├── island/             # Compact, Expanded, Extended, IdlePetFace & Marquee
-│   │   ├── panels/             # Apps, Lyrics, Queue, Todo, Calendar, Weather, Capture, Shelf...
-│   │   └── settings/           # Giao diện cài đặt Obsidian Studio
-│   ├── hooks/                  # Win32 telemetry, idle/cursor tracking & live lyrics
-│   ├── ipc/                    # Giao tiếp lệnh Tauri invoke
-│   ├── store/                  # Quản lý trạng thái ứng dụng
-│   └── utils/                  # Logic thuần & bộ unit test (node --test)
-└── src-tauri/                  # Backend Rust + Tauri v2
-    ├── migrations/             # SQLite schema migrations (Refinery)
-    └── src/
-        ├── commands/           # Tauri command handlers
-        ├── platform/windows/   # Win32 frameless subclass, hit-test, capture, shelf, WASAPI
-        └── storage/            # SQLite repositories & mã hóa DPAPI
-```
-
----
 
 ## Quyền riêng tư & An toàn
 
@@ -167,4 +134,4 @@ GlassIslandMusic/
 
 ## Giấy phép
 
-Dự án được phát hành theo giấy phép **MIT** — xem chi tiết tại tệp [LICENSE](LICENSE) (nếu có).
+Dự án được phát hành theo giấy phép **MIT** — xem chi tiết tại tệp [LICENSE](LICENSE).
