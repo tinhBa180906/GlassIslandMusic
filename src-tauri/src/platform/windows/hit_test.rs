@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(target_os = "windows")]
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 #[cfg(target_os = "windows")]
 use std::time::Duration;
 
@@ -25,13 +25,37 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 #[cfg(target_os = "windows")]
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 #[cfg(target_os = "windows")]
-use windows::Win32::UI::WindowsAndMessaging::{WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCPAINT};
+use windows::Win32::UI::WindowsAndMessaging::{
+    WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCPAINT,
+};
 
 #[cfg(target_os = "windows")]
 const ISLAND_NC_SUBCLASS_ID: usize = 0x4749_4E43; // "GINC"
+#[cfg(target_os = "windows")]
+const HT_TRANSPARENT: isize = -1;
 
-/// Win32 subclass procedure that zeroes the Island HWND non-client area and blocks Windows
-/// from ever painting a classic/translucent top titlebar strip on focus/activation.
+#[cfg(target_os = "windows")]
+static SUBCLASS_HIT_TEST_STATE: OnceLock<(Arc<AtomicIslandBounds>, Arc<PlatformRuntimeFlags>)> =
+    OnceLock::new();
+
+/// Pure hit-test click-through decision:
+/// ALWAYS returns `true` (click-through enabled) when `ghost_mode` is active OR when the cursor
+/// is outside the active visible pill rect — even if `needs_focus` is true!
+pub fn compute_desired_click_through(ghost_mode: bool, cursor_inside_pill: bool) -> bool {
+    ghost_mode || !cursor_inside_pill
+}
+
+/// Sign-extends Win32 `LPARAM` screen coordinates `(GET_X_LPARAM, GET_Y_LPARAM)` safely
+/// for multi-monitor negative coordinates.
+pub fn unpack_lparam_screen_point(lparam: isize) -> (i32, i32) {
+    let x = i32::from((lparam & 0xFFFF) as i16);
+    let y = i32::from(((lparam >> 16) & 0xFFFF) as i16);
+    (x, y)
+}
+
+/// Win32 subclass procedure that zeroes the Island HWND non-client area (`HOTFIX-1.3.2`)
+/// so Windows never paints a top titlebar strip, and provides defense-in-depth `WM_NCHITTEST`
+/// click-through (`HTTRANSPARENT`) whenever the pointer is outside the active pill or in ghost mode.
 #[cfg(target_os = "windows")]
 unsafe extern "system" fn island_nc_subclass_proc(
     hwnd: HWND,
@@ -45,6 +69,30 @@ unsafe extern "system" fn island_nc_subclass_proc(
         WM_NCCALCSIZE if wparam.0 != 0 => LRESULT(0),
         WM_NCPAINT => LRESULT(0),
         WM_NCACTIVATE => LRESULT(1),
+        WM_NCHITTEST => {
+            if let Some((bounds, flags)) = SUBCLASS_HIT_TEST_STATE.get() {
+                if flags.is_ghost_mode() {
+                    return LRESULT(HT_TRANSPARENT);
+                }
+                let (cx, cy) = unpack_lparam_screen_point(lparam.0);
+                if let Ok((win_x, win_y, dpi_scale)) = get_window_rect_and_dpi(hwnd) {
+                    let inside = is_cursor_inside_pill(
+                        cx,
+                        cy,
+                        win_x,
+                        win_y,
+                        dpi_scale,
+                        &bounds.snapshot(),
+                        HIT_TEST_MARGIN_LOGICAL_PX,
+                    );
+                    if !inside {
+                        return LRESULT(HT_TRANSPARENT);
+                    }
+                }
+            }
+            // SAFETY: Forwarding inside-pill hit tests to `DefSubclassProc` preserves normal WebView2 input.
+            unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+        }
         _ => {
             // SAFETY: Forwarding unhandled messages to `DefSubclassProc` with the exact original
             // arguments is the documented Win32 subclass contract.
@@ -215,11 +263,12 @@ pub fn spawn_hit_test_worker(
     runtime_flags: Arc<PlatformRuntimeFlags>,
     cancel: CancellationToken,
 ) -> Result<std::thread::JoinHandle<()>, CoreError> {
+    let _ = SUBCLASS_HIT_TEST_STATE.set((Arc::clone(&bounds), Arc::clone(&runtime_flags)));
+
     std::thread::Builder::new()
         .name("island-hit-test".to_owned())
         .spawn(move || {
             let hwnd = hwnd_from_raw(hwnd_raw);
-            let mut last_click_through = true;
             let mut last_poll_had_error = false;
 
             debug!("Island 16ms hit-test sensor worker started");
@@ -246,15 +295,13 @@ pub fn spawn_hit_test_worker(
                         );
                         let ghost_mode = runtime_flags.is_ghost_mode();
                         let desired_click_through =
-                            ghost_mode || (!snapshot.needs_focus && !inside);
+                            compute_desired_click_through(ghost_mode, inside);
 
-                        if desired_click_through != last_click_through {
-                            match set_click_through(hwnd, desired_click_through) {
-                                Ok(()) => last_click_through = desired_click_through,
-                                Err(err) => {
-                                    warn!(error = %err, "Failed to toggle island click-through style")
-                                }
-                            }
+                        // `set_click_through` inspects the live `GWL_EXSTYLE` bit directly,
+                        // eliminating any possibility of stale local state desync after
+                        // ghost-mode or focus transitions.
+                        if let Err(err) = set_click_through(hwnd, desired_click_through) {
+                            warn!(error = %err, "Failed to toggle island click-through style");
                         }
                     }
                     (Err(err), _) | (_, Err(err)) => {
@@ -377,5 +424,46 @@ mod tests {
             store.update(neg_bounds),
             Err(CoreError::Validation(_))
         ));
+    }
+
+    #[test]
+    fn transparent_void_below_pill_is_always_click_through_even_when_focusable_or_after_ghost() {
+        // Compact pill (172x32 at top-center of 600x360 window positioned at x=660, y=0)
+        let compact = IslandBounds {
+            x: 214.0,
+            y: 0.0,
+            width: 172.0,
+            height: 32.0,
+            needs_focus: true, // Even if a focusable panel flag is true, outside area must pass clicks
+        };
+
+        // Point at y=200 inside the 600x360 transparent void (where a centered dialog's Close X sits)
+        let inside_void = is_cursor_inside_pill(960, 200, 660, 0, 1.0, &compact, 2.0);
+        assert!(!inside_void);
+        assert!(compute_desired_click_through(false, inside_void));
+        assert!(compute_desired_click_through(true, inside_void));
+
+        // Tucked pill (132x10 at top-center)
+        let tucked = IslandBounds {
+            x: 234.0,
+            y: 0.0,
+            width: 132.0,
+            height: 10.0,
+            needs_focus: false,
+        };
+        assert!(!is_cursor_inside_pill(960, 200, 660, 0, 1.25, &tucked, 2.0));
+        assert!(compute_desired_click_through(false, false));
+
+        // Inside pill with ghost_mode off -> interactive; ghost_mode on -> click-through
+        let inside_pill = is_cursor_inside_pill(960, 16, 660, 0, 1.0, &compact, 2.0);
+        assert!(inside_pill);
+        assert!(!compute_desired_click_through(false, inside_pill));
+        assert!(compute_desired_click_through(true, inside_pill));
+
+        // Negative secondary-monitor LPARAM coordinate unpacking
+        let neg_x = (-120i16 as u16) as isize;
+        let neg_y = (-40i16 as u16) as isize;
+        let packed = (neg_y << 16) | neg_x;
+        assert_eq!(unpack_lparam_screen_point(packed), (-120, -40));
     }
 }

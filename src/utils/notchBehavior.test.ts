@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DEFAULT_NOTCH_STYLE,
+  buildDockedNotchClipPath,
+  buildDockedNotchRimPath,
   computeGlassSurfaceTokens,
   computeNotchHoverIntentMs,
   shouldActivateGhostDodge,
@@ -131,4 +133,16 @@ test("DEFAULT_NOTCH_STYLE is docked and computeGlassSurfaceTokens syncs body and
   assert.ok(darkEco.leftEarTint.includes("#38BDF8"));
   assert.ok(darkEco.rightEarTint.includes("#8B5CF6"));
   assert.ok(lightEco.leftEarTint.includes("#38BDF8"));
+});
+
+test("buildDockedNotchClipPath and buildDockedNotchRimPath emit continuous concave-to-convex SVG paths", () => {
+  const clip = buildDockedNotchClipPath(172, 32, 20, 12);
+  const rim = buildDockedNotchRimPath(172, 32, 20, 12);
+
+  // Total span = 172 + 2*12 = 196; clamped bottom radius = min(20, 32/2) = 16; fillet = min(12, 32-16) = 12
+  assert.ok(clip.startsWith("M 0 0 A 12 12 0 0 1 12 12"));
+  assert.ok(clip.includes("A 16 16 0 0 0 28 32"));
+  assert.ok(clip.includes("A 12 12 0 0 1 196 0 Z"));
+  assert.ok(!rim.endsWith(" Z"));
+  assert.equal(`${rim} Z`, clip);
 });

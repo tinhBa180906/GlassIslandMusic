@@ -34,7 +34,6 @@ import type {
   PointerState,
 } from "../glass/LiquidGlassRenderer";
 import { CompactView, type CompactLiveTimerBadge } from "./CompactView";
-import { DockedConcaveFillets } from "./DockedConcaveFillets";
 import { NotchCompanionLegs } from "./NotchCompanion";
 import {
   AUTO_COLLAPSE_MS,
@@ -324,16 +323,42 @@ export function DynamicIsland() {
 
   useEffect(() => {
     syncPillGeometry();
+    scheduleBoundsSync();
     const el = pillRef.current;
     if (!el || typeof ResizeObserver === "undefined") {
       return;
     }
     const observer = new ResizeObserver(() => {
       syncPillGeometry();
+      scheduleBoundsSync();
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [islandState, syncPillGeometry]);
+  }, [
+    islandState,
+    isTucked,
+    isPetIdleMode,
+    notchStyle,
+    showingCompactLyricTicker,
+    hasActiveToast,
+    syncPillGeometry,
+    scheduleBoundsSync,
+  ]);
+
+  // Collapse back to COMPACT if the Island loses window focus while expanded/extended and not hovered
+  useEffect(() => {
+    if (islandState !== "EXPANDED" && islandState !== "EXTENDED") {
+      return;
+    }
+    const handleWindowBlur = () => {
+      if (!isHovered) {
+        setSearchFocused(false);
+        setIslandState("COMPACT");
+      }
+    };
+    window.addEventListener("blur", handleWindowBlur);
+    return () => window.removeEventListener("blur", handleWindowBlur);
+  }, [islandState, isHovered, setIslandState, setSearchFocused]);
 
   const clearCollapseTimer = useCallback(() => {
     if (collapseTimerRef.current !== null) {
@@ -619,18 +644,12 @@ export function DynamicIsland() {
           }}
           className="relative"
         >
-          <DockedConcaveFillets
-            visible={showDockedFillets}
-            themeMode={themeMode}
-            transparentSurface={showLiquidSurface}
-            dominantColor={palette.primary}
-            accentColor={palette.secondary}
-          />
-
           <EcoGlassLayer
             dominantColor={palette.primary}
             accentColor={palette.secondary}
             borderRadius={dims.borderRadius}
+            width={dims.width}
+            height={dims.height}
             docked={isDocked}
             showDockedFillets={showDockedFillets}
             isPeek={islandState === "PEEK"}

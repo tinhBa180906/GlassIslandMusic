@@ -8,12 +8,14 @@ use crate::core::{
     IslandSystemEvent, MonitorInfo, SetGlassModeResponse, SettingCategory, SystemEventType,
     EVENT_ISLAND_SYSTEM,
 };
+#[cfg(target_os = "windows")]
+use crate::platform::windows::hit_test::{is_cursor_inside_pill, HIT_TEST_MARGIN_LOGICAL_PX};
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 use crate::platform::windows::win32_window::DEFAULT_TOP_MARGIN_PX;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
-    configure_island_window_for_monitor, configure_settings_window_chrome, hwnd_from_raw,
-    set_focusable, set_ghost_click_through,
+    configure_island_window_for_monitor, configure_settings_window_chrome, get_cursor_pos,
+    get_window_rect_and_dpi, hwnd_from_raw, set_focusable, set_ghost_click_through,
 };
 use crate::storage::repositories::settings::SettingsRepository;
 use crate::storage::Database;
@@ -282,7 +284,24 @@ pub fn window_set_ghost_mode(
     #[cfg(target_os = "windows")]
     if let Some(island) = app.get_webview_window("island") {
         if let Ok(hwnd) = island.hwnd() {
-            set_ghost_click_through(hwnd_from_raw(hwnd.0 as isize), effective)
+            let native_hwnd = hwnd_from_raw(hwnd.0 as isize);
+            let cursor_inside = if effective {
+                false
+            } else {
+                match (get_cursor_pos(), get_window_rect_and_dpi(native_hwnd)) {
+                    (Ok((cx, cy)), Ok((win_x, win_y, dpi_scale))) => is_cursor_inside_pill(
+                        cx,
+                        cy,
+                        win_x,
+                        win_y,
+                        dpi_scale,
+                        &state.island_bounds.snapshot(),
+                        HIT_TEST_MARGIN_LOGICAL_PX,
+                    ),
+                    _ => false,
+                }
+            };
+            set_ghost_click_through(native_hwnd, effective, cursor_inside)
                 .map_err(AppError::from)?;
         }
     }

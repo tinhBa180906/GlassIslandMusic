@@ -345,11 +345,16 @@ pub fn set_click_through(hwnd: HWND, click_through: bool) -> Result<(), CoreErro
     Ok(())
 }
 
-/// Toggles Ghost Click-Through mode (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE` when enabled)
-/// strictly via `GWL_EXSTYLE` without touching `GWL_STYLE` or invoking `SWP_FRAMECHANGED`,
-/// preserving the `HOTFIX-1.3.2` non-client subclass.
+/// Toggles Ghost Click-Through mode on the Island HWND strictly via `GWL_EXSTYLE`
+/// without touching `GWL_STYLE` or invoking `SWP_FRAMECHANGED`, preserving `HOTFIX-1.3.2`.
+/// When `enabled == false`, `cursor_inside_pill` determines whether `WS_EX_TRANSPARENT`
+/// may be cleared (it is NEVER cleared when the cursor is in the transparent void!).
 #[cfg(target_os = "windows")]
-pub fn set_ghost_click_through(hwnd: HWND, enabled: bool) -> Result<(), CoreError> {
+pub fn set_ghost_click_through(
+    hwnd: HWND,
+    enabled: bool,
+    cursor_inside_pill: bool,
+) -> Result<(), CoreError> {
     let transparent_flag = WS_EX_TRANSPARENT.0 as isize;
     let no_activate_flag = WS_EX_NOACTIVATE.0 as isize;
     // SAFETY: `hwnd` is the live island window handle; updating `GWL_EXSTYLE` alone is a
@@ -358,8 +363,10 @@ pub fn set_ghost_click_through(hwnd: HWND, enabled: bool) -> Result<(), CoreErro
         let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let updated = if enabled {
             current | transparent_flag | no_activate_flag
-        } else {
+        } else if cursor_inside_pill {
             current & !transparent_flag
+        } else {
+            current | transparent_flag
         };
         if updated != current {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, updated);

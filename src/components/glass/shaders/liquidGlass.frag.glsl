@@ -42,21 +42,23 @@ float sdBox(vec2 p, vec2 b) {
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0));
 }
 
-// Flat-top, bottom-rounded box with optional concave top-left & top-right ears.
+// Flat-top, bottom-rounded box with C1-continuous concave top-left & top-right ears.
 // In top-left DOM coords, p.y < 0 is TOP and p.y > 0 is BOTTOM.
+// Extending the top band inward across the full body width guarantees d < 0 across the
+// ear-to-body join (zero internal ridge in refraction or rim specular).
 float sdDockedNotch(vec2 p, vec2 b, float r, float f) {
     float cr = (p.y > 0.0) ? r : 0.0;
     vec2 q = abs(p) - b + cr;
     float dBox = min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - cr;
 
     if (f > 0.001) {
-        float effF = min(f, b.y);
+        float effF = min(f, max(b.y - r * 0.5, 1.0));
         vec2 ap = vec2(abs(p.x), p.y);
-        vec2 earCenter = vec2(b.x + 0.5 * effF, -b.y + 0.5 * effF);
-        float earBox = sdBox(ap - earCenter, vec2(0.5 * effF));
+        vec2 bandCenter = vec2(0.0, -b.y + 0.5 * effF);
+        float bandBox = sdBox(ap - bandCenter, vec2(b.x + effF, 0.5 * effF));
         vec2 arcCenter = vec2(b.x + effF, -b.y + effF);
         float earCut = effF - length(ap - arcCenter);
-        float dEar = max(earBox, earCut);
+        float dEar = max(bandBox, earCut);
         return min(dBox, dEar);
     }
     return dBox;

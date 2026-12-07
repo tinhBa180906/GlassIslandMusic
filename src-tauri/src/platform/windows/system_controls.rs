@@ -7,6 +7,8 @@ use windows::core::{s, w, GUID};
 use windows::Win32::Foundation::HWND;
 #[cfg(target_os = "windows")]
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
+#[cfg(target_os = "windows")]
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 
 use crate::core::CoreError;
 
@@ -644,17 +646,28 @@ pub fn is_desktop_shell_class(class_name: &str) -> bool {
     )
 }
 
-/// Returns `true` when the cursor touches the top `8px` reveal band within the centered
-/// `240px` (`±120px`) horizontal notch zone of the Island window rect.
+pub const TUCKED_NOTCH_LOGICAL_WIDTH_PX: f64 = 132.0;
+pub const TUCKED_NOTCH_LOGICAL_HEIGHT_PX: f64 = 10.0;
+
+/// Returns `true` ONLY when the cursor is strictly inside the DPI-scaled physical footprint
+/// of the slim `132x10px` tucked micro-notch (`[center_x - w/2 .. center_x + w/2]`,
+/// `[rect_top .. rect_top + h]`), preventing accidental reveals when hovering adjacent tabs.
 pub fn is_cursor_in_top_reveal_zone(
     cursor_x: i32,
     cursor_y: i32,
     rect_left: i32,
     rect_top: i32,
     rect_right: i32,
+    tucked_width_phys: i32,
+    tucked_height_phys: i32,
 ) -> bool {
     let center_x = (rect_left + rect_right) / 2;
-    cursor_y >= rect_top - 4 && cursor_y <= rect_top + 8 && (cursor_x - center_x).abs() <= 120
+    let half_w = tucked_width_phys.max(1) / 2;
+    let height = tucked_height_phys.max(1);
+    cursor_x >= center_x - half_w
+        && cursor_x <= center_x + half_w
+        && cursor_y >= rect_top
+        && cursor_y <= rect_top + height
 }
 
 #[cfg(target_os = "windows")]
@@ -733,8 +746,19 @@ pub fn get_notch_environment(island_hwnd_raw: isize) -> NotchEnvironment {
                 if get_cursor_pos(&mut pt) != 0
                     && get_window_rect(HWND(island_hwnd_raw as *mut c_void), &mut rect) != 0
                 {
-                    cursor_at_top_reveal =
-                        is_cursor_in_top_reveal_zone(pt.x, pt.y, rect.left, rect.top, rect.right);
+                    let dpi = GetDpiForWindow(HWND(island_hwnd_raw as *mut c_void));
+                    let dpi_scale = if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 };
+                    let tucked_w_phys = (TUCKED_NOTCH_LOGICAL_WIDTH_PX * dpi_scale).round() as i32;
+                    let tucked_h_phys = (TUCKED_NOTCH_LOGICAL_HEIGHT_PX * dpi_scale).round() as i32;
+                    cursor_at_top_reveal = is_cursor_in_top_reveal_zone(
+                        pt.x,
+                        pt.y,
+                        rect.left,
+                        rect.top,
+                        rect.right,
+                        tucked_w_phys,
+                        tucked_h_phys,
+                    );
                 }
             }
         }
@@ -806,13 +830,27 @@ mod tests {
     }
 
     #[test]
-    fn top_reveal_zone_matches_centered_240px_band_at_top_edge() {
-        // Window rect spans x=[660..1260] => center = 960, reveal x=[840..1080], y=[0..8]
-        assert!(is_cursor_in_top_reveal_zone(960, 0, 660, 0, 1260));
-        assert!(is_cursor_in_top_reveal_zone(840, 8, 660, 0, 1260));
-        assert!(is_cursor_in_top_reveal_zone(1080, 4, 660, 0, 1260));
-        assert!(!is_cursor_in_top_reveal_zone(839, 4, 660, 0, 1260));
-        assert!(!is_cursor_in_top_reveal_zone(1081, 4, 660, 0, 1260));
-        assert!(!is_cursor_in_top_reveal_zone(960, 9, 660, 0, 1260));
+    fn top_reveal_zone_matches_exact_dpi_scaled_132x10_tucked_bar() {
+        // 100% DPI: Window rect spans x=[660..1260] => center = 960, tucked 132x10 => x=[894..1026], y=[0..10]
+        assert!(is_cursor_in_top_reveal_zone(960, 0, 660, 0, 1260, 132, 10));
+        assert!(is_cursor_in_top_reveal_zone(894, 10, 660, 0, 1260, 132, 10));
+        assert!(is_cursor_in_top_reveal_zone(1026, 5, 660, 0, 1260, 132, 10));
+        // Strictly reject points just outside 132x10 (e.g. dx = ±70px or dy = 12px)
+        assert!(!is_cursor_in_top_reveal_zone(890, 5, 660, 0, 1260, 132, 10));
+        assert!(!is_cursor_in_top_reveal_zone(
+            1030, 5, 660, 0, 1260, 132, 10
+        ));
+        assert!(!is_cursor_in_top_reveal_zone(
+            960, 12, 660, 0, 1260, 132, 10
+        ));
+
+        // 150% DPI: tucked 198x15 => x=[861..1059], y=[0..15]
+        assert!(is_cursor_in_top_reveal_zone(861, 15, 660, 0, 1260, 198, 15));
+        assert!(!is_cursor_in_top_reveal_zone(
+            860, 15, 660, 0, 1260, 198, 15
+        ));
+        assert!(!is_cursor_in_top_reveal_zone(
+            960, 16, 660, 0, 1260, 198, 15
+        ));
     }
 }

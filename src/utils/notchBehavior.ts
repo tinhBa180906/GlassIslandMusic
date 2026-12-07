@@ -69,6 +69,66 @@ export function computeGlassSurfaceTokens(
   };
 }
 
+function fmtSvgNum(n: number): string {
+  return Number(n.toFixed(2)).toString();
+}
+
+function buildDockedNotchContour(
+  bodyWidth: number,
+  height: number,
+  bottomRadius: number,
+  filletRadius: number,
+): string {
+  const w = Math.max(2, Number.isFinite(bodyWidth) ? bodyWidth : 2);
+  const h = Math.max(2, Number.isFinite(height) ? height : 2);
+  const r = Math.max(
+    0,
+    Math.min(Number.isFinite(bottomRadius) ? bottomRadius : 0, w * 0.5, h * 0.5),
+  );
+  const f = Math.max(
+    0,
+    Math.min(Number.isFinite(filletRadius) ? filletRadius : 0, h - r),
+  );
+
+  const totalW = w + 2 * f;
+  return [
+    `M 0 0`,
+    `A ${fmtSvgNum(f)} ${fmtSvgNum(f)} 0 0 1 ${fmtSvgNum(f)} ${fmtSvgNum(f)}`,
+    `L ${fmtSvgNum(f)} ${fmtSvgNum(h - r)}`,
+    `A ${fmtSvgNum(r)} ${fmtSvgNum(r)} 0 0 0 ${fmtSvgNum(f + r)} ${fmtSvgNum(h)}`,
+    `L ${fmtSvgNum(f + w - r)} ${fmtSvgNum(h)}`,
+    `A ${fmtSvgNum(r)} ${fmtSvgNum(r)} 0 0 0 ${fmtSvgNum(f + w)} ${fmtSvgNum(h - r)}`,
+    `L ${fmtSvgNum(f + w)} ${fmtSvgNum(f)}`,
+    `A ${fmtSvgNum(f)} ${fmtSvgNum(f)} 0 0 1 ${fmtSvgNum(totalW)} 0`,
+  ].join(" ");
+}
+
+/**
+ * Builds the single continuous closed SVG path for the Docked Notch silhouette spanning
+ * `[0 .. bodyWidth + 2*filletRadius]` x `[0 .. height]` for CSS `clip-path: path(...)`.
+ */
+export function buildDockedNotchClipPath(
+  bodyWidth: number,
+  height: number,
+  bottomRadius: number,
+  filletRadius: number,
+): string {
+  return `${buildDockedNotchContour(bodyWidth, height, bottomRadius, filletRadius)} Z`;
+}
+
+/**
+ * Builds the open outer contour SVG path (without closing across `y = 0`) for rendering
+ * a continuous 1px glass rim along ONLY the curved outer silhouette (zero vertical seams).
+ */
+export function buildDockedNotchRimPath(
+  bodyWidth: number,
+  height: number,
+  bottomRadius: number,
+  filletRadius: number,
+): string {
+  return buildDockedNotchContour(bodyWidth, height, bottomRadius, filletRadius);
+}
+
 export interface AutoTuckInput {
   notchStyle: NotchStyleMode;
   smartAutoTuck: boolean;

@@ -1,10 +1,23 @@
-import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
-import { computeGlassSurfaceTokens } from "../../utils/notchBehavior";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
+import {
+  DOCKED_FILLET_RADIUS_PX,
+  buildDockedNotchClipPath,
+  buildDockedNotchRimPath,
+  computeGlassSurfaceTokens,
+} from "../../utils/notchBehavior";
 
 interface EcoGlassLayerProps {
   dominantColor: string;
   accentColor: string;
   borderRadius: number;
+  width?: number;
+  height?: number;
   docked?: boolean;
   showDockedFillets?: boolean;
   isPeek?: boolean;
@@ -14,16 +27,19 @@ interface EcoGlassLayerProps {
 }
 
 /**
- * Eco Glass Surface Layer (`FR-B02`, `FR-B04`, `FR-B05`, `NFR-06`).
- * - Renders smoked dark glass with WCAG 2.1 AA contrast over both `#FFFFFF` and `#000000` desktops.
- * - Updates cursor-tracking Specular Rim Light strictly via DOM ref + CSS custom properties in RAF
- *   (ZERO React `useState` updates on `pointermove`).
- * - Cross-fades Ambient Glow smoothly over `600ms` when dominant album colors change.
+ * Glass Surface Layer (`FR-B02`, `FR-B04`, `FR-B05`, `NFR-06`).
+ * - In Docked Notch mode with concave fillets, renders ONE SINGLE unified silhouette using
+ *   CSS `clip-path: path(...)` spanning `[-F .. W + F]` so there is literally ONE surface,
+ *   ONE `backdrop-filter`, ONE album gradient wash, and ONE continuous curved outer rim
+ *   (mathematically eliminating any subpixel/blur seam between ears and notch body).
+ * - In Floating / Tucked / Peek modes, renders the standard rounded pill shell.
  */
 export function EcoGlassLayer({
   dominantColor,
   accentColor,
   borderRadius,
+  width = 256,
+  height = 38,
   docked = false,
   showDockedFillets = false,
   isPeek = false,
@@ -32,8 +48,16 @@ export function EcoGlassLayer({
   children,
 }: EcoGlassLayerProps) {
   const surfaceRef = useRef<HTMLDivElement | null>(null);
-  const pendingPointRef = useRef<{ x: number; y: number; opacity: number } | null>(null);
+  const pendingPointRef = useRef<{
+    x: number;
+    y: number;
+    opacity: number;
+  } | null>(null);
   const rafIdRef = useRef<number | null>(null);
+  const [measuredSize, setMeasuredSize] = useState<{ w: number; h: number }>({
+    w: width,
+    h: height,
+  });
 
   useEffect(() => {
     return () => {
@@ -42,6 +66,37 @@ export function EcoGlassLayer({
       }
     };
   }, []);
+
+  const unifiedDockedSilhouette = docked && showDockedFillets && !isPeek;
+
+  // Track live animated box dimensions via ResizeObserver when unified SVG clip-path is active
+  useEffect(() => {
+    if (!unifiedDockedSilhouette) {
+      return;
+    }
+    const node = surfaceRef.current;
+    if (!node) {
+      return;
+    }
+    const sync = () => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width > 1 && rect.height > 1) {
+        setMeasuredSize((prev) =>
+          Math.abs(prev.w - rect.width) < 0.25 &&
+          Math.abs(prev.h - rect.height) < 0.25
+            ? prev
+            : { w: rect.width, h: rect.height },
+        );
+      }
+    };
+    sync();
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(sync);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [unifiedDockedSilhouette, width, height]);
 
   const flushSpecularVars = () => {
     rafIdRef.current = null;
@@ -90,10 +145,93 @@ export function EcoGlassLayer({
     dominantColor,
     accentColor,
   );
-  const dockedBorderMask =
-    docked && showDockedFillets
-      ? "linear-gradient(to bottom, transparent 0px, transparent 11px, #000 14px)"
-      : undefined;
+
+  // Unified zero-seam Docked Notch silhouette (ONE surface, ONE backdrop-filter, ONE rim path)
+  if (unifiedDockedSilhouette) {
+    const f = DOCKED_FILLET_RADIUS_PX;
+    const liveW = measuredSize.w > 1 ? measuredSize.w : width;
+    const liveH = measuredSize.h > 1 ? measuredSize.h : height;
+    const totalW = liveW + 2 * f;
+    const clipPathStr = buildDockedNotchClipPath(liveW, liveH, borderRadius, f);
+    const rimPathStr = buildDockedNotchRimPath(liveW, liveH, borderRadius, f);
+    const backdropFilter = transparentSurface
+      ? undefined
+      : "blur(20px) saturate(150%)";
+    const rimStroke = isLight
+      ? "rgba(15, 23, 42, 0.14)"
+      : "rgba(255, 255, 255, 0.17)";
+
+    return (
+      <div
+        ref={surfaceRef}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        className={`${themeClass} relative h-full w-full overflow-visible ${
+          isLight ? "text-slate-900" : "text-white"
+        }`}
+      >
+        {/* Single unified clipped glass surface spanning [-F .. W + F] */}
+        <div
+          aria-hidden="true"
+          style={{
+            left: `-${f}px`,
+            top: 0,
+            width: `${totalW}px`,
+            height: `${liveH}px`,
+            backgroundColor: surfaceTokens.baseBackground,
+            backdropFilter,
+            WebkitBackdropFilter: backdropFilter,
+            clipPath: `path('${clipPathStr}')`,
+            WebkitClipPath: `path('${clipPathStr}')`,
+          }}
+          className="pointer-events-none absolute z-0"
+        >
+          {/* Single continuous Dual-Tone Album Gradient Wash across body + concave ears */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: isLight
+                ? transparentSurface
+                  ? `radial-gradient(115% 95% at 14% 16%, ${dominantColor}34 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}2c 0%, transparent 64%)`
+                  : `radial-gradient(120% 95% at 14% 14%, ${dominantColor}36 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}2a 0%, transparent 62%)`
+                : transparentSurface
+                  ? `radial-gradient(115% 95% at 14% 16%, ${dominantColor}5c 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}4a 0%, transparent 64%)`
+                  : `radial-gradient(120% 95% at 14% 14%, ${dominantColor}62 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}4c 0%, transparent 62%)`,
+              transition: "background 900ms ease-out, opacity 900ms ease-out",
+            }}
+          />
+        </div>
+
+        {/* Continuous 1px outer glass rim strictly along curved contour (zero vertical seams) */}
+        {!transparentSurface && (
+          <svg
+            aria-hidden="true"
+            width={totalW}
+            height={liveH}
+            viewBox={`0 0 ${totalW} ${liveH}`}
+            style={{ left: `-${f}px`, top: 0 }}
+            className="pointer-events-none absolute z-20 overflow-visible"
+          >
+            <path
+              d={rimPathStr}
+              fill="none"
+              stroke={rimStroke}
+              strokeWidth="1"
+            />
+          </svg>
+        )}
+
+        {/* Interactive Island Content clipped cleanly to body bounds */}
+        <div
+          style={{ borderRadius: radiusStyle }}
+          className="relative z-10 h-full w-full overflow-hidden"
+        >
+          {children}
+        </div>
+      </div>
+    );
+  }
 
   if (transparentSurface) {
     return (
@@ -113,9 +251,10 @@ export function EcoGlassLayer({
                 ? "0 10px 22px -6px rgba(15, 23, 42, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.90)"
                 : "0 10px 22px -6px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24)",
         }}
-        className={`${themeClass} relative h-full w-full overflow-hidden ${isLight ? "text-slate-900" : "text-white"}`}
+        className={`${themeClass} relative h-full w-full overflow-hidden ${
+          isLight ? "text-slate-900" : "text-white"
+        }`}
       >
-        {/* Vivid dual-tone Album Gradient Wash over obsidian/light scrim (900ms smooth transition) */}
         {!isPeek && (
           <div
             aria-hidden="true"
@@ -129,7 +268,6 @@ export function EcoGlassLayer({
             }}
           />
         )}
-        {/* Prismatic top-edge glass specular highlight (floating mode only) */}
         {!isPeek && !docked && (
           <div
             aria-hidden="true"
@@ -166,9 +304,10 @@ export function EcoGlassLayer({
               ? "0 10px 22px -6px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92)"
               : "0 10px 22px -6px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
       }}
-      className={`eco-glass-shell ${themeClass} relative h-full w-full overflow-hidden ${isLight ? "text-slate-900" : "text-white"}`}
+      className={`eco-glass-shell ${themeClass} relative h-full w-full overflow-hidden ${
+        isLight ? "text-slate-900" : "text-white"
+      }`}
     >
-      {/* Rich Dual-Tone Album Gradient Wash (900ms smooth cross-fade, zero strobing) */}
       {!isPeek && (
         <div
           aria-hidden="true"
@@ -194,7 +333,7 @@ export function EcoGlassLayer({
         />
       )}
 
-      {/* Permanent subtle 1px glass bezel (masked below concave ears in Docked mode for zero seam) */}
+      {/* Permanent subtle 1px glass bezel */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -204,8 +343,6 @@ export function EcoGlassLayer({
             ? "1px solid rgba(15, 23, 42, 0.12)"
             : "1px solid rgba(255, 255, 255, 0.16)",
           borderTop: docked ? "none" : undefined,
-          maskImage: dockedBorderMask,
-          WebkitMaskImage: dockedBorderMask,
         }}
       />
 
@@ -214,15 +351,10 @@ export function EcoGlassLayer({
         <div
           aria-hidden="true"
           className="eco-specular-rim pointer-events-none absolute inset-0"
-          style={{
-            borderRadius: radiusStyle,
-            maskImage: dockedBorderMask,
-            WebkitMaskImage: dockedBorderMask,
-          }}
+          style={{ borderRadius: radiusStyle }}
         />
       )}
 
-      {/* Interactive Island Content */}
       <div className="relative z-10 h-full w-full">{children}</div>
     </div>
   );
