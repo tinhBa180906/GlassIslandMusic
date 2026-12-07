@@ -15,9 +15,9 @@ use crate::platform::windows::shelf::{
     pick_files_native_dialog, reveal_file_in_explorer, ShelfFileItem,
 };
 use crate::platform::windows::system_controls::{
-    get_pet_telemetry, get_system_idle_ms, get_system_volume, lock_workstation,
-    open_ms_settings_uri, set_system_volume, sleep_system, toggle_system_mute, turn_display_off,
-    PetTelemetry, SystemVolumeState,
+    get_notch_environment, get_pet_telemetry, get_system_idle_ms, get_system_volume,
+    lock_workstation, open_ms_settings_uri, set_system_volume, sleep_system, toggle_system_mute,
+    turn_display_off, NotchEnvironment, PetTelemetry, SystemVolumeState,
 };
 
 // ============================================================================
@@ -159,4 +159,16 @@ pub fn system_get_pet_telemetry(window: tauri::WebviewWindow) -> AppResult<PetTe
         0
     };
     Ok(get_pet_telemetry(hwnd_raw))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn system_get_notch_environment(window: tauri::WebviewWindow) -> AppResult<NotchEnvironment> {
+    #[cfg(target_os = "windows")]
+    let hwnd_raw = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    #[cfg(not(target_os = "windows"))]
+    let hwnd_raw: isize = {
+        let _ = window;
+        0
+    };
+    Ok(get_notch_environment(hwnd_raw))
 }

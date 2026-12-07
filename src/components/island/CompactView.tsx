@@ -24,6 +24,7 @@ interface CompactViewProps {
   weatherBadge?: string | null;
   petEnabled?: boolean;
   isPetIdleMode?: boolean;
+  isTucked?: boolean;
   petTelemetry?: PetTelemetryState;
   isHovered?: boolean;
   themeMode?: ThemeMode;
@@ -47,6 +48,7 @@ export function CompactView({
   weatherBadge = null,
   petEnabled = true,
   isPetIdleMode = false,
+  isTucked = false,
   petTelemetry = {
     normX: 0,
     normY: 0,
@@ -67,6 +69,31 @@ export function CompactView({
 }: CompactViewProps) {
   const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
   const showingLyricTicker = Boolean(liveLyricLine && isPlaying && !systemNotice);
+
+  // Smart Auto-Tuck Micro-Notch (132x10px flush hardware status tab)
+  if (isTucked) {
+    return (
+      <div
+        onClick={onExpand}
+        className="flex h-full w-full cursor-pointer items-center justify-center"
+      >
+        <span
+          aria-hidden="true"
+          style={{
+            backgroundColor: isPlaying
+              ? primaryColor
+              : themeMode === "light"
+                ? "rgba(15, 23, 42, 0.36)"
+                : "rgba(241, 245, 249, 0.42)",
+            boxShadow: isPlaying ? `0 0 8px ${primaryColor}AA` : undefined,
+          }}
+          className={`h-[3px] w-[36px] rounded-full transition-colors duration-300 ${
+            isPlaying ? "animate-pulse" : ""
+          }`}
+        />
+      </div>
+    );
+  }
 
   // Paused-Mode Cute Minimalist Pet Face (clean, uncluttered pill with cursor gaze)
   if (isPetIdleMode) {

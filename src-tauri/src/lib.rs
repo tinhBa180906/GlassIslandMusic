@@ -332,6 +332,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::ping,
             commands::window::update_island_bounds,
+            commands::window::window_set_docked_mode,
+            commands::window::window_set_ghost_mode,
             commands::window::set_glass_mode,
             commands::window::list_monitors,
             commands::window::get_monitors,
@@ -406,6 +408,7 @@ pub fn run() {
             commands::capture_shelf_controls::system_open_settings_uri,
             commands::capture_shelf_controls::system_get_idle_ms,
             commands::capture_shelf_controls::system_get_pet_telemetry,
+            commands::capture_shelf_controls::system_get_notch_environment,
             commands::launcher::launcher_pick_app,
             commands::launcher::launcher_scan_installed_apps,
             commands::launcher::launcher_extract_icon,

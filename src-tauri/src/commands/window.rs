@@ -12,7 +12,8 @@ use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 use crate::platform::windows::win32_window::DEFAULT_TOP_MARGIN_PX;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
-    configure_settings_window_chrome, hwnd_from_raw, set_focusable,
+    configure_island_window_for_monitor, configure_settings_window_chrome, hwnd_from_raw,
+    set_focusable, set_ghost_click_through,
 };
 use crate::storage::repositories::settings::SettingsRepository;
 use crate::storage::Database;
@@ -181,6 +182,10 @@ pub fn update_island_bounds(
     };
     state.island_bounds.update(bounds).map_err(AppError::from)?;
 
+    if needs_focus {
+        state.runtime_flags.set_ghost_mode(false);
+    }
+
     #[cfg(target_os = "windows")]
     if prev_needs_focus != needs_focus {
         if let Some(island) = app.get_webview_window("island") {
@@ -198,6 +203,59 @@ pub fn update_island_bounds(
     }
     #[cfg(not(target_os = "windows"))]
     let _ = (&app, prev_needs_focus);
+
+    Ok(())
+}
+
+/// Repositions the Island HWND flush at `y = 0` (`monitor_top`) when `docked == true`,
+/// or restores it to `monitor_top + saved_top_margin_px` when `docked == false`,
+/// leaving the persisted `top_margin_px` setting untouched.
+#[tauri::command(rename_all = "snake_case")]
+pub fn window_set_docked_mode(
+    docked: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let prefs = hydrate_startup_preferences(&state.db);
+    let effective_margin = if docked { 0 } else { prefs.top_margin_px };
+
+    #[cfg(target_os = "windows")]
+    if let Some(island) = app.get_webview_window("island") {
+        if let Ok(hwnd) = island.hwnd() {
+            configure_island_window_for_monitor(
+                hwnd_from_raw(hwnd.0 as isize),
+                &prefs.target_monitor_id,
+                effective_margin,
+            )
+            .map_err(AppError::from)?;
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (&app, effective_margin);
+
+    Ok(())
+}
+
+/// Toggles Ghost Click-Through mode (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`) on the Island HWND,
+/// synchronized with `PlatformRuntimeFlags` so the 16ms hit-test worker respects ghost state.
+#[tauri::command(rename_all = "snake_case")]
+pub fn window_set_ghost_mode(
+    enabled: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let effective = enabled && !state.island_bounds.snapshot().needs_focus;
+    state.runtime_flags.set_ghost_mode(effective);
+
+    #[cfg(target_os = "windows")]
+    if let Some(island) = app.get_webview_window("island") {
+        if let Ok(hwnd) = island.hwnd() {
+            set_ghost_click_through(hwnd_from_raw(hwnd.0 as isize), effective)
+                .map_err(AppError::from)?;
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (&app, effective);
 
     Ok(())
 }

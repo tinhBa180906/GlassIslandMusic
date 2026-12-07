@@ -244,7 +244,9 @@ pub fn spawn_hit_test_worker(
                             &snapshot,
                             HIT_TEST_MARGIN_LOGICAL_PX,
                         );
-                        let desired_click_through = !snapshot.needs_focus && !inside;
+                        let ghost_mode = runtime_flags.is_ghost_mode();
+                        let desired_click_through =
+                            ghost_mode || (!snapshot.needs_focus && !inside);
 
                         if desired_click_through != last_click_through {
                             match set_click_through(hwnd, desired_click_through) {

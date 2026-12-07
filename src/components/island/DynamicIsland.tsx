@@ -4,8 +4,13 @@ import { useDynamicTrackPalette } from "../../hooks/useDynamicTrackPalette";
 import { useIslandBounds } from "../../hooks/useIslandBounds";
 import { useLiveClock } from "../../hooks/useLiveClock";
 import { useLiveLyrics } from "../../hooks/useLiveLyrics";
+import { useNotchBehavior } from "../../hooks/useNotchBehavior";
 import { usePetTelemetry } from "../../hooks/usePetTelemetry";
-import { FFT_BAND_COUNT, subscribeFftChannel } from "../../ipc";
+import {
+  FFT_BAND_COUNT,
+  subscribeFftChannel,
+  windowSetDockedMode,
+} from "../../ipc";
 import {
   usePlaybackStore,
   useProductivityStore,
@@ -14,6 +19,7 @@ import {
   useWeatherStore,
 } from "../../store";
 import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
+import { computeNotchHoverIntentMs } from "../../utils/notchBehavior";
 import { shouldEnterIdlePetMode } from "../../utils/petMoodLogic";
 import { wmoCodeToVisual } from "../../utils/weatherLogic";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
@@ -25,6 +31,7 @@ import type {
   PointerState,
 } from "../glass/LiquidGlassRenderer";
 import { CompactView, type CompactLiveTimerBadge } from "./CompactView";
+import { DockedConcaveFillets } from "./DockedConcaveFillets";
 import { NotchCompanionLegs } from "./NotchCompanion";
 import {
   AUTO_COLLAPSE_MS,
@@ -47,6 +54,7 @@ export function DynamicIsland() {
   const collapseTimerRef = useRef<number | null>(null);
   const peekWakeTimerRef = useRef<number | null>(null);
   const idlePeekTimerRef = useRef<number | null>(null);
+  const hoverIntentTimerRef = useRef<number | null>(null);
   const fftBandsRef = useRef<Float32Array>(new Float32Array(FFT_BAND_COUNT));
   const hasLiveFftRef = useRef<boolean>(false);
 
@@ -56,6 +64,9 @@ export function DynamicIsland() {
   const themeMode = useUiStore((s) => s.themeMode);
   const petEnabled = useUiStore((s) => s.petEnabled);
   const waveEnabled = useUiStore((s) => s.waveEnabled);
+  const notchStyle = useUiStore((s) => s.notchStyle);
+  const smartAutoTuck = useUiStore((s) => s.smartAutoTuck);
+  const ghostClickThrough = useUiStore((s) => s.ghostClickThrough);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
   const liquidFrameReady = useUiStore((s) => s.liquidFrameReady);
@@ -93,6 +104,30 @@ export function DynamicIsland() {
 
   const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
+  const [pointerDownInsideIsland, setPointerDownInsideIsland] = useState(false);
+
+  const isDocked = notchStyle === "docked";
+
+  // Sync Win32 Island HWND top anchor (`y = 0` when docked, restored `top_margin_px` when floating)
+  useEffect(() => {
+    void windowSetDockedMode(isDocked).catch(() => {});
+  }, [isDocked]);
+
+  // Clear internal pointer-down guard reliably on window pointerup / blur
+  useEffect(() => {
+    if (!pointerDownInsideIsland) {
+      return;
+    }
+    const reset = () => setPointerDownInsideIsland(false);
+    window.addEventListener("pointerup", reset);
+    window.addEventListener("pointercancel", reset);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("pointerup", reset);
+      window.removeEventListener("pointercancel", reset);
+      window.removeEventListener("blur", reset);
+    };
+  }, [pointerDownInsideIsland]);
 
   useEffect(() => {
     if (!todosHydrated) {
@@ -146,39 +181,73 @@ export function DynamicIsland() {
     liveLyricsMode && (islandState === "COMPACT" || islandState === "EXPANDED"),
   );
 
+  const hasActiveToast = Boolean(splitActivity || systemNotice);
+  const notchBehavior = useNotchBehavior({
+    notchStyle,
+    smartAutoTuck,
+    ghostClickThrough,
+    islandState,
+    isHovered,
+    hasActiveToast,
+    pointerDownInsideIsland,
+  });
+  const { isTucked, isGhostDodge } = notchBehavior;
+
   const isPetIdleMode = shouldEnterIdlePetMode({
     isPlaying,
     islandState,
     isHovered,
     petEnabled,
-    hasActiveToast: Boolean(splitActivity || systemNotice),
+    hasActiveToast,
   });
-  const petTelemetry = usePetTelemetry(isPetIdleMode);
+  const petTelemetry = usePetTelemetry(
+    isPetIdleMode && !isTucked && !isGhostDodge,
+  );
 
   const showingCompactLyricTicker =
     islandState === "COMPACT" &&
+    !isTucked &&
     liveLyricsMode &&
     snapshot.status === "PLAYING" &&
     Boolean(liveLyrics.activeLine) &&
     !systemNotice;
 
   const baseDims = ISLAND_DIMENSIONS[islandState];
+  const compactHeight = isDocked ? 32 : 38;
+  const compactRadius = isDocked ? 20 : 19;
+  const expandedRadius = isDocked ? 26 : 28;
   const dims =
     islandState === "EXPANDED" && liveLyricsMode
-      ? { width: 544, height: 162, borderRadius: 28 }
-      : isPetIdleMode
-        ? { width: 172, height: 38, borderRadius: 19 }
-        : showingCompactLyricTicker
-          ? { width: 400, height: 38, borderRadius: 19 }
-          : islandState === "COMPACT" && compactTimerBadge
-            ? { width: 326, height: 38, borderRadius: 19 }
-            : islandState === "COMPACT" && weatherCompactBadge
-              ? { width: 296, height: 38, borderRadius: 19 }
-              : islandState === "COMPACT"
-                ? { width: 256, height: 38, borderRadius: 19 }
-                : islandState === "EXPANDED"
-                  ? { width: 420, height: 184, borderRadius: 28 }
-                  : baseDims;
+      ? { width: 544, height: 162, borderRadius: expandedRadius }
+      : isTucked
+        ? { width: 132, height: 10, borderRadius: 9 }
+        : isPetIdleMode
+          ? { width: 172, height: compactHeight, borderRadius: compactRadius }
+          : showingCompactLyricTicker
+            ? { width: 400, height: compactHeight, borderRadius: compactRadius }
+            : islandState === "COMPACT" && compactTimerBadge
+              ? {
+                  width: 326,
+                  height: compactHeight,
+                  borderRadius: compactRadius,
+                }
+              : islandState === "COMPACT" && weatherCompactBadge
+                ? {
+                    width: 296,
+                    height: compactHeight,
+                    borderRadius: compactRadius,
+                  }
+                : islandState === "COMPACT"
+                  ? {
+                      width: 256,
+                      height: compactHeight,
+                      borderRadius: compactRadius,
+                    }
+                  : islandState === "EXPANDED"
+                    ? { width: 420, height: 184, borderRadius: expandedRadius }
+                    : isDocked && islandState === "EXTENDED"
+                      ? { ...baseDims, borderRadius: 26 }
+                      : baseDims;
 
   // Zero-re-render refs synced at 60 FPS into WebGL2 LiquidGlassCanvas
   const pillGeometryRef = useRef<PillGeometry>({
@@ -229,7 +298,7 @@ export function DynamicIsland() {
     }
     const rect = el.getBoundingClientRect();
     const computedRadius = Number.parseFloat(
-      window.getComputedStyle(el).borderTopLeftRadius,
+      window.getComputedStyle(el).borderBottomLeftRadius,
     );
     const geom = pillGeometryRef.current;
     geom.centerX = rect.left + rect.width * 0.5;
@@ -268,16 +337,24 @@ export function DynamicIsland() {
     }
   }, []);
 
+  const clearHoverIntentTimer = useCallback(() => {
+    if (hoverIntentTimerRef.current !== null) {
+      window.clearTimeout(hoverIntentTimerRef.current);
+      hoverIntentTimerRef.current = null;
+    }
+  }, []);
+
   // Cleanup all timers on unmount
   useEffect(() => {
     return () => {
       clearCollapseTimer();
       clearPeekWakeTimer();
+      clearHoverIntentTimer();
       if (idlePeekTimerRef.current !== null) {
         window.clearTimeout(idlePeekTimerRef.current);
       }
     };
-  }, [clearCollapseTimer, clearPeekWakeTimer]);
+  }, [clearCollapseTimer, clearPeekWakeTimer, clearHoverIntentTimer]);
 
   // Single shared FFT Binary Channel subscription writing strictly into refs (zero React re-renders)
   useEffect(() => {
@@ -363,13 +440,22 @@ export function DynamicIsland() {
   const handlePointerEnter = () => {
     setIsHovered(true);
     clearCollapseTimer();
+    clearHoverIntentTimer();
     if (islandState === "PEEK") {
       clearPeekWakeTimer();
       peekWakeTimerRef.current = window.setTimeout(() => {
         setIslandState("COMPACT");
       }, PEEK_WAKE_HOVER_MS);
     } else if (islandState === "COMPACT") {
-      setIslandState("EXPANDED");
+      const hoverDelayMs = computeNotchHoverIntentMs(notchStyle);
+      if (hoverDelayMs > 0) {
+        hoverIntentTimerRef.current = window.setTimeout(() => {
+          hoverIntentTimerRef.current = null;
+          setIslandState("EXPANDED");
+        }, hoverDelayMs);
+      } else {
+        setIslandState("EXPANDED");
+      }
     }
   };
 
@@ -383,6 +469,7 @@ export function DynamicIsland() {
     setIsHovered(false);
     pointerRef.current.active = false;
     clearPeekWakeTimer();
+    clearHoverIntentTimer();
     if (isSearchFocused) {
       return;
     }
@@ -462,6 +549,7 @@ export function DynamicIsland() {
     <>
       <LiquidGlassCanvas
         enabled={!ecoModeActive}
+        dimmed={isGhostDodge}
         geometryRef={pillGeometryRef}
         splitGeometryRef={splitGeometryRef}
         pointerRef={pointerRef}
@@ -482,11 +570,16 @@ export function DynamicIsland() {
         onPointerEnter={handlePointerEnter}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
-        className={
+        onPointerDown={() => setPointerDownInsideIsland(true)}
+        style={{
+          opacity: isGhostDodge ? 0.14 : 1,
+          transition: "opacity 150ms ease",
+        }}
+        className={`${
           islandState === "PEEK"
             ? "relative z-10 flex h-[16px] w-[112px] items-start justify-center pt-[2px]"
             : "relative z-10 inline-flex items-start justify-center"
-        }
+        } ${isGhostDodge ? "pointer-events-none" : ""}`}
       >
         <motion.div
           ref={pillRef}
@@ -494,9 +587,16 @@ export function DynamicIsland() {
           animate={{
             width: dims.width,
             height: dims.height,
-            borderRadius: dims.borderRadius,
+            borderTopLeftRadius: isDocked ? 0 : dims.borderRadius,
+            borderTopRightRadius: isDocked ? 0 : dims.borderRadius,
+            borderBottomLeftRadius: dims.borderRadius,
+            borderBottomRightRadius: dims.borderRadius,
           }}
-          transition={ISLAND_SPRING}
+          transition={
+            isTucked
+              ? { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+              : ISLAND_SPRING
+          }
           onUpdate={() => {
             syncPillGeometry();
             scheduleBoundsSync();
@@ -507,10 +607,22 @@ export function DynamicIsland() {
           }}
           className="relative"
         >
+          <DockedConcaveFillets
+            visible={
+              isDocked &&
+              !isTucked &&
+              !isGhostDodge &&
+              islandState !== "PEEK"
+            }
+            themeMode={themeMode}
+            transparentSurface={showLiquidSurface}
+          />
+
           <EcoGlassLayer
             dominantColor={palette.primary}
             accentColor={palette.secondary}
             borderRadius={dims.borderRadius}
+            docked={isDocked}
             isPeek={islandState === "PEEK"}
             transparentSurface={showLiquidSurface}
             themeMode={themeMode}
@@ -530,6 +642,7 @@ export function DynamicIsland() {
                 weatherBadge={weatherCompactBadge}
                 petEnabled={petEnabled}
                 isPetIdleMode={isPetIdleMode}
+                isTucked={isTucked}
                 petTelemetry={petTelemetry}
                 isHovered={isHovered}
                 themeMode={themeMode}
@@ -541,7 +654,10 @@ export function DynamicIsland() {
                 systemNotice={systemNotice}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
-                onExpand={() => setIslandState("EXPANDED")}
+                onExpand={() => {
+                  clearHoverIntentTimer();
+                  setIslandState("EXPANDED");
+                }}
                 onOpenTimer={() => {
                   if (compactTimerBadge) {
                     setTimerToolTab(compactTimerBadge.kind);
@@ -626,7 +742,7 @@ export function DynamicIsland() {
           </EcoGlassLayer>
 
           <LiquidWaveEdge
-            enabled={waveEnabled && islandState !== "PEEK"}
+            enabled={waveEnabled && islandState !== "PEEK" && !isTucked}
             isPlaying={isPlaying}
             isHovered={isHovered}
             isToastActive={Boolean(splitActivity || systemNotice)}
@@ -643,6 +759,7 @@ export function DynamicIsland() {
             visible={
               petEnabled &&
               islandState === "COMPACT" &&
+              !isTucked &&
               (isPlaying || isHovered)
             }
             accentColor={palette.primary}

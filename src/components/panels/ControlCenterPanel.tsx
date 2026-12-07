@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Bluetooth,
   Cat,
+  LayoutPanelTop,
   Lock,
   Monitor,
   MonitorOff,
@@ -25,6 +26,7 @@ import {
   systemVolumeGet,
   systemVolumeSet,
   systemVolumeToggleMute,
+  windowSetDockedMode,
 } from "../../ipc";
 import { useUiStore } from "../../store";
 import type { SystemVolumeState } from "../../types";
@@ -45,10 +47,12 @@ export function ControlCenterPanel({ primaryColor }: ControlCenterPanelProps) {
   const themeMode = useUiStore((s) => s.themeMode);
   const waveEnabled = useUiStore((s) => s.waveEnabled);
   const petEnabled = useUiStore((s) => s.petEnabled);
+  const notchStyle = useUiStore((s) => s.notchStyle);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
   const toggleThemeMode = useUiStore((s) => s.toggleThemeMode);
   const toggleWaveEnabled = useUiStore((s) => s.toggleWaveEnabled);
   const togglePetEnabled = useUiStore((s) => s.togglePetEnabled);
+  const toggleNotchStyle = useUiStore((s) => s.toggleNotchStyle);
   const setEcoModeActive = useUiStore((s) => s.setEcoModeActive);
 
   const [vol, setVol] = useState<SystemVolumeState>({
@@ -89,6 +93,12 @@ export function ControlCenterPanel({ primaryColor }: ControlCenterPanelProps) {
     const nextEco = !ecoModeActive;
     setEcoModeActive(nextEco);
     void setGlassMode(nextEco ? "ECO" : "AUTO").catch(() => {});
+  };
+
+  const handleToggleNotchStyle = () => {
+    const nextDocked = notchStyle !== "docked";
+    toggleNotchStyle();
+    void windowSetDockedMode(nextDocked).catch(() => {});
   };
 
   return (
@@ -232,6 +242,18 @@ export function ControlCenterPanel({ primaryColor }: ControlCenterPanelProps) {
         >
           <Cat className="h-3 w-3" />
           <span>Pet</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleToggleNotchStyle}
+          className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[10px] font-medium ${
+            notchStyle === "docked"
+              ? "bg-white/18 text-white"
+              : "bg-white/10 text-white/90 hover:bg-white/18"
+          }`}
+        >
+          <LayoutPanelTop className="h-3 w-3" />
+          <span>{notchStyle === "docked" ? "Docked" : "Floating"}</span>
         </button>
         <button
           type="button"

@@ -1,5 +1,13 @@
-import { Monitor, Moon, RefreshCw, Sparkles, Sun } from "lucide-react";
-import { useSettingsStore, useUiStore } from "../../store";
+import {
+  LayoutPanelTop,
+  Monitor,
+  Moon,
+  RefreshCw,
+  Sparkles,
+  Sun,
+} from "lucide-react";
+import { windowSetDockedMode } from "../../ipc";
+import { useSettingsStore, useUiStore, type NotchStyle } from "../../store";
 import type { GlassMode } from "../../types";
 
 const GLASS_MODES: ReadonlyArray<{
@@ -39,9 +47,22 @@ export function AppearanceTab() {
   const themeMode = useUiStore((s) => s.themeMode);
   const waveEnabled = useUiStore((s) => s.waveEnabled);
   const petEnabled = useUiStore((s) => s.petEnabled);
+  const notchStyle = useUiStore((s) => s.notchStyle);
+  const smartAutoTuck = useUiStore((s) => s.smartAutoTuck);
+  const ghostClickThrough = useUiStore((s) => s.ghostClickThrough);
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const toggleWaveEnabled = useUiStore((s) => s.toggleWaveEnabled);
   const togglePetEnabled = useUiStore((s) => s.togglePetEnabled);
+  const setNotchStyle = useUiStore((s) => s.setNotchStyle);
+  const setSmartAutoTuck = useUiStore((s) => s.setSmartAutoTuck);
+  const setGhostClickThrough = useUiStore((s) => s.setGhostClickThrough);
+
+  const isDocked = notchStyle === "docked";
+
+  const handleSelectNotchStyle = (next: NotchStyle) => {
+    setNotchStyle(next);
+    void windowSetDockedMode(next === "docked").catch(() => {});
+  };
 
   const glassMode = (settings["glass_mode"] ?? "AUTO").toUpperCase() as GlassMode;
   const topMarginPx = Number.parseInt(settings["top_margin_px"] ?? "8", 10) || 0;
@@ -169,23 +190,146 @@ export function AppearanceTab() {
         />
       </section>
 
-      {/* Top Margin Bespoke Range Slider */}
+      {/* Notch Style: Floating Pill vs Hardware-Style Docked Notch */}
       <section className="studio-card rounded-2xl p-4">
+        <div className="flex items-center gap-2">
+          <LayoutPanelTop className="h-4 w-4 text-sky-300" />
+          <div>
+            <h3 className="text-sm font-medium text-white">Notch Style</h3>
+            <p className="text-[11px] text-slate-400">
+              Choose between a floating glass pill or a top-bezel hardware notch.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => handleSelectNotchStyle("floating")}
+            className={`group flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-all ${
+              !isDocked
+                ? "border-violet-300/45 bg-white/[0.08] text-white shadow-[0_0_24px_-8px_rgba(139,92,246,0.55),inset_0_1px_0_rgba(255,255,255,0.16)]"
+                : "border-white/[0.07] bg-white/[0.02] text-slate-200 hover:border-white/15 hover:bg-white/[0.045]"
+            }`}
+          >
+            <div className="mb-2.5 flex h-12 w-full items-start justify-center rounded-lg border border-white/[0.07] bg-[#070B14] pt-2">
+              <svg
+                width="96"
+                height="24"
+                viewBox="0 0 96 24"
+                aria-hidden="true"
+              >
+                <rect
+                  x="14"
+                  y="3"
+                  width="68"
+                  height="16"
+                  rx="8"
+                  fill="#182034"
+                  stroke="rgba(255,255,255,0.22)"
+                  strokeWidth="1"
+                />
+                <circle cx="24" cy="11" r="4" fill="#38BDF8" />
+                <rect
+                  x="33"
+                  y="9.5"
+                  width="26"
+                  height="3"
+                  rx="1.5"
+                  fill="rgba(255,255,255,0.65)"
+                />
+                <circle cx="71" cy="11" r="2.2" fill="#8B5CF6" />
+              </svg>
+            </div>
+            <span className="text-xs font-semibold">Floating Pill</span>
+            <span className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
+              Rounded capsule floating cleanly below the top screen edge.
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectNotchStyle("docked")}
+            className={`group flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-all ${
+              isDocked
+                ? "border-sky-300/45 bg-white/[0.08] text-white shadow-[0_0_24px_-8px_rgba(56,189,248,0.55),inset_0_1px_0_rgba(255,255,255,0.16)]"
+                : "border-white/[0.07] bg-white/[0.02] text-slate-200 hover:border-white/15 hover:bg-white/[0.045]"
+            }`}
+          >
+            <div className="mb-2.5 flex h-12 w-full items-start justify-center rounded-lg border border-white/[0.07] bg-[#070B14]">
+              <svg
+                width="96"
+                height="24"
+                viewBox="0 0 96 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M8 0 H88 A6 6 0 0 0 82 6 V10 A8 8 0 0 1 74 18 H22 A8 8 0 0 1 14 10 V6 A6 6 0 0 0 8 0 Z"
+                  fill="#182034"
+                  stroke="rgba(255,255,255,0.18)"
+                  strokeWidth="0.9"
+                />
+                <circle cx="25" cy="9" r="3.5" fill="#38BDF8" />
+                <rect
+                  x="34"
+                  y="7.5"
+                  width="26"
+                  height="3"
+                  rx="1.5"
+                  fill="rgba(255,255,255,0.7)"
+                />
+                <circle cx="71" cy="9" r="2.2" fill="#8B5CF6" />
+              </svg>
+            </div>
+            <span className="text-xs font-semibold">Docked Notch</span>
+            <span className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
+              Flush at 0 px with concave fillets &amp; Win11-matched height.
+            </span>
+          </button>
+        </div>
+
+        <div className="mt-3.5 flex flex-col divide-y divide-white/[0.07] rounded-xl border border-white/[0.06] bg-white/[0.02]">
+          {isDocked && (
+            <ToggleRow
+              title="Smart Auto-Tuck on Maximized Apps"
+              description="Tucks into a slim 10 px hardware edge bar above maximized Chrome, VS Code, or apps."
+              checked={smartAutoTuck}
+              onChange={setSmartAutoTuck}
+            />
+          )}
+          <ToggleRow
+            title="Ghost Click-Through (Hold Alt / Drag)"
+            description="Fades the Island and passes clicks straight through while holding Alt or dragging windows."
+            checked={ghostClickThrough}
+            onChange={setGhostClickThrough}
+          />
+        </div>
+      </section>
+
+      {/* Top Margin Bespoke Range Slider */}
+      <section
+        className={`studio-card rounded-2xl p-4 transition-opacity ${
+          isDocked ? "opacity-55" : ""
+        }`}
+      >
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-sm font-medium text-white">Top Screen Margin</h3>
             <p className="text-[11px] text-slate-400">
-              Vertical breathing space from the top bezel of your selected display.
+              {isDocked
+                ? "Anchored flush at 0 px in Docked Notch mode"
+                : "Vertical breathing space from the top bezel of your selected display."}
             </p>
           </div>
           <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 font-mono text-xs font-semibold text-violet-200">
-            {clampedMargin} px
+            {isDocked ? "0 px" : `${clampedMargin} px`}
           </span>
         </div>
         <input
           type="range"
           min={0}
           max={32}
+          disabled={isDocked}
           value={clampedMargin}
           aria-label="Top screen margin in pixels"
           onChange={(e) =>
@@ -194,7 +338,7 @@ export function AppearanceTab() {
           style={{
             background: `linear-gradient(90deg, #8B5CF6 0%, #38BDF8 ${marginPct}%, rgba(255,255,255,0.12) ${marginPct}%, rgba(255,255,255,0.12) 100%)`,
           }}
-          className="studio-range mt-4 w-full cursor-pointer"
+          className="studio-range mt-4 w-full cursor-pointer disabled:cursor-not-allowed"
         />
       </section>
 

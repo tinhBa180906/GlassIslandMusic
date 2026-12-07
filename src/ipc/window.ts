@@ -16,6 +16,18 @@ export async function updateIslandBounds(bounds: IslandBounds): Promise<void> {
   });
 }
 
+export async function windowSetDockedMode(docked: boolean): Promise<void> {
+  return invokeCommand<void, { docked: boolean }>("window_set_docked_mode", {
+    docked,
+  });
+}
+
+export async function windowSetGhostMode(enabled: boolean): Promise<void> {
+  return invokeCommand<void, { enabled: boolean }>("window_set_ghost_mode", {
+    enabled,
+  });
+}
+
 export async function setGlassMode(mode: GlassMode): Promise<SetGlassModeResponse> {
   return invokeCommand<SetGlassModeResponse, Record<string, unknown>>(
     "set_glass_mode",

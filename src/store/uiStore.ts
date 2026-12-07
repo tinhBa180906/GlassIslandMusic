@@ -7,6 +7,7 @@ import {
 
 export type VisibleIslandState = "PEEK" | "COMPACT" | "EXPANDED" | "EXTENDED";
 export type ThemeMode = "dark" | "light";
+export type NotchStyle = "floating" | "docked";
 export type IslandPanelTab =
   | "SEARCH"
   | "LYRICS"
@@ -40,6 +41,9 @@ function isInputCapablePanel(panel: IslandPanelTab): boolean {
 const THEME_STORAGE_KEY = "glassisland.ui.theme.v1";
 const PET_STORAGE_KEY = "glassisland.ui.pet.v1";
 const WAVE_STORAGE_KEY = "glassisland.ui.wave.v1";
+const NOTCH_STYLE_STORAGE_KEY = "glassisland.ui.notch_style.v1";
+const AUTO_TUCK_STORAGE_KEY = "glassisland.ui.smart_auto_tuck.v1";
+const GHOST_CLICK_STORAGE_KEY = "glassisland.ui.ghost_click_through.v1";
 
 function loadStoredTheme(): ThemeMode {
   try {
@@ -48,6 +52,16 @@ function loadStoredTheme(): ThemeMode {
       : "dark";
   } catch {
     return "dark";
+  }
+}
+
+function loadStoredNotchStyle(): NotchStyle {
+  try {
+    return window.localStorage.getItem(NOTCH_STYLE_STORAGE_KEY) === "docked"
+      ? "docked"
+      : "floating";
+  } catch {
+    return "floating";
   }
 }
 
@@ -80,6 +94,9 @@ interface UiStoreState {
   themeMode: ThemeMode;
   petEnabled: boolean;
   waveEnabled: boolean;
+  notchStyle: NotchStyle;
+  smartAutoTuck: boolean;
+  ghostClickThrough: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
   liquidFrameReady: boolean;
@@ -95,6 +112,10 @@ interface UiStoreState {
   setThemeMode: (mode: ThemeMode) => void;
   togglePetEnabled: () => void;
   toggleWaveEnabled: () => void;
+  setNotchStyle: (style: NotchStyle) => void;
+  toggleNotchStyle: () => void;
+  setSmartAutoTuck: (enabled: boolean) => void;
+  setGhostClickThrough: (enabled: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
   setLiquidFrameReady: (ready: boolean) => void;
@@ -110,6 +131,9 @@ export const useUiStore = create<UiStoreState>((set) => ({
   themeMode: loadStoredTheme(),
   petEnabled: loadStoredBool(PET_STORAGE_KEY, true),
   waveEnabled: loadStoredBool(WAVE_STORAGE_KEY, true),
+  notchStyle: loadStoredNotchStyle(),
+  smartAutoTuck: loadStoredBool(AUTO_TUCK_STORAGE_KEY, true),
+  ghostClickThrough: loadStoredBool(GHOST_CLICK_STORAGE_KEY, true),
   isSearchFocused: false,
   ecoModeActive: false,
   liquidFrameReady: false,
@@ -168,6 +192,29 @@ export const useUiStore = create<UiStoreState>((set) => ({
       return { waveEnabled: next };
     }),
 
+  setNotchStyle: (notchStyle) => {
+    persistStorage(NOTCH_STYLE_STORAGE_KEY, notchStyle);
+    set({ notchStyle });
+  },
+
+  toggleNotchStyle: () =>
+    set((state) => {
+      const next: NotchStyle =
+        state.notchStyle === "docked" ? "floating" : "docked";
+      persistStorage(NOTCH_STYLE_STORAGE_KEY, next);
+      return { notchStyle: next };
+    }),
+
+  setSmartAutoTuck: (smartAutoTuck) => {
+    persistStorage(AUTO_TUCK_STORAGE_KEY, String(smartAutoTuck));
+    set({ smartAutoTuck });
+  },
+
+  setGhostClickThrough: (ghostClickThrough) => {
+    persistStorage(GHOST_CLICK_STORAGE_KEY, String(ghostClickThrough));
+    set({ ghostClickThrough });
+  },
+
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
   setEcoModeActive: (ecoModeActive) =>
     set((state) => ({
@@ -220,3 +267,34 @@ export const useUiStore = create<UiStoreState>((set) => ({
     });
   },
 }));
+
+// Cross-window live sync between Settings and Island windows via localStorage `storage` events
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (!event.key) return;
+    switch (event.key) {
+      case THEME_STORAGE_KEY:
+        useUiStore.setState({
+          themeMode: event.newValue === "light" ? "light" : "dark",
+        });
+        break;
+      case PET_STORAGE_KEY:
+        useUiStore.setState({ petEnabled: event.newValue !== "false" });
+        break;
+      case WAVE_STORAGE_KEY:
+        useUiStore.setState({ waveEnabled: event.newValue !== "false" });
+        break;
+      case NOTCH_STYLE_STORAGE_KEY:
+        useUiStore.setState({
+          notchStyle: event.newValue === "docked" ? "docked" : "floating",
+        });
+        break;
+      case AUTO_TUCK_STORAGE_KEY:
+        useUiStore.setState({ smartAutoTuck: event.newValue !== "false" });
+        break;
+      case GHOST_CLICK_STORAGE_KEY:
+        useUiStore.setState({ ghostClickThrough: event.newValue !== "false" });
+        break;
+    }
+  });
+}

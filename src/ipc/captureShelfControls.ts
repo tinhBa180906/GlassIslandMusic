@@ -100,3 +100,14 @@ export interface PetTelemetry {
 export function systemGetPetTelemetry(): Promise<PetTelemetry> {
   return invokeCommand<PetTelemetry>("system_get_pet_telemetry");
 }
+
+export interface NotchEnvironment {
+  foreground_maximized: boolean;
+  alt_held: boolean;
+  left_button_held: boolean;
+  cursor_at_top_reveal: boolean;
+}
+
+export function systemGetNotchEnvironment(): Promise<NotchEnvironment> {
+  return invokeCommand<NotchEnvironment>("system_get_notch_environment");
+}

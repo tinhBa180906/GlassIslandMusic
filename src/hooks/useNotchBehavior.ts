@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  systemGetNotchEnvironment,
+  windowSetGhostMode,
+  type NotchEnvironment,
+} from "../ipc";
+import type { NotchStyle, VisibleIslandState } from "../store";
+import {
+  shouldActivateGhostDodge,
+  shouldAutoTuckNotch,
+} from "../utils/notchBehavior";
+
+const NOTCH_ENV_POLL_MS = 120;
+
+interface UseNotchBehaviorOptions {
+  notchStyle: NotchStyle;
+  smartAutoTuck: boolean;
+  ghostClickThrough: boolean;
+  islandState: VisibleIslandState;
+  isHovered: boolean;
+  hasActiveToast: boolean;
+  pointerDownInsideIsland: boolean;
+}
+
+export interface NotchBehaviorState {
+  isTucked: boolean;
+  isGhostDodge: boolean;
+  cursorAtTopReveal: boolean;
+  foregroundMaximized: boolean;
+}
+
+const DEFAULT_ENV: NotchEnvironment = {
+  foreground_maximized: false,
+  alt_held: false,
+  left_button_held: false,
+  cursor_at_top_reveal: false,
+};
+
+/**
+ * Zero-waste Win32 Notch Environment polling hook (`120ms`).
+ * - Polls `system_get_notch_environment()` ONLY when
+ *   `islandState === "COMPACT" && (notchStyle === "docked" || ghostClickThrough)`.
+ * - Syncs Win32 `window_set_ghost_mode` with deduplication and always resets to `false`
+ *   when leaving COMPACT or unmounting.
+ */
+export function useNotchBehavior({
+  notchStyle,
+  smartAutoTuck,
+  ghostClickThrough,
+  islandState,
+  isHovered,
+  hasActiveToast,
+  pointerDownInsideIsland,
+}: UseNotchBehaviorOptions): NotchBehaviorState {
+  const [env, setEnv] = useState<NotchEnvironment>(DEFAULT_ENV);
+  const [altHeldMs, setAltHeldMs] = useState(0);
+  const altHeldSinceRef = useRef<number | null>(null);
+  const lastGhostSyncedRef = useRef<boolean>(false);
+
+  const shouldPoll =
+    islandState === "COMPACT" && (notchStyle === "docked" || ghostClickThrough);
+
+  useEffect(() => {
+    if (!shouldPoll) {
+      altHeldSinceRef.current = null;
+      setAltHeldMs(0);
+      setEnv(DEFAULT_ENV);
+      return;
+    }
+
+    let cancelled = false;
+    let inFlight = false;
+
+    const poll = () => {
+      if (inFlight) {
+        return;
+      }
+      inFlight = true;
+      void systemGetNotchEnvironment()
+        .then((next) => {
+          if (cancelled) {
+            return;
+          }
+          const now = Date.now();
+          if (next.alt_held) {
+            if (altHeldSinceRef.current === null) {
+              altHeldSinceRef.current = now;
+            }
+            setAltHeldMs(now - altHeldSinceRef.current);
+          } else {
+            altHeldSinceRef.current = null;
+            setAltHeldMs(0);
+          }
+          setEnv(next);
+        })
+        .catch(() => {
+          // Non-Tauri browser preview
+        })
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+
+    poll();
+    const id = window.setInterval(poll, NOTCH_ENV_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [shouldPoll]);
+
+  const isGhostDodge = shouldActivateGhostDodge({
+    ghostClickThrough,
+    islandState,
+    altHeldMs,
+    leftButtonHeld: env.left_button_held,
+    pointerDownInsideIsland,
+  });
+
+  const isTucked = shouldAutoTuckNotch({
+    notchStyle,
+    smartAutoTuck,
+    islandState,
+    foregroundMaximized: env.foreground_maximized,
+    isHovered,
+    cursorAtTopReveal: env.cursor_at_top_reveal,
+    hasActiveToast,
+    isGhostDodge,
+  });
+
+  // Deduplicated Win32 ghost click-through sync
+  useEffect(() => {
+    if (lastGhostSyncedRef.current === isGhostDodge) {
+      return;
+    }
+    lastGhostSyncedRef.current = isGhostDodge;
+    void windowSetGhostMode(isGhostDodge).catch(() => {});
+  }, [isGhostDodge]);
+
+  // Always reset Win32 ghost mode on unmount
+  useEffect(() => {
+    return () => {
+      if (lastGhostSyncedRef.current) {
+        lastGhostSyncedRef.current = false;
+        void windowSetGhostMode(false).catch(() => {});
+      }
+    };
+  }, []);
+
+  return {
+    isTucked,
+    isGhostDodge,
+    cursorAtTopReveal: env.cursor_at_top_reveal,
+    foregroundMaximized: env.foreground_maximized,
+  };
+}

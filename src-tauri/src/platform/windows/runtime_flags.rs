@@ -10,6 +10,7 @@ pub struct PlatformRuntimeFlags {
     is_session_locked: AtomicBool,
     is_display_off: AtomicBool,
     is_battery_saver: AtomicBool,
+    is_ghost_mode: AtomicBool,
 }
 
 impl Default for PlatformRuntimeFlags {
@@ -27,6 +28,7 @@ impl PlatformRuntimeFlags {
             is_session_locked: AtomicBool::new(false),
             is_display_off: AtomicBool::new(false),
             is_battery_saver: AtomicBool::new(false),
+            is_ghost_mode: AtomicBool::new(false),
         }
     }
 
@@ -77,6 +79,14 @@ impl PlatformRuntimeFlags {
 
     pub fn is_battery_saver(&self) -> bool {
         self.is_battery_saver.load(Ordering::Acquire)
+    }
+
+    pub fn set_ghost_mode(&self, active: bool) {
+        self.is_ghost_mode.store(active, Ordering::Release);
+    }
+
+    pub fn is_ghost_mode(&self) -> bool {
+        self.is_ghost_mode.load(Ordering::Acquire)
     }
 
     /// Returns `true` whenever the Island window must remain hidden and hit-testing should pause.

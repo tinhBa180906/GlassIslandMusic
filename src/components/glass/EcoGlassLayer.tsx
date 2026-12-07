@@ -4,6 +4,7 @@ interface EcoGlassLayerProps {
   dominantColor: string;
   accentColor: string;
   borderRadius: number;
+  docked?: boolean;
   isPeek?: boolean;
   transparentSurface?: boolean;
   themeMode?: "dark" | "light";
@@ -21,6 +22,7 @@ export function EcoGlassLayer({
   dominantColor,
   accentColor,
   borderRadius,
+  docked = false,
   isPeek = false,
   transparentSurface = false,
   themeMode = "dark",
@@ -73,7 +75,9 @@ export function EcoGlassLayer({
     }
   };
 
-  const radiusStyle = `${borderRadius}px`;
+  const radiusStyle = docked
+    ? `0px 0px ${borderRadius}px ${borderRadius}px`
+    : `${borderRadius}px`;
   const isLight = themeMode === "light";
   const themeClass = isLight ? "island-theme-light" : "island-theme-dark";
 
@@ -111,8 +115,8 @@ export function EcoGlassLayer({
             }}
           />
         )}
-        {/* Prismatic top-edge glass specular highlight */}
-        {!isPeek && (
+        {/* Prismatic top-edge glass specular highlight (floating mode only) */}
+        {!isPeek && !docked && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-4 top-0 h-[1px]"
@@ -166,7 +170,7 @@ export function EcoGlassLayer({
           }}
         />
       )}
-      {!isPeek && (
+      {!isPeek && !docked && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-4 top-0 h-[1px]"
@@ -187,6 +191,7 @@ export function EcoGlassLayer({
           border: isLight
             ? "1px solid rgba(15, 23, 42, 0.12)"
             : "1px solid rgba(255, 255, 255, 0.16)",
+          borderTop: docked ? "none" : undefined,
         }}
       />
 

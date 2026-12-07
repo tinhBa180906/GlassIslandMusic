@@ -25,6 +25,14 @@ pub struct PetTelemetry {
     pub idle_ms: u64,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NotchEnvironment {
+    pub foreground_maximized: bool,
+    pub alt_held: bool,
+    pub left_button_held: bool,
+    pub cursor_at_top_reveal: bool,
+}
+
 const ALLOWED_MS_SETTINGS_URIS: &[&str] = &[
     "ms-settings:network-wifi",
     "ms-settings:bluetooth",
@@ -627,6 +635,129 @@ pub fn get_pet_telemetry(_hwnd_raw: isize) -> PetTelemetry {
     }
 }
 
+/// Returns `true` for Windows Desktop / Taskbar shell window classes that must never
+/// trigger Smart Auto-Tuck.
+pub fn is_desktop_shell_class(class_name: &str) -> bool {
+    matches!(
+        class_name.trim(),
+        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+    )
+}
+
+/// Returns `true` when the cursor touches the top `8px` reveal band within the centered
+/// `240px` (`±120px`) horizontal notch zone of the Island window rect.
+pub fn is_cursor_in_top_reveal_zone(
+    cursor_x: i32,
+    cursor_y: i32,
+    rect_left: i32,
+    rect_top: i32,
+    rect_right: i32,
+) -> bool {
+    let center_x = (rect_left + rect_right) / 2;
+    cursor_y >= rect_top - 4 && cursor_y <= rect_top + 8 && (cursor_x - center_x).abs() <= 120
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_notch_environment(island_hwnd_raw: isize) -> NotchEnvironment {
+    type GetForegroundWindowFn = unsafe extern "system" fn() -> HWND;
+    type IsZoomedFn = unsafe extern "system" fn(HWND) -> i32;
+    type GetClassNameWFn = unsafe extern "system" fn(HWND, *mut u16, i32) -> i32;
+    type GetAsyncKeyStateFn = unsafe extern "system" fn(i32) -> i16;
+    type GetCursorPosFn = unsafe extern "system" fn(*mut WinPoint) -> i32;
+    type GetWindowRectFn = unsafe extern "system" fn(HWND, *mut WinRect) -> i32;
+
+    const VK_LBUTTON: i32 = 0x01;
+    const VK_MENU: i32 = 0x12;
+
+    // SAFETY: All queried `user32.dll` procedures (`GetForegroundWindow`, `IsZoomed`,
+    // `GetClassNameW`, `GetAsyncKeyState`, `GetCursorPos`, `GetWindowRect`) are read-only
+    // Win32 queries operating on stack-allocated POD buffers.
+    unsafe {
+        let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else {
+            return NotchEnvironment {
+                foreground_maximized: false,
+                alt_held: false,
+                left_button_held: false,
+                cursor_at_top_reveal: false,
+            };
+        };
+
+        let mut foreground_maximized = false;
+        if let (Some(fg_addr), Some(zoomed_addr), Some(class_addr)) = (
+            GetProcAddress(user32, s!("GetForegroundWindow")),
+            GetProcAddress(user32, s!("IsZoomed")),
+            GetProcAddress(user32, s!("GetClassNameW")),
+        ) {
+            let get_fg: GetForegroundWindowFn = std::mem::transmute(fg_addr);
+            let is_zoomed: IsZoomedFn = std::mem::transmute(zoomed_addr);
+            let get_class_name: GetClassNameWFn = std::mem::transmute(class_addr);
+
+            let fg_hwnd = get_fg();
+            let fg_raw = fg_hwnd.0 as isize;
+            if fg_raw != 0 && fg_raw != island_hwnd_raw && is_zoomed(fg_hwnd) != 0 {
+                let mut buf = [0u16; 128];
+                let len = get_class_name(fg_hwnd, buf.as_mut_ptr(), buf.len() as i32);
+                let class_name = if len > 0 {
+                    String::from_utf16_lossy(&buf[..len as usize])
+                } else {
+                    String::new()
+                };
+                if !is_desktop_shell_class(&class_name) {
+                    foreground_maximized = true;
+                }
+            }
+        }
+
+        let (mut alt_held, mut left_button_held) = (false, false);
+        if let Some(key_addr) = GetProcAddress(user32, s!("GetAsyncKeyState")) {
+            let get_async_key_state: GetAsyncKeyStateFn = std::mem::transmute(key_addr);
+            alt_held = (get_async_key_state(VK_MENU) as u16 & 0x8000) != 0;
+            left_button_held = (get_async_key_state(VK_LBUTTON) as u16 & 0x8000) != 0;
+        }
+
+        let mut cursor_at_top_reveal = false;
+        if island_hwnd_raw != 0 {
+            if let (Some(cursor_addr), Some(rect_addr)) = (
+                GetProcAddress(user32, s!("GetCursorPos")),
+                GetProcAddress(user32, s!("GetWindowRect")),
+            ) {
+                let get_cursor_pos: GetCursorPosFn = std::mem::transmute(cursor_addr);
+                let get_window_rect: GetWindowRectFn = std::mem::transmute(rect_addr);
+                let mut pt = WinPoint { x: 0, y: 0 };
+                let mut rect = WinRect {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                };
+                if get_cursor_pos(&mut pt) != 0
+                    && get_window_rect(HWND(island_hwnd_raw as *mut c_void), &mut rect) != 0
+                {
+                    cursor_at_top_reveal =
+                        is_cursor_in_top_reveal_zone(pt.x, pt.y, rect.left, rect.top, rect.right);
+                }
+            }
+        }
+
+        NotchEnvironment {
+            foreground_maximized,
+            alt_held,
+            left_button_held,
+            cursor_at_top_reveal,
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn get_notch_environment(_island_hwnd_raw: isize) -> NotchEnvironment {
+    NotchEnvironment {
+        foreground_maximized: false,
+        alt_held: false,
+        left_button_held: false,
+        cursor_at_top_reveal: false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -662,5 +793,26 @@ mod tests {
         assert!(nx_zero.is_finite() && ny_zero.is_finite() && dist_zero.is_finite());
         assert!((nx_zero - 1.0).abs() < 1e-6);
         assert!((ny_zero - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn desktop_shell_classes_are_ignored_for_auto_tuck() {
+        assert!(is_desktop_shell_class("Progman"));
+        assert!(is_desktop_shell_class("WorkerW"));
+        assert!(is_desktop_shell_class("Shell_TrayWnd"));
+        assert!(is_desktop_shell_class("Shell_SecondaryTrayWnd"));
+        assert!(!is_desktop_shell_class("Chrome_WidgetWin_1"));
+        assert!(!is_desktop_shell_class("ApplicationFrameWindow"));
+    }
+
+    #[test]
+    fn top_reveal_zone_matches_centered_240px_band_at_top_edge() {
+        // Window rect spans x=[660..1260] => center = 960, reveal x=[840..1080], y=[0..8]
+        assert!(is_cursor_in_top_reveal_zone(960, 0, 660, 0, 1260));
+        assert!(is_cursor_in_top_reveal_zone(840, 8, 660, 0, 1260));
+        assert!(is_cursor_in_top_reveal_zone(1080, 4, 660, 0, 1260));
+        assert!(!is_cursor_in_top_reveal_zone(839, 4, 660, 0, 1260));
+        assert!(!is_cursor_in_top_reveal_zone(1081, 4, 660, 0, 1260));
+        assert!(!is_cursor_in_top_reveal_zone(960, 9, 660, 0, 1260));
     }
 }

@@ -22,6 +22,7 @@ export function IslandApp() {
   const setSystemNotice = useUiStore((s) => s.setSystemNotice);
   const setIslandState = useUiStore((s) => s.setIslandState);
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
+  const notchStyle = useUiStore((s) => s.notchStyle);
 
   const hydratePlayback = usePlaybackStore((s) => s.hydrate);
   const applySnapshot = usePlaybackStore((s) => s.applySnapshot);
@@ -163,7 +164,11 @@ export function IslandApp() {
   ]);
 
   return (
-    <div className="flex h-[360px] w-[600px] items-start justify-center overflow-hidden bg-transparent pt-[6px] select-none">
+    <div
+      className={`flex h-[360px] w-[600px] items-start justify-center overflow-hidden bg-transparent select-none ${
+        notchStyle === "docked" ? "pt-0" : "pt-[6px]"
+      }`}
+    >
       <DynamicIsland />
     </div>
   );

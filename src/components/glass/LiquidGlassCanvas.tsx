@@ -18,6 +18,7 @@ const LOGICAL_HEIGHT = 360;
 
 interface LiquidGlassCanvasProps {
   enabled: boolean;
+  dimmed?: boolean;
   geometryRef: RefObject<PillGeometry>;
   splitGeometryRef: RefObject<SplitBlobUniforms>;
   pointerRef: RefObject<PointerState>;
@@ -36,6 +37,7 @@ interface LiquidGlassCanvasProps {
  */
 export const LiquidGlassCanvas = memo(function LiquidGlassCanvas({
   enabled,
+  dimmed = false,
   geometryRef,
   splitGeometryRef,
   pointerRef,
@@ -222,6 +224,10 @@ export const LiquidGlassCanvas = memo(function LiquidGlassCanvas({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
+      style={{
+        opacity: dimmed ? 0.14 : 1,
+        transition: "opacity 150ms ease",
+      }}
       className="pointer-events-none fixed inset-0 z-0 h-[360px] w-[600px]"
     />
   );
