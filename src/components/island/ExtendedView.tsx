@@ -1,17 +1,23 @@
 import {
   Calendar,
+  Cat,
   CheckSquare,
   ChevronUp,
+  CloudSun,
   ListMusic,
   Mic2,
+  Moon,
   Pause,
   Play,
   Search,
+  Settings,
   SkipBack,
   SkipForward,
+  Sun,
   Timer,
 } from "lucide-react";
-import type { IslandPanelTab } from "../../store";
+import { openSettings } from "../../ipc";
+import type { IslandPanelTab, ThemeMode } from "../../store";
 import type { PlaybackSnapshot } from "../../types";
 import { CalendarPanel } from "../panels/CalendarPanel";
 import { QueuePanel } from "../panels/QueuePanel";
@@ -19,6 +25,7 @@ import { QuickSearchPanel } from "../panels/QuickSearchPanel";
 import { SyncedLyricsPanel } from "../panels/SyncedLyricsPanel";
 import { TimerPanel } from "../panels/TimerPanel";
 import { TodoPanel } from "../panels/TodoPanel";
+import { WeatherPanel } from "../panels/WeatherPanel";
 import { SourceBadge } from "../player/SourceBadge";
 import { InlineSplitPillBadge } from "./SplitPill";
 import type { SplitActivityEvent } from "./splitPillLogic";
@@ -31,8 +38,12 @@ interface ExtendedViewProps {
   secondaryColor: string;
   hasIncompleteTodos: boolean;
   hasRunningTimer: boolean;
+  themeMode: ThemeMode;
+  petEnabled: boolean;
   splitActivity?: SplitActivityEvent | null;
   onSelectPanel: (panel: IslandPanelTab) => void;
+  onToggleThemeMode: () => void;
+  onTogglePetEnabled: () => void;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -47,6 +58,7 @@ const PANEL_TABS: ReadonlyArray<{ id: IslandPanelTab; label: string }> = [
   { id: "TODO", label: "Todo" },
   { id: "CALENDAR", label: "Calendar" },
   { id: "TIMER", label: "Timer" },
+  { id: "WEATHER", label: "Weather" },
 ];
 
 export function ExtendedView({
@@ -56,8 +68,12 @@ export function ExtendedView({
   secondaryColor,
   hasIncompleteTodos,
   hasRunningTimer,
+  themeMode,
+  petEnabled,
   splitActivity = null,
   onSelectPanel,
+  onToggleThemeMode,
+  onTogglePetEnabled,
   onTogglePlay,
   onPrev,
   onNext,
@@ -113,7 +129,7 @@ export function ExtendedView({
             type="button"
             onClick={onTogglePlay}
             aria-label={isPlaying ? "Pause" : "Play"}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 transition-transform hover:scale-105 active:scale-90"
+            className="island-play-btn flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 transition-transform hover:scale-105 active:scale-90"
           >
             {isPlaying ? (
               <Pause className="h-3.5 w-3.5 fill-current" />
@@ -141,40 +157,89 @@ export function ExtendedView({
         </div>
       </div>
 
-      {/* Panel Switcher Pills */}
-      <div className="mt-2 flex flex-wrap items-center gap-1">
-        {PANEL_TABS.map((tab) => {
-          const active = activePanel === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onSelectPanel(tab.id)}
-              className={`relative inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-medium transition-colors ${
-                active
-                  ? "bg-white/20 text-white"
-                  : "text-slate-200/75 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              {tab.id === "SEARCH" && <Search className="h-3 w-3" />}
-              {tab.id === "LYRICS" && <Mic2 className="h-3 w-3" />}
-              {tab.id === "QUEUE" && <ListMusic className="h-3 w-3" />}
-              {tab.id === "TODO" && <CheckSquare className="h-3 w-3" />}
-              {tab.id === "CALENDAR" && <Calendar className="h-3 w-3" />}
-              {tab.id === "TIMER" && <Timer className="h-3 w-3" />}
-              <span>{tab.label}</span>
-              {tab.id === "TODO" && hasIncompleteTodos && (
-                <span
-                  style={{ backgroundColor: primaryColor }}
-                  className="h-1.5 w-1.5 rounded-full"
-                />
-              )}
-              {tab.id === "TIMER" && hasRunningTimer && (
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-              )}
-            </button>
-          );
-        })}
+      {/* Unified Sleek Top Icon Tab Strip + Quick Actions (Theme, Pet, Settings) */}
+      <div className="mt-2 flex items-center justify-between gap-1">
+        <div className="flex items-center gap-0.5">
+          {PANEL_TABS.map((tab) => {
+            const active = activePanel === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                title={tab.label}
+                aria-label={tab.label}
+                onClick={() => onSelectPanel(tab.id)}
+                className={`relative inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium transition-colors ${
+                  active
+                    ? "bg-white/20 text-white"
+                    : "text-slate-200/75 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                {tab.id === "SEARCH" && <Search className="h-3 w-3" />}
+                {tab.id === "LYRICS" && <Mic2 className="h-3 w-3" />}
+                {tab.id === "QUEUE" && <ListMusic className="h-3 w-3" />}
+                {tab.id === "TODO" && <CheckSquare className="h-3 w-3" />}
+                {tab.id === "CALENDAR" && <Calendar className="h-3 w-3" />}
+                {tab.id === "TIMER" && <Timer className="h-3 w-3" />}
+                {tab.id === "WEATHER" && <CloudSun className="h-3 w-3" />}
+                {active && <span>{tab.label}</span>}
+                {tab.id === "TODO" && hasIncompleteTodos && (
+                  <span
+                    style={{ backgroundColor: primaryColor }}
+                    className="h-1.5 w-1.5 rounded-full"
+                  />
+                )}
+                {tab.id === "TIMER" && hasRunningTimer && (
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={onToggleThemeMode}
+            title={
+              themeMode === "dark"
+                ? "Switch to Light Glass"
+                : "Switch to Dark Glass"
+            }
+            aria-label="Toggle Light or Dark Glass Theme"
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/15 hover:text-white"
+          >
+            {themeMode === "dark" ? (
+              <Sun className="h-3 w-3" />
+            ) : (
+              <Moon className="h-3 w-3" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onTogglePetEnabled}
+            title={petEnabled ? "Hide Notch Pet" : "Show Notch Pet"}
+            aria-label="Toggle Notch Companion Pet"
+            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/15 ${
+              petEnabled ? "text-white/85" : "text-white/40"
+            }`}
+          >
+            <Cat className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void openSettings().catch(() => {
+                // Non-Tauri browser preview
+              });
+            }}
+            title="Settings & Accounts"
+            aria-label="Open Settings"
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/15 hover:text-white"
+          >
+            <Settings className="h-3 w-3" />
+          </button>
+        </div>
       </div>
 
       {/* Lower Panel Content */}
@@ -206,6 +271,14 @@ export function ExtendedView({
 
         {activePanel === "TIMER" && (
           <TimerPanel
+            primaryColor={primaryColor}
+            secondaryColor={secondaryColor}
+            onInputFocusChange={onSearchFocusChange}
+          />
+        )}
+
+        {activePanel === "WEATHER" && (
+          <WeatherPanel
             primaryColor={primaryColor}
             secondaryColor={secondaryColor}
             onInputFocusChange={onSearchFocusChange}

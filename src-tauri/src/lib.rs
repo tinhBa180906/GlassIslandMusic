@@ -350,7 +350,9 @@ pub fn run() {
             commands::todos::todo_create,
             commands::todos::todo_toggle,
             commands::todos::todo_delete,
-            commands::todos::todo_clear_completed
+            commands::todos::todo_clear_completed,
+            commands::weather::weather_get,
+            commands::weather::weather_search_city
         ]);
 
     match builder.build(tauri::generate_context!()) {

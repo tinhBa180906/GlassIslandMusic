@@ -1,7 +1,9 @@
 import type { RefObject } from "react";
+import type { ThemeMode } from "../../store";
 import type { UnifiedTrack } from "../../types";
 import { FftVisualizer } from "../player/FftVisualizer";
 import { SourceBadge } from "../player/SourceBadge";
+import { NotchCompanionFace } from "./NotchCompanion";
 import { VinylArtwork } from "./VinylArtwork";
 
 export interface CompactLiveTimerBadge {
@@ -16,6 +18,10 @@ interface CompactViewProps {
   primaryColor: string;
   secondaryColor: string;
   clockTime: string;
+  weatherBadge?: string | null;
+  petEnabled?: boolean;
+  isHovered?: boolean;
+  themeMode?: ThemeMode;
   liveLyricLine: string | null;
   liveTimerBadge?: CompactLiveTimerBadge | null;
   systemNotice: string | null;
@@ -32,6 +38,10 @@ export function CompactView({
   primaryColor,
   secondaryColor,
   clockTime,
+  weatherBadge = null,
+  petEnabled = true,
+  isHovered = false,
+  themeMode = "dark",
   liveLyricLine,
   liveTimerBadge = null,
   systemNotice,
@@ -73,6 +83,11 @@ export function CompactView({
             <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-white/75">
               {clockTime}
             </span>
+            {weatherBadge && (
+              <span className="shrink-0 font-mono text-[10px] font-medium tabular-nums text-white/80">
+                {weatherBadge}
+              </span>
+            )}
             <span className="text-white/30">·</span>
             <span
               key={track?.track_id ?? "idle"}
@@ -84,8 +99,16 @@ export function CompactView({
         )}
       </div>
 
-      {/* Right: Optional Live Background Timer/Stopwatch Pill + 5-bar FFT visualizer */}
+      {/* Right: Optional Notch Pet + Live Background Timer Pill + 5-bar FFT visualizer */}
       <div className="flex shrink-0 items-center gap-1.5">
+        {petEnabled && !liveTimerBadge && (
+          <NotchCompanionFace
+            isPlaying={isPlaying}
+            isHovered={isHovered}
+            accentColor={primaryColor}
+            themeMode={themeMode}
+          />
+        )}
         {liveTimerBadge && (
           <button
             type="button"

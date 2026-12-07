@@ -5,16 +5,24 @@ import { useIslandBounds } from "../../hooks/useIslandBounds";
 import { useLiveClock } from "../../hooks/useLiveClock";
 import { useLiveLyrics } from "../../hooks/useLiveLyrics";
 import { FFT_BAND_COUNT, subscribeFftChannel } from "../../ipc";
-import { usePlaybackStore, useProductivityStore, useUiStore } from "../../store";
+import {
+  usePlaybackStore,
+  useProductivityStore,
+  useUiStore,
+  useWeatherStore,
+} from "../../store";
 import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
+import { wmoCodeToVisual } from "../../utils/weatherLogic";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
 import { LiquidGlassCanvas } from "../glass/LiquidGlassCanvas";
+import { ConcaveNotchFillets, LiquidWaveEdge } from "../glass/LiquidWaveEdge";
 import type {
   LiquidGlassColors,
   PillGeometry,
   PointerState,
 } from "../glass/LiquidGlassRenderer";
 import { CompactView, type CompactLiveTimerBadge } from "./CompactView";
+import { NotchCompanionLegs } from "./NotchCompanion";
 import {
   AUTO_COLLAPSE_MS,
   IDLE_PEEK_MS,
@@ -42,6 +50,9 @@ export function DynamicIsland() {
   const islandState = useUiStore((s) => s.islandState);
   const activePanel = useUiStore((s) => s.activePanel);
   const liveLyricsMode = useUiStore((s) => s.liveLyricsMode);
+  const themeMode = useUiStore((s) => s.themeMode);
+  const petEnabled = useUiStore((s) => s.petEnabled);
+  const waveEnabled = useUiStore((s) => s.waveEnabled);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
   const liquidFrameReady = useUiStore((s) => s.liquidFrameReady);
@@ -52,6 +63,8 @@ export function DynamicIsland() {
   const openPanel = useUiStore((s) => s.openPanel);
   const setActivePanel = useUiStore((s) => s.setActivePanel);
   const toggleLiveLyricsMode = useUiStore((s) => s.toggleLiveLyricsMode);
+  const toggleThemeMode = useUiStore((s) => s.toggleThemeMode);
+  const togglePetEnabled = useUiStore((s) => s.togglePetEnabled);
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
   const setEcoModeActive = useUiStore((s) => s.setEcoModeActive);
   const setLiquidFrameReady = useUiStore((s) => s.setLiquidFrameReady);
@@ -70,13 +83,25 @@ export function DynamicIsland() {
   const getLiveStopwatchMs = useProductivityStore((s) => s.getLiveStopwatchMs);
   const setTimerToolTab = useProductivityStore((s) => s.setTimerToolTab);
 
+  const weatherReport = useWeatherStore((s) => s.report);
+  const hydrateWeather = useWeatherStore((s) => s.hydrateWeather);
+
   const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
 
   useEffect(() => {
     if (!todosHydrated) {
       void hydrateTodos();
     }
   }, [hydrateTodos, todosHydrated]);
+
+  useEffect(() => {
+    void hydrateWeather();
+  }, [hydrateWeather]);
+
+  const weatherCompactBadge = weatherReport
+    ? `${wmoCodeToVisual(weatherReport.weather_code).emoji} ${Math.round(weatherReport.temp_c)}°`
+    : null;
 
   useEffect(() => {
     if (islandState !== "COMPACT" || stopwatchStatus !== "RUNNING") {
@@ -130,9 +155,11 @@ export function DynamicIsland() {
       : showingCompactLyricTicker
         ? { width: 348, height: 38, borderRadius: 19 }
         : islandState === "COMPACT" && compactTimerBadge
-          ? { width: 304, height: 38, borderRadius: 19 }
-          : islandState === "COMPACT"
-            ? { width: 248, height: 38, borderRadius: 19 }
+          ? { width: 326, height: 38, borderRadius: 19 }
+          : islandState === "COMPACT" && weatherCompactBadge
+            ? { width: 296, height: 38, borderRadius: 19 }
+            : islandState === "COMPACT"
+              ? { width: 256, height: 38, borderRadius: 19 }
             : islandState === "EXPANDED"
               ? { width: 420, height: 184, borderRadius: 28 }
               : baseDims;
@@ -165,7 +192,8 @@ export function DynamicIsland() {
       (activePanel === "SEARCH" ||
         activePanel === "TODO" ||
         activePanel === "CALENDAR" ||
-        activePanel === "TIMER")) ||
+        activePanel === "TIMER" ||
+        activePanel === "WEATHER")) ||
     isSearchFocused;
 
   const scheduleBoundsSync = useIslandBounds(
@@ -313,6 +341,7 @@ export function DynamicIsland() {
   }, [islandState, isPlaying, setIslandState]);
 
   const handlePointerEnter = () => {
+    setIsHovered(true);
     clearCollapseTimer();
     if (islandState === "PEEK") {
       clearPeekWakeTimer();
@@ -331,6 +360,7 @@ export function DynamicIsland() {
   };
 
   const handlePointerLeave = () => {
+    setIsHovered(false);
     pointerRef.current.active = false;
     clearPeekWakeTimer();
     if (isSearchFocused) {
@@ -457,12 +487,18 @@ export function DynamicIsland() {
           }}
           className="relative"
         >
+          <ConcaveNotchFillets
+            themeMode={themeMode}
+            visible={islandState !== "PEEK"}
+          />
+
           <EcoGlassLayer
             dominantColor={palette.primary}
             accentColor={palette.secondary}
             borderRadius={dims.borderRadius}
             isPeek={islandState === "PEEK"}
             transparentSurface={showLiquidSurface}
+            themeMode={themeMode}
           >
             {islandState === "PEEK" && (
               <PeekView accentColor={palette.primary} />
@@ -476,6 +512,10 @@ export function DynamicIsland() {
                 primaryColor={palette.primary}
                 secondaryColor={palette.secondary}
                 clockTime={clock.time}
+                weatherBadge={weatherCompactBadge}
+                petEnabled={petEnabled}
+                isHovered={isHovered}
+                themeMode={themeMode}
                 liveLyricLine={liveLyricsMode ? liveLyrics.activeLine : null}
                 liveTimerBadge={compactTimerBadge}
                 systemNotice={systemNotice}
@@ -502,9 +542,13 @@ export function DynamicIsland() {
                 liveLyrics={liveLyrics}
                 hasIncompleteTodos={hasIncompleteTodos}
                 hasRunningTimer={hasRunningTimer}
+                themeMode={themeMode}
+                petEnabled={petEnabled}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
                 onToggleLiveLyrics={toggleLiveLyricsMode}
+                onToggleThemeMode={toggleThemeMode}
+                onTogglePetEnabled={togglePetEnabled}
                 onTogglePlay={handleTogglePlay}
                 onPrev={handlePrev}
                 onNext={handleNext}
@@ -526,8 +570,12 @@ export function DynamicIsland() {
                 secondaryColor={palette.secondary}
                 hasIncompleteTodos={hasIncompleteTodos}
                 hasRunningTimer={hasRunningTimer}
+                themeMode={themeMode}
+                petEnabled={petEnabled}
                 splitActivity={splitActivity}
                 onSelectPanel={setActivePanel}
+                onToggleThemeMode={toggleThemeMode}
+                onTogglePetEnabled={togglePetEnabled}
                 onTogglePlay={handleTogglePlay}
                 onPrev={handlePrev}
                 onNext={handleNext}
@@ -539,6 +587,29 @@ export function DynamicIsland() {
               />
             )}
           </EcoGlassLayer>
+
+          <LiquidWaveEdge
+            enabled={waveEnabled && islandState !== "PEEK"}
+            isPlaying={isPlaying}
+            isHovered={isHovered}
+            isToastActive={Boolean(splitActivity || systemNotice)}
+            primaryColor={palette.primary}
+            secondaryColor={palette.secondary}
+            themeMode={themeMode}
+            bandsRef={fftBandsRef}
+            pointerRef={pointerRef}
+            pillGeometryRef={pillGeometryRef}
+          />
+
+          <NotchCompanionLegs
+            visible={
+              petEnabled &&
+              islandState === "COMPACT" &&
+              (isPlaying || isHovered)
+            }
+            accentColor={palette.primary}
+            themeMode={themeMode}
+          />
         </motion.div>
       </div>
     </>

@@ -6,6 +6,7 @@ pub mod playback;
 pub mod search;
 pub mod settings;
 pub mod todos;
+pub mod weather;
 pub mod window;
 
 use crate::core::{AppResult, PingResponse};

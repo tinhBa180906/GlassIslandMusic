@@ -6,21 +6,57 @@ import {
 } from "../components/island/splitPillLogic";
 
 export type VisibleIslandState = "PEEK" | "COMPACT" | "EXPANDED" | "EXTENDED";
+export type ThemeMode = "dark" | "light";
 export type IslandPanelTab =
   | "SEARCH"
   | "LYRICS"
   | "QUEUE"
   | "TODO"
   | "CALENDAR"
-  | "TIMER";
+  | "TIMER"
+  | "WEATHER";
 
 function isInputCapablePanel(panel: IslandPanelTab): boolean {
   return (
     panel === "SEARCH" ||
     panel === "TODO" ||
     panel === "CALENDAR" ||
-    panel === "TIMER"
+    panel === "TIMER" ||
+    panel === "WEATHER"
   );
+}
+
+const THEME_STORAGE_KEY = "glassisland.ui.theme.v1";
+const PET_STORAGE_KEY = "glassisland.ui.pet.v1";
+const WAVE_STORAGE_KEY = "glassisland.ui.wave.v1";
+
+function loadStoredTheme(): ThemeMode {
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === "light"
+      ? "light"
+      : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+function loadStoredBool(key: string, fallback: boolean): boolean {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+  } catch {
+    // Ignore storage errors
+  }
+  return fallback;
+}
+
+function persistStorage(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 let splitActivitySeq = 0;
@@ -30,6 +66,9 @@ interface UiStoreState {
   islandState: VisibleIslandState;
   activePanel: IslandPanelTab;
   liveLyricsMode: boolean;
+  themeMode: ThemeMode;
+  petEnabled: boolean;
+  waveEnabled: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
   liquidFrameReady: boolean;
@@ -41,6 +80,10 @@ interface UiStoreState {
   setActivePanel: (panel: IslandPanelTab) => void;
   toggleLiveLyricsMode: () => void;
   setLiveLyricsMode: (enabled: boolean) => void;
+  toggleThemeMode: () => void;
+  setThemeMode: (mode: ThemeMode) => void;
+  togglePetEnabled: () => void;
+  toggleWaveEnabled: () => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
   setLiquidFrameReady: (ready: boolean) => void;
@@ -53,6 +96,9 @@ export const useUiStore = create<UiStoreState>((set) => ({
   islandState: "COMPACT",
   activePanel: "SEARCH",
   liveLyricsMode: false,
+  themeMode: loadStoredTheme(),
+  petEnabled: loadStoredBool(PET_STORAGE_KEY, true),
+  waveEnabled: loadStoredBool(WAVE_STORAGE_KEY, true),
   isSearchFocused: false,
   ecoModeActive: false,
   liquidFrameReady: false,
@@ -84,6 +130,32 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set((state) => ({ liveLyricsMode: !state.liveLyricsMode })),
 
   setLiveLyricsMode: (liveLyricsMode) => set({ liveLyricsMode }),
+
+  toggleThemeMode: () =>
+    set((state) => {
+      const next: ThemeMode = state.themeMode === "dark" ? "light" : "dark";
+      persistStorage(THEME_STORAGE_KEY, next);
+      return { themeMode: next };
+    }),
+
+  setThemeMode: (themeMode) => {
+    persistStorage(THEME_STORAGE_KEY, themeMode);
+    set({ themeMode });
+  },
+
+  togglePetEnabled: () =>
+    set((state) => {
+      const next = !state.petEnabled;
+      persistStorage(PET_STORAGE_KEY, String(next));
+      return { petEnabled: next };
+    }),
+
+  toggleWaveEnabled: () =>
+    set((state) => {
+      const next = !state.waveEnabled;
+      persistStorage(WAVE_STORAGE_KEY, String(next));
+      return { waveEnabled: next };
+    }),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
   setEcoModeActive: (ecoModeActive) =>

@@ -6,6 +6,7 @@ interface EcoGlassLayerProps {
   borderRadius: number;
   isPeek?: boolean;
   transparentSurface?: boolean;
+  themeMode?: "dark" | "light";
   children: ReactNode;
 }
 
@@ -22,6 +23,7 @@ export function EcoGlassLayer({
   borderRadius,
   isPeek = false,
   transparentSurface = false,
+  themeMode = "dark",
   children,
 }: EcoGlassLayerProps) {
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -72,29 +74,39 @@ export function EcoGlassLayer({
   };
 
   const radiusStyle = `${borderRadius}px`;
+  const isLight = themeMode === "light";
+  const themeClass = isLight ? "island-theme-light" : "island-theme-dark";
 
   if (transparentSurface) {
     return (
       <div
         style={{
           borderRadius: radiusStyle,
-          backgroundColor: isPeek
-            ? "rgba(11, 13, 18, 0.72)"
+          backgroundColor: isLight
+            ? isPeek
+              ? "rgba(246, 248, 252, 0.86)"
+              : "rgba(246, 248, 252, 0.84)"
             : "rgba(11, 13, 18, 0.72)",
           boxShadow: isPeek
-            ? "0 2px 6px rgba(0, 0, 0, 0.34)"
-            : "0 10px 22px -6px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24)",
+            ? isLight
+              ? "0 2px 6px rgba(15, 23, 42, 0.18)"
+              : "0 2px 6px rgba(0, 0, 0, 0.34)"
+            : isLight
+              ? "0 10px 22px -6px rgba(15, 23, 42, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.90)"
+              : "0 10px 22px -6px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24)",
         }}
-        className="relative h-full w-full overflow-hidden text-white"
+        className={`${themeClass} relative h-full w-full overflow-hidden ${isLight ? "text-slate-900" : "text-white"}`}
       >
-        {/* Vivid dual-tone Album Gradient Wash over deep obsidian scrim (900ms smooth transition) */}
+        {/* Vivid dual-tone Album Gradient Wash over obsidian/light scrim (900ms smooth transition) */}
         {!isPeek && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
             style={{
               borderRadius: radiusStyle,
-              background: `radial-gradient(115% 95% at 14% 16%, ${dominantColor}5c 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}4a 0%, transparent 64%)`,
+              background: isLight
+                ? `radial-gradient(115% 95% at 14% 16%, ${dominantColor}34 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}2c 0%, transparent 64%)`
+                : `radial-gradient(115% 95% at 14% 16%, ${dominantColor}5c 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}4a 0%, transparent 64%)`,
               transition: "background 900ms ease-out, opacity 900ms ease-out",
             }}
           />
@@ -105,8 +117,9 @@ export function EcoGlassLayer({
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-4 top-0 h-[1px]"
             style={{
-              background:
-                "linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.42) 32%, rgba(255, 255, 255, 0.62) 50%, rgba(255, 255, 255, 0.36) 68%, transparent 100%)",
+              background: isLight
+                ? "linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.85) 32%, rgba(255, 255, 255, 1) 50%, rgba(255, 255, 255, 0.8) 68%, transparent 100%)"
+                : "linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.42) 32%, rgba(255, 255, 255, 0.62) 50%, rgba(255, 255, 255, 0.36) 68%, transparent 100%)",
             }}
           />
         )}
@@ -122,14 +135,22 @@ export function EcoGlassLayer({
       onPointerLeave={handlePointerLeave}
       style={{
         borderRadius: radiusStyle,
-        backgroundColor: isPeek
-          ? "rgba(11, 13, 18, 0.88)"
-          : "rgba(11, 13, 18, 0.84)",
+        backgroundColor: isLight
+          ? isPeek
+            ? "rgba(246, 248, 252, 0.92)"
+            : "rgba(246, 248, 252, 0.90)"
+          : isPeek
+            ? "rgba(11, 13, 18, 0.88)"
+            : "rgba(11, 13, 18, 0.84)",
         boxShadow: isPeek
-          ? "0 2px 6px rgba(0, 0, 0, 0.40)"
-          : "0 10px 22px -6px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
+          ? isLight
+            ? "0 2px 6px rgba(15, 23, 42, 0.2)"
+            : "0 2px 6px rgba(0, 0, 0, 0.40)"
+          : isLight
+            ? "0 10px 22px -6px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92)"
+            : "0 10px 22px -6px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
       }}
-      className="eco-glass-shell relative h-full w-full overflow-hidden text-white"
+      className={`eco-glass-shell ${themeClass} relative h-full w-full overflow-hidden ${isLight ? "text-slate-900" : "text-white"}`}
     >
       {/* Rich Dual-Tone Album Gradient Wash (900ms smooth cross-fade, zero strobing) */}
       {!isPeek && (
@@ -138,7 +159,9 @@ export function EcoGlassLayer({
           className="pointer-events-none absolute inset-0"
           style={{
             borderRadius: radiusStyle,
-            background: `radial-gradient(120% 95% at 14% 14%, ${dominantColor}62 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}4c 0%, transparent 62%)`,
+            background: isLight
+              ? `radial-gradient(120% 95% at 14% 14%, ${dominantColor}36 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}2a 0%, transparent 62%)`
+              : `radial-gradient(120% 95% at 14% 14%, ${dominantColor}62 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}4c 0%, transparent 62%)`,
             transition: "background 900ms ease-out, opacity 900ms ease-out",
           }}
         />
@@ -148,8 +171,9 @@ export function EcoGlassLayer({
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-4 top-0 h-[1px]"
           style={{
-            background:
-              "linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.34) 32%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0.28) 68%, transparent 100%)",
+            background: isLight
+              ? "linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.8) 32%, rgba(255, 255, 255, 0.98) 50%, rgba(255, 255, 255, 0.78) 68%, transparent 100%)"
+              : "linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.34) 32%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0.28) 68%, transparent 100%)",
           }}
         />
       )}
@@ -160,7 +184,9 @@ export function EcoGlassLayer({
         className="pointer-events-none absolute inset-0"
         style={{
           borderRadius: radiusStyle,
-          border: "1px solid rgba(255, 255, 255, 0.16)",
+          border: isLight
+            ? "1px solid rgba(15, 23, 42, 0.12)"
+            : "1px solid rgba(255, 255, 255, 0.16)",
         }}
       />
 

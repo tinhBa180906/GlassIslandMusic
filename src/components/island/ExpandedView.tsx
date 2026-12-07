@@ -1,10 +1,13 @@
 import type { RefObject } from "react";
 import {
   Calendar,
+  Cat,
   CheckSquare,
+  CloudSun,
   Heart,
   ListMusic,
   Mic2,
+  Moon,
   Pause,
   Play,
   Repeat,
@@ -14,6 +17,7 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Sun,
   Timer,
   Volume2,
   VolumeX,
@@ -21,7 +25,7 @@ import {
 import type { LiveClockSnapshot } from "../../hooks/useLiveClock";
 import type { LiveLyricsState } from "../../hooks/useLiveLyrics";
 import { openSettings } from "../../ipc";
-import type { IslandPanelTab } from "../../store";
+import type { IslandPanelTab, ThemeMode } from "../../store";
 import type { PlaybackSnapshot } from "../../types";
 import { FftVisualizer } from "../player/FftVisualizer";
 import { SourceBadge } from "../player/SourceBadge";
@@ -38,9 +42,13 @@ interface ExpandedViewProps {
   liveLyrics: LiveLyricsState;
   hasIncompleteTodos: boolean;
   hasRunningTimer: boolean;
+  themeMode: ThemeMode;
+  petEnabled: boolean;
   bandsRef: RefObject<Float32Array>;
   hasLiveSignalRef: RefObject<boolean>;
   onToggleLiveLyrics: () => void;
+  onToggleThemeMode: () => void;
+  onTogglePetEnabled: () => void;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -62,9 +70,13 @@ export function ExpandedView({
   liveLyrics,
   hasIncompleteTodos,
   hasRunningTimer,
+  themeMode,
+  petEnabled,
   bandsRef,
   hasLiveSignalRef,
   onToggleLiveLyrics,
+  onToggleThemeMode,
+  onTogglePetEnabled,
   onTogglePlay,
   onPrev,
   onNext,
@@ -180,6 +192,39 @@ export function ExpandedView({
           <span className="absolute top-0.5 right-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
         )}
       </button>
+      <button
+        type="button"
+        onClick={() => onOpenPanel("WEATHER")}
+        title="Live Weather"
+        aria-label="Open Weather"
+        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90"
+      >
+        <CloudSun className="h-3 w-3" strokeWidth={1.9} />
+      </button>
+      <button
+        type="button"
+        onClick={onToggleThemeMode}
+        title={themeMode === "dark" ? "Switch to Light Glass" : "Switch to Dark Glass"}
+        aria-label="Toggle Light or Dark Glass Theme"
+        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90"
+      >
+        {themeMode === "dark" ? (
+          <Sun className="h-3 w-3" strokeWidth={1.9} />
+        ) : (
+          <Moon className="h-3 w-3" strokeWidth={1.9} />
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={onTogglePetEnabled}
+        title={petEnabled ? "Hide Notch Pet" : "Show Notch Pet"}
+        aria-label="Toggle Notch Companion Pet"
+        className={`flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-all hover:bg-white/15 active:scale-90 ${
+          petEnabled ? "text-white/85" : "text-white/40"
+        }`}
+      >
+        <Cat className="h-3 w-3" strokeWidth={1.9} />
+      </button>
     </>
   );
 
@@ -264,7 +309,7 @@ export function ExpandedView({
                 type="button"
                 onClick={onTogglePlay}
                 aria-label={isPlaying ? "Pause" : "Play"}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)] transition-transform duration-150 hover:scale-105 active:scale-90"
+                className="island-play-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)] transition-transform duration-150 hover:scale-105 active:scale-90"
               >
                 {isPlaying ? (
                   <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={1.8} />
@@ -491,7 +536,7 @@ export function ExpandedView({
             onClick={onTogglePlay}
             title={isPlaying ? "Pause" : "Play"}
             aria-label={isPlaying ? "Pause" : "Play"}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)] transition-transform duration-150 hover:scale-105 active:scale-90"
+            className="island-play-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)] transition-transform duration-150 hover:scale-105 active:scale-90"
           >
             {isPlaying ? (
               <Pause className="h-4 w-4 fill-current" strokeWidth={1.8} />

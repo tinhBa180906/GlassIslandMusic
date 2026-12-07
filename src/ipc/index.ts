@@ -7,4 +7,5 @@ export * from "./search";
 export * from "./settings";
 export * from "./system";
 export * from "./todos";
+export * from "./weather";
 export * from "./window";

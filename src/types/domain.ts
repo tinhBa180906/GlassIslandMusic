@@ -201,3 +201,43 @@ export interface TodoItem {
   created_at: number;
   completed_at: number | null;
 }
+
+export interface WeatherCityOption {
+  name: string;
+  country: string;
+  admin1: string | null;
+  lat: number;
+  lon: number;
+}
+
+export interface WeatherHourlyPoint {
+  time: string;
+  temp_c: number;
+  weather_code: number;
+}
+
+export interface WeatherDailyPoint {
+  date: string;
+  min_c: number;
+  max_c: number;
+  weather_code: number;
+  sunrise: string;
+  sunset: string;
+}
+
+export interface WeatherReport {
+  city: string;
+  lat: number;
+  lon: number;
+  temp_c: number;
+  feels_like_c: number;
+  weather_code: number;
+  condition: string;
+  humidity_pct: number;
+  wind_kmh: number;
+  sunrise: string;
+  sunset: string;
+  hourly: WeatherHourlyPoint[];
+  daily: WeatherDailyPoint[];
+  fetched_at_ms: number;
+}

@@ -183,3 +183,129 @@ html.settings-window #root {
 *::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* Interactive Notch Companion swinging legs animation */
+@keyframes pet-dangle-left {
+  0%,
+  100% {
+    transform: rotate(-16deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+
+@keyframes pet-dangle-right {
+  0%,
+  100% {
+    transform: rotate(18deg);
+  }
+  50% {
+    transform: rotate(-16deg);
+  }
+}
+
+.pet-leg-left {
+  transform-origin: top center;
+  animation: pet-dangle-left 720ms ease-in-out infinite;
+}
+
+.pet-leg-right {
+  transform-origin: top center;
+  animation: pet-dangle-right 720ms ease-in-out infinite;
+}
+
+/* Light/Dark Frosted Glass Theme System (WCAG 2.1 AA >= 4.5:1 contrast) */
+.island-theme-dark,
+.island-theme-light {
+  transition: background-color 300ms ease, color 300ms ease, border-color 300ms ease, box-shadow 300ms ease;
+}
+
+.island-theme-light {
+  color: #0f172a;
+}
+
+.island-theme-light .text-white,
+.island-theme-light .text-white\/95,
+.island-theme-light .text-white\/90 {
+  color: #0f172a !important;
+}
+
+.island-theme-light .text-white\/85,
+.island-theme-light .text-white\/80,
+.island-theme-light .text-white\/75,
+.island-theme-light .text-slate-200\/85,
+.island-theme-light .text-slate-200\/80 {
+  color: #1e293b !important;
+}
+
+.island-theme-light .text-white\/70,
+.island-theme-light .text-white\/65,
+.island-theme-light .text-white\/60,
+.island-theme-light .text-slate-200\/75 {
+  color: #334155 !important;
+}
+
+.island-theme-light .text-white\/55,
+.island-theme-light .text-white\/50,
+.island-theme-light .text-white\/45,
+.island-theme-light .text-white\/40,
+.island-theme-light .text-white\/35,
+.island-theme-light .text-white\/30 {
+  color: #475569 !important;
+}
+
+.island-theme-light .bg-white\/8,
+.island-theme-light .bg-white\/10,
+.island-theme-light .bg-white\/\[0\.04\],
+.island-theme-light .bg-white\/\[0\.05\],
+.island-theme-light .bg-white\/\[0\.06\],
+.island-theme-light .bg-white\/\[0\.03\] {
+  background-color: rgba(15, 23, 42, 0.06) !important;
+}
+
+.island-theme-light .bg-white\/12,
+.island-theme-light .bg-white\/14,
+.island-theme-light .bg-white\/15,
+.island-theme-light .bg-white\/16,
+.island-theme-light .bg-white\/20,
+.island-theme-light .bg-white\/22 {
+  background-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+.island-theme-light .border-white\/8,
+.island-theme-light .border-white\/10,
+.island-theme-light .border-white\/12,
+.island-theme-light .border-white\/15 {
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+.island-theme-light .placeholder-white\/45::placeholder,
+.island-theme-light .placeholder-white\/40::placeholder {
+  color: #64748b !important;
+}
+
+.island-theme-light .island-slider {
+  background: rgba(15, 23, 42, 0.18);
+}
+
+.island-theme-light .island-slider::-webkit-slider-thumb {
+  background: #0f172a;
+}
+
+.island-theme-light .island-play-btn {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+}
+
+.island-theme-light * {
+  scrollbar-color: rgba(15, 23, 42, 0.28) transparent;
+}
+
+.island-theme-light *::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.25);
+}
+
+.island-theme-light *::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.45);
+}
