@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Rounded Squircle Clip Path (22.5% corner radius, transparent outside) -->
+    <clipPath id="squircle-clip">
+      <rect x="24" y="24" width="976" height="976" rx="224" ry="224" />
+    </clipPath>
+
+    <!-- Deep Obsidian Liquid-Glass Body -->
+    <linearGradient id="bg-obsidian" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1020" />
+      <stop offset="55%" stop-color="#10172A" />
+      <stop offset="100%" stop-color="#141B30" />
+    </linearGradient>
+
+    <!-- Internal Aurora Glows -->
+    <radialGradient id="aurora-cyan" cx="22%" cy="24%" r="58%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.58" />
+      <stop offset="55%" stop-color="#38BDF8" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="aurora-violet" cx="80%" cy="32%" r="54%">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.55" />
+      <stop offset="55%" stop-color="#8B5CF6" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="aurora-rose" cx="68%" cy="84%" r="58%">
+      <stop offset="0%" stop-color="#FF3B5C" stop-opacity="0.52" />
+      <stop offset="55%" stop-color="#FF3B5C" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#FF3B5C" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Prismatic Top Specular Rim -->
+    <linearGradient id="top-specular" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.42" />
+      <stop offset="18%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Vinyl Disc Base & Diagonal Specular Sheen -->
+    <radialGradient id="vinyl-base" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#181F34" />
+      <stop offset="68%" stop-color="#0A0E1A" />
+      <stop offset="94%" stop-color="#070A13" />
+      <stop offset="100%" stop-color="#1E293B" />
+    </radialGradient>
+    <linearGradient id="vinyl-sheen" x1="15%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="38%" stop-color="#FFFFFF" stop-opacity="0.02" />
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0.24" />
+      <stop offset="54%" stop-color="#38BDF8" stop-opacity="0.16" />
+      <stop offset="62%" stop-color="#FFFFFF" stop-opacity="0.02" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Luminous Center Ring & Equalizer Gradient -->
+    <linearGradient id="ring-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="50%" stop-color="#8B5CF6" />
+      <stop offset="100%" stop-color="#FF3B5C" />
+    </linearGradient>
+    <linearGradient id="eq-bar-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="45%" stop-color="#7DD3FC" />
+      <stop offset="100%" stop-color="#C084FC" />
+    </linearGradient>
+
+    <clipPath id="vinyl-clip">
+      <circle cx="512" cy="548" r="332" />
+    </clipPath>
+  </defs>
+
+  <!-- Main Liquid Glass Squircle -->
+  <g clip-path="url(#squircle-clip)">
+    <rect x="24" y="24" width="976" height="976" fill="url(#bg-obsidian)" />
+    <rect x="24" y="24" width="976" height="976" fill="url(#aurora-cyan)" />
+    <rect x="24" y="24" width="976" height="976" fill="url(#aurora-violet)" />
+    <rect x="24" y="24" width="976" height="976" fill="url(#aurora-rose)" />
+    <rect x="24" y="24" width="976" height="320" fill="url(#top-specular)" />
+
+    <!-- Miniature Glass Dynamic Island Notch Pill Accent -->
+    <rect x="362" y="84" width="300" height="58" rx="29" fill="#060913" fill-opacity="0.78" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="3" />
+    <circle cx="404" cy="113" r="11" fill="#38BDF8" />
+    <rect x="432" y="106" width="128" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.72" />
+    <circle cx="624" cy="113" r="8" fill="#FF3B5C" />
+
+    <!-- Vinyl Record Disc Centerpiece (66% Diameter) -->
+    <circle cx="512" cy="548" r="336" fill="#000000" fill-opacity="0.45" />
+    <g clip-path="url(#vinyl-clip)">
+      <circle cx="512" cy="548" r="332" fill="url(#vinyl-base)" />
+      <!-- Concentric Micro-Grooves -->
+      <circle cx="512" cy="548" r="306" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2.5" />
+      <circle cx="512" cy="548" r="282" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="2" />
+      <circle cx="512" cy="548" r="258" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2.5" />
+      <circle cx="512" cy="548" r="234" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="2" />
+      <circle cx="512" cy="548" r="210" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2.5" />
+      <circle cx="512" cy="548" r="186" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="2" />
+      <!-- Diagonal Specular Sheen -->
+      <rect x="180" y="216" width="664" height="664" fill="url(#vinyl-sheen)" />
+    </g>
+
+    <!-- Vinyl Outer Glass Rim -->
+    <circle cx="512" cy="548" r="332" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="4" />
+
+    <!-- Luminous Gradient Label Ring -->
+    <circle cx="512" cy="548" r="154" fill="#0B1120" stroke="url(#ring-gradient)" stroke-width="14" />
+
+    <!-- Bold Glowing 5-Bar Harmonic Equalizer Center -->
+    <rect x="424" y="514" width="24" height="68" rx="12" fill="url(#eq-bar-grad)" />
+    <rect x="462" y="476" width="24" height="144" rx="12" fill="url(#eq-bar-grad)" />
+    <rect x="500" y="448" width="24" height="200" rx="12" fill="url(#eq-bar-grad)" />
+    <rect x="538" y="484" width="24" height="128" rx="12" fill="url(#eq-bar-grad)" />
+    <rect x="576" y="518" width="24" height="60" rx="12" fill="url(#eq-bar-grad)" />
+  </g>
+
+  <!-- Crisp Squircle Glass Bezel -->
+  <rect x="26" y="26" width="972" height="972" rx="222" ry="222" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="4" />
+</svg>
