@@ -23,13 +23,17 @@ use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowThreadProcessId, SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, WDA_EXCLUDEFROMCAPTURE,
-    WDA_NONE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    SetWindowPos, ShowWindow, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
+    WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WS_BORDER, WS_CAPTION, WS_DLGFRAME, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX,
+    WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
 
 #[cfg(target_os = "windows")]
 use crate::core::CoreError;
+#[cfg(target_os = "windows")]
+use crate::platform::windows::hit_test::install_frameless_nc_subclass;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::monitors::{enumerate_physical_monitors, resolve_target_monitor};
 
@@ -40,10 +44,6 @@ pub const DEFAULT_TOP_MARGIN_PX: i32 = 8;
 pub const MIN_WDA_EXCLUDE_BUILD: u32 = 19041;
 
 #[cfg(target_os = "windows")]
-const DWMWA_NCRENDERING_POLICY: u32 = 2;
-#[cfg(target_os = "windows")]
-const DWMNCRP_DISABLED: u32 = 1;
-#[cfg(target_os = "windows")]
 const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
 #[cfg(target_os = "windows")]
 const DWMWCP_DONOTROUND: u32 = 1;
@@ -52,50 +52,64 @@ const DWMWA_BORDER_COLOR: u32 = 34;
 #[cfg(target_os = "windows")]
 const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
 
-/// Disables Windows 11 DWM non-client shadow, corner rounding, and 1px dark border around
-/// frameless transparent windows using dynamic `dwmapi.dll` lookup (safe on Win10 & Win11).
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct DwmMargins {
+    cx_left_width: i32,
+    cx_right_width: i32,
+    cy_top_height: i32,
+    cy_bottom_height: i32,
+}
+
+/// Suppresses Windows 11 DWM rounded-rect shadow clipping and the 1px dark border around
+/// frameless transparent windows, and extends the DWM glass frame across the entire client
+/// area (`MARGINS = -1`) while keeping DWM composition enabled (safe on Win10 & Win11).
 #[cfg(target_os = "windows")]
 pub fn disable_dwm_border_and_shadow(hwnd: HWND) {
     type DwmSetWindowAttributeFn =
         unsafe extern "system" fn(HWND, u32, *const std::ffi::c_void, u32) -> i32;
+    type DwmExtendFrameIntoClientAreaFn = unsafe extern "system" fn(HWND, *const DwmMargins) -> i32;
 
-    // SAFETY: `dwmapi.dll` is a standard Windows system DLL. `DwmSetWindowAttribute` has the exact
-    // `extern "system" fn(HWND, DWORD, LPCVOID, DWORD) -> HRESULT` ABI, and all attribute values
-    // are stack-allocated `u32` values passed with `size_of::<u32>() as u32`.
+    // SAFETY: `dwmapi.dll` is a standard Windows system DLL. `DwmSetWindowAttribute` and
+    // `DwmExtendFrameIntoClientArea` match the documented Win32 ABIs, and all arguments point
+    // to valid stack-allocated values for the duration of each call.
     unsafe {
         let Ok(dwmapi) =
             GetModuleHandleW(w!("dwmapi.dll")).or_else(|_| LoadLibraryW(w!("dwmapi.dll")))
         else {
             return;
         };
-        let Some(proc_addr) = GetProcAddress(dwmapi, s!("DwmSetWindowAttribute")) else {
-            return;
-        };
-        let dwm_set_attr: DwmSetWindowAttributeFn = std::mem::transmute(proc_addr);
 
-        let ncrp = DWMNCRP_DISABLED;
-        let _ = dwm_set_attr(
-            hwnd,
-            DWMWA_NCRENDERING_POLICY,
-            (&ncrp as *const u32).cast(),
-            size_of::<u32>() as u32,
-        );
+        if let Some(proc_addr) = GetProcAddress(dwmapi, s!("DwmSetWindowAttribute")) {
+            let dwm_set_attr: DwmSetWindowAttributeFn = std::mem::transmute(proc_addr);
 
-        let corner_pref = DWMWCP_DONOTROUND;
-        let _ = dwm_set_attr(
-            hwnd,
-            DWMWA_WINDOW_CORNER_PREFERENCE,
-            (&corner_pref as *const u32).cast(),
-            size_of::<u32>() as u32,
-        );
+            let corner_pref = DWMWCP_DONOTROUND;
+            let _ = dwm_set_attr(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&corner_pref as *const u32).cast(),
+                size_of::<u32>() as u32,
+            );
 
-        let border_none = DWMWA_COLOR_NONE;
-        let _ = dwm_set_attr(
-            hwnd,
-            DWMWA_BORDER_COLOR,
-            (&border_none as *const u32).cast(),
-            size_of::<u32>() as u32,
-        );
+            let border_none = DWMWA_COLOR_NONE;
+            let _ = dwm_set_attr(
+                hwnd,
+                DWMWA_BORDER_COLOR,
+                (&border_none as *const u32).cast(),
+                size_of::<u32>() as u32,
+            );
+        }
+
+        if let Some(extend_addr) = GetProcAddress(dwmapi, s!("DwmExtendFrameIntoClientArea")) {
+            let dwm_extend: DwmExtendFrameIntoClientAreaFn = std::mem::transmute(extend_addr);
+            let full_sheet = DwmMargins {
+                cx_left_width: -1,
+                cx_right_width: -1,
+                cy_top_height: -1,
+                cy_bottom_height: -1,
+            };
+            let _ = dwm_extend(hwnd, &full_sheet);
+        }
     }
 }
 
@@ -141,6 +155,17 @@ pub fn configure_island_window_for_monitor(
     target_monitor_id: &str,
     top_margin_px: i32,
 ) -> Result<String, CoreError> {
+    // Install non-client message interceptor BEFORE SWP_FRAMECHANGED so WM_NCCALCSIZE,
+    // WM_NCPAINT, and WM_NCACTIVATE never paint a top titlebar strip.
+    let _ = install_frameless_nc_subclass(hwnd);
+
+    let frame_styles = (WS_CAPTION.0
+        | WS_THICKFRAME.0
+        | WS_BORDER.0
+        | WS_DLGFRAME.0
+        | WS_SYSMENU.0
+        | WS_MINIMIZEBOX.0
+        | WS_MAXIMIZEBOX.0) as isize;
     let required_ex_styles = (WS_EX_LAYERED.0
         | WS_EX_TRANSPARENT.0
         | WS_EX_NOACTIVATE.0
@@ -148,14 +173,33 @@ pub fn configure_island_window_for_monitor(
         | WS_EX_TOPMOST.0) as isize;
 
     // SAFETY: `hwnd` is a valid live Tauri window handle obtained on the UI setup thread.
-    // Reading and updating GWL_EXSTYLE with standard Win32 extended styles is thread-safe.
+    // Stripping non-client frame styles (`WS_CAPTION`..`WS_MAXIMIZEBOX`) and forcing `WS_POPUP`
+    // guarantees zero non-client area so Windows can never paint a classic titlebar on activation.
     unsafe {
-        let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let updated = current | required_ex_styles;
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, updated);
+        let current_style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let cleaned_style = (current_style & !frame_styles) | (WS_POPUP.0 as isize);
+        if cleaned_style != current_style {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, cleaned_style);
+        }
+
+        let current_ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let updated_ex = current_ex | required_ex_styles;
+        if updated_ex != current_ex {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, updated_ex);
+        }
+
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
     }
 
-    // Remove Windows 11 DWM 1px border, corner rounding, and non-client shadow frame.
+    // Suppress Windows 11 DWM 1px dark border and rounded-rect clipping (keeping DWM enabled).
     disable_dwm_border_and_shadow(hwnd);
 
     if let Ok(monitors) = enumerate_physical_monitors() {
@@ -249,8 +293,9 @@ pub fn set_focusable(hwnd: HWND, focusable: bool) -> Result<(), CoreError> {
     let no_activate_flag = WS_EX_NOACTIVATE.0 as isize;
     let transparent_flag = WS_EX_TRANSPARENT.0 as isize;
     // SAFETY: `hwnd` is the live island window handle. Toggling WS_EX_NOACTIVATE / WS_EX_TRANSPARENT
-    // with SWP_FRAMECHANGED and briefly attaching to the foreground thread input queue only when
-    // explicitly entering Quick Search ensures reliable keyboard focus without violating FR-A03.
+    // without touching GWL_STYLE or triggering SWP_FRAMECHANGED and briefly attaching to the
+    // foreground thread input queue only when explicitly entering an input panel ensures reliable
+    // keyboard focus without painting any non-client frame or violating FR-A03.
     unsafe {
         let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let updated = if focusable {
@@ -263,15 +308,6 @@ pub fn set_focusable(hwnd: HWND, focusable: bool) -> Result<(), CoreError> {
         }
 
         if focusable {
-            let _ = SetWindowPos(
-                hwnd,
-                None,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
-            );
             let _ = BringWindowToTop(hwnd);
 
             let fg_hwnd = GetForegroundWindow();
@@ -290,16 +326,6 @@ pub fn set_focusable(hwnd: HWND, focusable: bool) -> Result<(), CoreError> {
             if attached {
                 let _ = AttachThreadInput(cur_tid, fg_tid, false);
             }
-        } else {
-            let _ = SetWindowPos(
-                hwnd,
-                None,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-            );
         }
     }
     Ok(())

@@ -20,6 +20,62 @@ use crate::platform::windows::win32_window::{
     ISLAND_WINDOW_LOGICAL_HEIGHT, ISLAND_WINDOW_LOGICAL_WIDTH,
 };
 
+#[cfg(target_os = "windows")]
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+#[cfg(target_os = "windows")]
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+#[cfg(target_os = "windows")]
+use windows::Win32::UI::WindowsAndMessaging::{WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCPAINT};
+
+#[cfg(target_os = "windows")]
+const ISLAND_NC_SUBCLASS_ID: usize = 0x4749_4E43; // "GINC"
+
+/// Win32 subclass procedure that zeroes the Island HWND non-client area and blocks Windows
+/// from ever painting a classic/translucent top titlebar strip on focus/activation.
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn island_nc_subclass_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _uid_subclass: usize,
+    _dw_ref_data: usize,
+) -> LRESULT {
+    match msg {
+        WM_NCCALCSIZE if wparam.0 != 0 => LRESULT(0),
+        WM_NCPAINT => LRESULT(0),
+        WM_NCACTIVATE => LRESULT(1),
+        _ => {
+            // SAFETY: Forwarding unhandled messages to `DefSubclassProc` with the exact original
+            // arguments is the documented Win32 subclass contract.
+            unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+        }
+    }
+}
+
+/// Installs (or refreshes idempotently) the non-client message interception subclass on the
+/// Island HWND. Must be called from the UI thread that owns `hwnd`.
+#[cfg(target_os = "windows")]
+pub fn install_frameless_nc_subclass(hwnd: HWND) -> Result<(), CoreError> {
+    // SAFETY: `hwnd` is the live top-level Island HWND owned by the UI setup thread, and
+    // `island_nc_subclass_proc` has the exact `SUBCLASSPROC` ABI with no borrowed state.
+    let installed = unsafe {
+        SetWindowSubclass(
+            hwnd,
+            Some(island_nc_subclass_proc),
+            ISLAND_NC_SUBCLASS_ID,
+            0,
+        )
+        .as_bool()
+    };
+    if !installed {
+        return Err(CoreError::Win32(
+            "SetWindowSubclass failed for island non-client interceptor".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 pub const HIT_TEST_MARGIN_LOGICAL_PX: f64 = 2.0;
 pub const HIT_TEST_POLL_INTERVAL_MS: u64 = 16;
 
