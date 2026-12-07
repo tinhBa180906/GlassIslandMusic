@@ -193,7 +193,11 @@ export function DynamicIsland() {
         activePanel === "TODO" ||
         activePanel === "CALENDAR" ||
         activePanel === "TIMER" ||
-        activePanel === "WEATHER")) ||
+        activePanel === "WEATHER" ||
+        activePanel === "COMMAND" ||
+        activePanel === "CLIPBOARD" ||
+        activePanel === "TEXT_TOOLS" ||
+        activePanel === "NOTES")) ||
     isSearchFocused;
 
   const scheduleBoundsSync = useIslandBounds(

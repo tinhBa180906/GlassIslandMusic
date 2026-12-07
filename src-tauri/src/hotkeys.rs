@@ -23,11 +23,18 @@ use crate::storage::repositories::settings::SettingsRepository;
 use crate::storage::Database;
 use crate::{tray, AppState};
 
-pub const VALID_HOTKEY_ACTIONS: &[&str] =
-    &["SEARCH", "NEXT", "PREV", "TOGGLE_ISLAND", "TOGGLE_LYRICS"];
+pub const VALID_HOTKEY_ACTIONS: &[&str] = &[
+    "SEARCH",
+    "COMMAND",
+    "NEXT",
+    "PREV",
+    "TOGGLE_ISLAND",
+    "TOGGLE_LYRICS",
+];
 
 pub const DEFAULT_HOTKEYS: &[(&str, &str)] = &[
     ("SEARCH", "Ctrl+Shift+Space"),
+    ("COMMAND", "Alt+Space"),
     ("NEXT", "Ctrl+Alt+Right"),
     ("PREV", "Ctrl+Alt+Left"),
     ("TOGGLE_ISLAND", "Ctrl+Alt+H"),
@@ -155,7 +162,11 @@ impl HotkeyManager {
         };
 
         let gs = app.global_shortcut();
+        let mut saw_command_binding = false;
         for binding in bindings {
+            if binding.action_id.eq_ignore_ascii_case("COMMAND") {
+                saw_command_binding = true;
+            }
             if !binding.enabled {
                 continue;
             }
@@ -181,6 +192,22 @@ impl HotkeyManager {
             }
             self.record_registration(&binding.action_id, shortcut);
             debug!(action = %binding.action_id, shortcut = %normalized, "Registered global hotkey");
+        }
+        if !saw_command_binding {
+            if let Ok(shortcut) = parse_tauri_shortcut("Alt+Space") {
+                match gs.register(shortcut) {
+                    Ok(()) => {
+                        self.record_registration("COMMAND", shortcut);
+                        debug!("Registered default Alt+Space Quick Command Bar hotkey");
+                    }
+                    Err(err) => {
+                        warn!(
+                            error = %err,
+                            "Alt+Space already in use by another app; continuing without global Command Bar hotkey"
+                        );
+                    }
+                }
+            }
         }
         info!("Global hotkeys hydrated from SQLite");
     }
@@ -343,6 +370,17 @@ pub fn handle_global_shortcut_event(app: &AppHandle, shortcut: &Shortcut, state:
                 IslandSystemEvent {
                     kind: SystemEventType::FocusSearch,
                     message: Some("SEARCH".to_owned()),
+                    severity: Some(EventSeverity::Info),
+                },
+            );
+        }
+        "COMMAND" => {
+            ensure_island_unhidden_by_user(app, &app_state);
+            let _ = app.emit(
+                EVENT_ISLAND_SYSTEM,
+                IslandSystemEvent {
+                    kind: SystemEventType::FocusCommand,
+                    message: Some("COMMAND".to_owned()),
                     severity: Some(EventSeverity::Info),
                 },
             );

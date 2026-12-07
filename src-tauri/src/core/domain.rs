@@ -121,6 +121,7 @@ pub enum SystemEventType {
     GlassModeFallback,
     SplitPillToast,
     FocusSearch,
+    FocusCommand,
     ToggleIsland,
     ToggleLyrics,
 }

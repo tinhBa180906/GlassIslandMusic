@@ -24,8 +24,8 @@ pub use ipc::{
     PlayTrackResponse, PlaybackControlRequest, QueueRemoveRequest, QueueReorderRequest,
     QueueUpdatedEvent, SearchUnifiedRequest, SetGlassModeRequest, SetGlassModeResponse,
     SetTargetMonitorRequest, SettingsGetAllResponse, SettingsUpdateRequest,
-    StorageClearCacheResponse, StorageFactoryResetRequest, EVENT_ISLAND_SYSTEM,
-    EVENT_PLAYBACK_STATE, EVENT_QUEUE_UPDATED,
+    StorageClearCacheResponse, StorageFactoryResetRequest, EVENT_CLIPBOARD_CHANGED,
+    EVENT_ISLAND_SYSTEM, EVENT_PLAYBACK_STATE, EVENT_QUEUE_UPDATED,
 };
 pub use logging::init_logging;
 pub use secret::RedactedSecret;

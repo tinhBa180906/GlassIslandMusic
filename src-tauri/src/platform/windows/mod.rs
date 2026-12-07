@@ -1,5 +1,6 @@
 //! Windows Win32 overlay, click-through hit-testing, fullscreen auto-hide, and power/session watchers.
 
+pub mod clipboard;
 pub mod fullscreen;
 pub mod hit_test;
 pub mod monitors;

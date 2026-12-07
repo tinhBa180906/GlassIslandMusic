@@ -3,6 +3,7 @@ pub mod auth;
 pub mod graphics;
 pub mod lyrics;
 pub mod playback;
+pub mod productivity_v2;
 pub mod search;
 pub mod settings;
 pub mod todos;

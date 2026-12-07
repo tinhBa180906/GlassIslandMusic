@@ -3,6 +3,7 @@ export * from "./client";
 export * from "./channels";
 export * from "./lyrics";
 export * from "./playback";
+export * from "./productivityV2";
 export * from "./search";
 export * from "./settings";
 export * from "./system";

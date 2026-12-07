@@ -24,6 +24,9 @@ use crate::core::GlassMode;
 use crate::graphics::DxgiCaptureController;
 use crate::hotkeys::{handle_global_shortcut_event, HotkeyManager};
 #[cfg(target_os = "windows")]
+use crate::platform::windows::clipboard::spawn_clipboard_watcher;
+use crate::platform::windows::clipboard::ClipboardSelfEchoGuard;
+#[cfg(target_os = "windows")]
 use crate::platform::windows::fullscreen::spawn_fullscreen_watcher;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::hit_test::spawn_hit_test_worker;
@@ -56,6 +59,7 @@ pub struct AppState {
     pub runtime_flags: Arc<PlatformRuntimeFlags>,
     pub glass_mode: Arc<RwLock<GlassMode>>,
     pub hotkeys: Arc<HotkeyManager>,
+    pub clipboard_echo_guard: Arc<ClipboardSelfEchoGuard>,
     pub shutdown_token: CancellationToken,
 }
 
@@ -192,6 +196,7 @@ pub fn run() {
             runtime_flags.set_fullscreen_hide_enabled(fullscreen_hide);
             let glass_mode = Arc::new(RwLock::new(prefs.glass_mode));
             let hotkeys = Arc::new(HotkeyManager::new());
+            let clipboard_echo_guard = Arc::new(ClipboardSelfEchoGuard::new());
 
             #[cfg(target_os = "windows")]
             let dxgi_capture = match app
@@ -226,10 +231,20 @@ pub fn run() {
                 runtime_flags,
                 glass_mode,
                 hotkeys: Arc::clone(&hotkeys),
+                clipboard_echo_guard: Arc::clone(&clipboard_echo_guard),
                 shutdown_token: shutdown_token.clone(),
             };
             app.manage(app_state);
             hotkeys.register_all_from_db(app.handle(), &app.state::<AppState>().db);
+            #[cfg(target_os = "windows")]
+            if let Err(err) = spawn_clipboard_watcher(
+                app.handle().clone(),
+                Arc::clone(&db),
+                clipboard_echo_guard,
+                shutdown_token.clone(),
+            ) {
+                warn!(error = %err, "Failed to start Win32 clipboard watcher");
+            }
             spawn_periodic_maintenance_worker(db, shutdown_token);
 
             if let Err(err) = tray::setup_system_tray(app.handle(), &prefs) {
@@ -352,7 +367,23 @@ pub fn run() {
             commands::todos::todo_delete,
             commands::todos::todo_clear_completed,
             commands::weather::weather_get,
-            commands::weather::weather_search_city
+            commands::weather::weather_search_city,
+            commands::productivity_v2::clipboard_list,
+            commands::productivity_v2::clipboard_copy,
+            commands::productivity_v2::clipboard_write_text,
+            commands::productivity_v2::clipboard_toggle_pin,
+            commands::productivity_v2::clipboard_delete,
+            commands::productivity_v2::clipboard_clear_unpinned,
+            commands::productivity_v2::note_list,
+            commands::productivity_v2::note_create,
+            commands::productivity_v2::note_update,
+            commands::productivity_v2::note_toggle_pin,
+            commands::productivity_v2::note_delete,
+            commands::productivity_v2::reminder_list,
+            commands::productivity_v2::reminder_create,
+            commands::productivity_v2::reminder_mark_triggered,
+            commands::productivity_v2::reminder_snooze,
+            commands::productivity_v2::reminder_delete
         ]);
 
     match builder.build(tauri::generate_context!()) {

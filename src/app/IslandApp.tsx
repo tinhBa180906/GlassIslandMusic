@@ -2,8 +2,9 @@ import { useEffect, useRef } from "react";
 import { DynamicIsland } from "../components/island/DynamicIsland";
 import { classifySystemEventToSplitPill } from "../components/island/splitPillLogic";
 import { subscribeEvent } from "../ipc";
-import { usePlaybackStore, useUiStore } from "../store";
+import { usePlaybackStore, useProductivityV2Store, useUiStore } from "../store";
 import {
+  EVENT_CLIPBOARD_CHANGED,
   EVENT_ISLAND_SYSTEM,
   EVENT_PLAYBACK_STATE,
   EVENT_QUEUE_UPDATED,
@@ -25,6 +26,7 @@ export function IslandApp() {
     const unlisteners: Array<() => void> = [];
 
     void hydratePlayback();
+    void useProductivityV2Store.getState().hydrateReminders();
 
     const register = <T extends Promise<() => void>>(promise: T) => {
       promise
@@ -49,6 +51,12 @@ export function IslandApp() {
     register(
       subscribeEvent(EVENT_QUEUE_UPDATED, (queueEvent) => {
         applyQueue(queueEvent);
+      }),
+    );
+
+    register(
+      subscribeEvent(EVENT_CLIPBOARD_CHANGED, (item) => {
+        useProductivityV2Store.getState().prependClipboardItem(item);
       }),
     );
 
@@ -88,6 +96,10 @@ export function IslandApp() {
           }
           case "FOCUS_SEARCH":
             useUiStore.getState().openPanel("SEARCH");
+            useUiStore.getState().setSearchFocused(true);
+            break;
+          case "FOCUS_COMMAND":
+            useUiStore.getState().openPanel("COMMAND");
             useUiStore.getState().setSearchFocused(true);
             break;
           case "TOGGLE_LYRICS": {

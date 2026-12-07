@@ -4,6 +4,7 @@ pub mod history;
 pub mod lyrics;
 pub mod playback_state;
 pub mod playlists;
+pub mod productivity_v2;
 pub mod queue;
 pub mod settings;
 pub mod todos;

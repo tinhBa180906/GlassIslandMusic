@@ -52,6 +52,7 @@ export type SystemEventType =
   | "GLASS_MODE_FALLBACK"
   | "SPLIT_PILL_TOAST"
   | "FOCUS_SEARCH"
+  | "FOCUS_COMMAND"
   | "TOGGLE_ISLAND"
   | "TOGGLE_LYRICS";
 
@@ -240,4 +241,30 @@ export interface WeatherReport {
   hourly: WeatherHourlyPoint[];
   daily: WeatherDailyPoint[];
   fetched_at_ms: number;
+}
+
+export interface ClipboardItem {
+  id: string;
+  content: string;
+  content_hash: string;
+  pinned: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface NoteItem {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ReminderItem {
+  id: string;
+  title: string;
+  trigger_at: number;
+  triggered: boolean;
+  created_at: number;
 }

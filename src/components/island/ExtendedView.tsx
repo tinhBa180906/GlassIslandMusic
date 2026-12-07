@@ -3,6 +3,7 @@ import {
   Cat,
   CheckSquare,
   ChevronUp,
+  ClipboardList,
   CloudSun,
   ListMusic,
   Mic2,
@@ -13,16 +14,23 @@ import {
   Settings,
   SkipBack,
   SkipForward,
+  StickyNote,
   Sun,
+  Terminal,
   Timer,
+  Wand2,
 } from "lucide-react";
 import { openSettings } from "../../ipc";
 import type { IslandPanelTab, ThemeMode } from "../../store";
 import type { PlaybackSnapshot } from "../../types";
 import { CalendarPanel } from "../panels/CalendarPanel";
+import { ClipboardPanel } from "../panels/ClipboardPanel";
+import { CommandPanel } from "../panels/CommandPanel";
+import { NotesPanel } from "../panels/NotesPanel";
 import { QueuePanel } from "../panels/QueuePanel";
 import { QuickSearchPanel } from "../panels/QuickSearchPanel";
 import { SyncedLyricsPanel } from "../panels/SyncedLyricsPanel";
+import { TextToolsPanel } from "../panels/TextToolsPanel";
 import { TimerPanel } from "../panels/TimerPanel";
 import { TodoPanel } from "../panels/TodoPanel";
 import { WeatherPanel } from "../panels/WeatherPanel";
@@ -52,13 +60,17 @@ interface ExtendedViewProps {
 }
 
 const PANEL_TABS: ReadonlyArray<{ id: IslandPanelTab; label: string }> = [
+  { id: "COMMAND", label: "Cmd" },
   { id: "SEARCH", label: "Search" },
   { id: "LYRICS", label: "Lyrics" },
   { id: "QUEUE", label: "Queue" },
   { id: "TODO", label: "Todo" },
-  { id: "CALENDAR", label: "Calendar" },
+  { id: "CALENDAR", label: "Cal" },
   { id: "TIMER", label: "Timer" },
   { id: "WEATHER", label: "Weather" },
+  { id: "CLIPBOARD", label: "Clip" },
+  { id: "TEXT_TOOLS", label: "Text" },
+  { id: "NOTES", label: "Notes" },
 ];
 
 export function ExtendedView({
@@ -169,12 +181,13 @@ export function ExtendedView({
                 title={tab.label}
                 aria-label={tab.label}
                 onClick={() => onSelectPanel(tab.id)}
-                className={`relative inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium transition-colors ${
+                className={`relative inline-flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-1 text-[10px] font-medium transition-colors ${
                   active
-                    ? "bg-white/20 text-white"
+                    ? "bg-white/20 px-2 text-white"
                     : "text-slate-200/75 hover:bg-white/10 hover:text-white"
                 }`}
               >
+                {tab.id === "COMMAND" && <Terminal className="h-3 w-3" />}
                 {tab.id === "SEARCH" && <Search className="h-3 w-3" />}
                 {tab.id === "LYRICS" && <Mic2 className="h-3 w-3" />}
                 {tab.id === "QUEUE" && <ListMusic className="h-3 w-3" />}
@@ -182,6 +195,9 @@ export function ExtendedView({
                 {tab.id === "CALENDAR" && <Calendar className="h-3 w-3" />}
                 {tab.id === "TIMER" && <Timer className="h-3 w-3" />}
                 {tab.id === "WEATHER" && <CloudSun className="h-3 w-3" />}
+                {tab.id === "CLIPBOARD" && <ClipboardList className="h-3 w-3" />}
+                {tab.id === "TEXT_TOOLS" && <Wand2 className="h-3 w-3" />}
+                {tab.id === "NOTES" && <StickyNote className="h-3 w-3" />}
                 {active && <span>{tab.label}</span>}
                 {tab.id === "TODO" && hasIncompleteTodos && (
                   <span
@@ -281,6 +297,36 @@ export function ExtendedView({
           <WeatherPanel
             primaryColor={primaryColor}
             secondaryColor={secondaryColor}
+            onInputFocusChange={onSearchFocusChange}
+          />
+        )}
+
+        {activePanel === "COMMAND" && (
+          <CommandPanel
+            primaryColor={primaryColor}
+            onSelectPanel={onSelectPanel}
+            onInputFocusChange={onSearchFocusChange}
+          />
+        )}
+
+        {activePanel === "CLIPBOARD" && (
+          <ClipboardPanel
+            primaryColor={primaryColor}
+            onSelectPanel={onSelectPanel}
+            onInputFocusChange={onSearchFocusChange}
+          />
+        )}
+
+        {activePanel === "TEXT_TOOLS" && (
+          <TextToolsPanel
+            primaryColor={primaryColor}
+            onInputFocusChange={onSearchFocusChange}
+          />
+        )}
+
+        {activePanel === "NOTES" && (
+          <NotesPanel
+            primaryColor={primaryColor}
             onInputFocusChange={onSearchFocusChange}
           />
         )}

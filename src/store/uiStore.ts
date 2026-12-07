@@ -14,7 +14,11 @@ export type IslandPanelTab =
   | "TODO"
   | "CALENDAR"
   | "TIMER"
-  | "WEATHER";
+  | "WEATHER"
+  | "COMMAND"
+  | "CLIPBOARD"
+  | "TEXT_TOOLS"
+  | "NOTES";
 
 function isInputCapablePanel(panel: IslandPanelTab): boolean {
   return (
@@ -22,7 +26,11 @@ function isInputCapablePanel(panel: IslandPanelTab): boolean {
     panel === "TODO" ||
     panel === "CALENDAR" ||
     panel === "TIMER" ||
-    panel === "WEATHER"
+    panel === "WEATHER" ||
+    panel === "COMMAND" ||
+    panel === "CLIPBOARD" ||
+    panel === "TEXT_TOOLS" ||
+    panel === "NOTES"
   );
 }
 

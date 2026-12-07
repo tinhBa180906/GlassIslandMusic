@@ -10,6 +10,7 @@ use crate::core::domain::{
 pub const EVENT_PLAYBACK_STATE: &str = "playback:state";
 pub const EVENT_QUEUE_UPDATED: &str = "queue:updated";
 pub const EVENT_ISLAND_SYSTEM: &str = "island:system_event";
+pub const EVENT_CLIPBOARD_CHANGED: &str = "clipboard:changed";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetGlassModeRequest {

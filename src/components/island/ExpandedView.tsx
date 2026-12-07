@@ -18,6 +18,7 @@ import {
   SkipBack,
   SkipForward,
   Sun,
+  Terminal,
   Timer,
   Volume2,
   VolumeX,
@@ -156,6 +157,15 @@ export function ExpandedView({
 
   const productivityButtons = (
     <>
+      <button
+        type="button"
+        onClick={() => onOpenPanel("COMMAND")}
+        title="Quick Command Bar (Alt+Space)"
+        aria-label="Open Quick Command Bar"
+        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90"
+      >
+        <Terminal className="h-3 w-3" strokeWidth={1.9} />
+      </button>
       <button
         type="button"
         onClick={() => onOpenPanel("TODO")}
