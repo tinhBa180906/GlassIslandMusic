@@ -7,8 +7,8 @@ use tauri_plugin_autostart::ManagerExt;
 use tracing::{info, warn};
 
 use crate::commands::window::{
-    apply_glass_mode, emit_glass_mode_event, hydrate_startup_preferences, parse_glass_mode,
-    MAX_TOP_MARGIN_PX, MIN_TOP_MARGIN_PX,
+    apply_glass_mode, effective_top_margin_px, emit_glass_mode_event, hydrate_startup_preferences,
+    parse_glass_mode, MAX_TOP_MARGIN_PX, MIN_TOP_MARGIN_PX,
 };
 use crate::core::ipc::StorageClearCacheResponse;
 use crate::core::{
@@ -165,13 +165,14 @@ pub async fn settings_update(
         {
             #[cfg(target_os = "windows")]
             if let Ok(margin) = normalized.parse::<i32>() {
-                let target_monitor_id = hydrate_startup_preferences(&state.db).target_monitor_id;
+                let prefs = hydrate_startup_preferences(&state.db);
+                let effective_margin = effective_top_margin_px(prefs.docked_mode, margin);
                 if let Some(island) = app.get_webview_window("island") {
                     if let Ok(hwnd) = island.hwnd() {
                         if let Err(err) = configure_island_window_for_monitor(
                             hwnd_from_raw(hwnd.0 as isize),
-                            &target_monitor_id,
-                            margin,
+                            &prefs.target_monitor_id,
+                            effective_margin,
                         ) {
                             warn!(error = %err, "Failed to reposition island top margin");
                         }
@@ -182,7 +183,8 @@ pub async fn settings_update(
         "target_monitor_id" => {
             #[cfg(target_os = "windows")]
             {
-                let top_margin_px = hydrate_startup_preferences(&state.db).top_margin_px;
+                let prefs = hydrate_startup_preferences(&state.db);
+                let top_margin_px = effective_top_margin_px(prefs.docked_mode, prefs.top_margin_px);
                 if let Some(island) = app.get_webview_window("island") {
                     if let Ok(hwnd) = island.hwnd() {
                         match configure_island_window_for_monitor(

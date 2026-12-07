@@ -1,10 +1,12 @@
 import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
+import { computeGlassSurfaceTokens } from "../../utils/notchBehavior";
 
 interface EcoGlassLayerProps {
   dominantColor: string;
   accentColor: string;
   borderRadius: number;
   docked?: boolean;
+  showDockedFillets?: boolean;
   isPeek?: boolean;
   transparentSurface?: boolean;
   themeMode?: "dark" | "light";
@@ -23,6 +25,7 @@ export function EcoGlassLayer({
   accentColor,
   borderRadius,
   docked = false,
+  showDockedFillets = false,
   isPeek = false,
   transparentSurface = false,
   themeMode = "dark",
@@ -80,24 +83,35 @@ export function EcoGlassLayer({
     : `${borderRadius}px`;
   const isLight = themeMode === "light";
   const themeClass = isLight ? "island-theme-light" : "island-theme-dark";
+  const surfaceTokens = computeGlassSurfaceTokens(
+    themeMode,
+    transparentSurface,
+    isPeek,
+    dominantColor,
+    accentColor,
+  );
+  const dockedBorderMask =
+    docked && showDockedFillets
+      ? "linear-gradient(to bottom, transparent 0px, transparent 11px, #000 14px)"
+      : undefined;
 
   if (transparentSurface) {
     return (
       <div
         style={{
           borderRadius: radiusStyle,
-          backgroundColor: isLight
-            ? isPeek
-              ? "rgba(246, 248, 252, 0.86)"
-              : "rgba(246, 248, 252, 0.84)"
-            : "rgba(11, 13, 18, 0.72)",
+          backgroundColor: surfaceTokens.baseBackground,
           boxShadow: isPeek
             ? isLight
               ? "0 2px 6px rgba(15, 23, 42, 0.18)"
               : "0 2px 6px rgba(0, 0, 0, 0.34)"
-            : isLight
-              ? "0 10px 22px -6px rgba(15, 23, 42, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.90)"
-              : "0 10px 22px -6px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24)",
+            : docked
+              ? isLight
+                ? "0 10px 22px -6px rgba(15, 23, 42, 0.18)"
+                : "0 10px 22px -6px rgba(0, 0, 0, 0.40)"
+              : isLight
+                ? "0 10px 22px -6px rgba(15, 23, 42, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.90)"
+                : "0 10px 22px -6px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24)",
         }}
         className={`${themeClass} relative h-full w-full overflow-hidden ${isLight ? "text-slate-900" : "text-white"}`}
       >
@@ -139,20 +153,18 @@ export function EcoGlassLayer({
       onPointerLeave={handlePointerLeave}
       style={{
         borderRadius: radiusStyle,
-        backgroundColor: isLight
-          ? isPeek
-            ? "rgba(246, 248, 252, 0.92)"
-            : "rgba(246, 248, 252, 0.90)"
-          : isPeek
-            ? "rgba(11, 13, 18, 0.88)"
-            : "rgba(11, 13, 18, 0.84)",
+        backgroundColor: surfaceTokens.baseBackground,
         boxShadow: isPeek
           ? isLight
             ? "0 2px 6px rgba(15, 23, 42, 0.2)"
             : "0 2px 6px rgba(0, 0, 0, 0.40)"
-          : isLight
-            ? "0 10px 22px -6px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92)"
-            : "0 10px 22px -6px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
+          : docked
+            ? isLight
+              ? "0 10px 22px -6px rgba(15, 23, 42, 0.20)"
+              : "0 10px 22px -6px rgba(0, 0, 0, 0.42)"
+            : isLight
+              ? "0 10px 22px -6px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92)"
+              : "0 10px 22px -6px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
       }}
       className={`eco-glass-shell ${themeClass} relative h-full w-full overflow-hidden ${isLight ? "text-slate-900" : "text-white"}`}
     >
@@ -182,7 +194,7 @@ export function EcoGlassLayer({
         />
       )}
 
-      {/* Permanent subtle 1px glass bezel */}
+      {/* Permanent subtle 1px glass bezel (masked below concave ears in Docked mode for zero seam) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -192,6 +204,8 @@ export function EcoGlassLayer({
             ? "1px solid rgba(15, 23, 42, 0.12)"
             : "1px solid rgba(255, 255, 255, 0.16)",
           borderTop: docked ? "none" : undefined,
+          maskImage: dockedBorderMask,
+          WebkitMaskImage: dockedBorderMask,
         }}
       />
 
@@ -200,7 +214,11 @@ export function EcoGlassLayer({
         <div
           aria-hidden="true"
           className="eco-specular-rim pointer-events-none absolute inset-0"
-          style={{ borderRadius: radiusStyle }}
+          style={{
+            borderRadius: radiusStyle,
+            maskImage: dockedBorderMask,
+            WebkitMaskImage: dockedBorderMask,
+          }}
         />
       )}
 

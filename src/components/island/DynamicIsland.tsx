@@ -19,7 +19,10 @@ import {
   useWeatherStore,
 } from "../../store";
 import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
-import { computeNotchHoverIntentMs } from "../../utils/notchBehavior";
+import {
+  DOCKED_FILLET_RADIUS_PX,
+  computeNotchHoverIntentMs,
+} from "../../utils/notchBehavior";
 import { shouldEnterIdlePetMode } from "../../utils/petMoodLogic";
 import { wmoCodeToVisual } from "../../utils/weatherLogic";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
@@ -249,14 +252,23 @@ export function DynamicIsland() {
                       ? { ...baseDims, borderRadius: 26 }
                       : baseDims;
 
+  const showDockedFillets =
+    isDocked && !isTucked && !isGhostDodge && islandState !== "PEEK";
+
   // Zero-re-render refs synced at 60 FPS into WebGL2 LiquidGlassCanvas
   const pillGeometryRef = useRef<PillGeometry>({
     centerX: 300,
-    centerY: 6 + dims.height / 2,
+    centerY: (isDocked ? 0 : 6) + dims.height / 2,
     width: dims.width,
     height: dims.height,
     borderRadius: dims.borderRadius,
+    docked: isDocked,
+    filletRadius: showDockedFillets ? DOCKED_FILLET_RADIUS_PX : 0,
   });
+  pillGeometryRef.current.docked = isDocked;
+  pillGeometryRef.current.filletRadius = showDockedFillets
+    ? DOCKED_FILLET_RADIUS_PX
+    : 0;
   const splitGeometryRef = useRef<SplitBlobUniforms>({
     active: 0,
     centerX: 410,
@@ -608,14 +620,11 @@ export function DynamicIsland() {
           className="relative"
         >
           <DockedConcaveFillets
-            visible={
-              isDocked &&
-              !isTucked &&
-              !isGhostDodge &&
-              islandState !== "PEEK"
-            }
+            visible={showDockedFillets}
             themeMode={themeMode}
             transparentSurface={showLiquidSurface}
+            dominantColor={palette.primary}
+            accentColor={palette.secondary}
           />
 
           <EcoGlassLayer
@@ -623,6 +632,7 @@ export function DynamicIsland() {
             accentColor={palette.secondary}
             borderRadius={dims.borderRadius}
             docked={isDocked}
+            showDockedFillets={showDockedFillets}
             isPeek={islandState === "PEEK"}
             transparentSurface={showLiquidSurface}
             themeMode={themeMode}

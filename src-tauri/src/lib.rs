@@ -269,7 +269,10 @@ pub fn run() {
                         if let Err(err) = configure_island_window_for_monitor(
                             hwnd_from_raw(hwnd_raw),
                             &prefs.target_monitor_id,
-                            prefs.top_margin_px,
+                            commands::window::effective_top_margin_px(
+                                prefs.docked_mode,
+                                prefs.top_margin_px,
+                            ),
                         ) {
                             error!(error = %err, "Failed to configure island Win32 styles");
                         }

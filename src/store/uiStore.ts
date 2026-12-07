@@ -41,7 +41,7 @@ function isInputCapablePanel(panel: IslandPanelTab): boolean {
 const THEME_STORAGE_KEY = "glassisland.ui.theme.v1";
 const PET_STORAGE_KEY = "glassisland.ui.pet.v1";
 const WAVE_STORAGE_KEY = "glassisland.ui.wave.v1";
-const NOTCH_STYLE_STORAGE_KEY = "glassisland.ui.notch_style.v1";
+const NOTCH_STYLE_STORAGE_KEY = "glassisland.notchStyle.v2";
 const AUTO_TUCK_STORAGE_KEY = "glassisland.ui.smart_auto_tuck.v1";
 const GHOST_CLICK_STORAGE_KEY = "glassisland.ui.ghost_click_through.v1";
 
@@ -57,11 +57,11 @@ function loadStoredTheme(): ThemeMode {
 
 function loadStoredNotchStyle(): NotchStyle {
   try {
-    return window.localStorage.getItem(NOTCH_STYLE_STORAGE_KEY) === "docked"
-      ? "docked"
-      : "floating";
+    return window.localStorage.getItem(NOTCH_STYLE_STORAGE_KEY) === "floating"
+      ? "floating"
+      : "docked";
   } catch {
-    return "floating";
+    return "docked";
   }
 }
 
@@ -286,7 +286,7 @@ if (typeof window !== "undefined") {
         break;
       case NOTCH_STYLE_STORAGE_KEY:
         useUiStore.setState({
-          notchStyle: event.newValue === "docked" ? "docked" : "floating",
+          notchStyle: event.newValue === "floating" ? "floating" : "docked",
         });
         break;
       case AUTO_TUCK_STORAGE_KEY:

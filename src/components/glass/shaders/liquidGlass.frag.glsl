@@ -6,6 +6,8 @@ uniform vec2 u_resolution;      // Logical canvas size (560.0, 280.0)
 uniform vec2 u_pillCenter;      // Pill center in logical top-left coordinates
 uniform vec2 u_pillSize;        // Pill full width, height in logical px
 uniform float u_pillRadius;     // Pill corner radius in logical px
+uniform float u_docked;         // 1.0 when top-flush Docked Notch, 0.0 when Floating
+uniform float u_filletRadius;   // Concave top-ear fillet radius (e.g. 12.0 px when docked)
 
 // Prepared WBS-4.1 Split Activity Pill SDF seam (inactive when u_splitActive <= 0.001)
 uniform float u_splitActive;
@@ -35,6 +37,31 @@ float sdRoundedBox(vec2 p, vec2 b, float r) {
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 
+float sdBox(vec2 p, vec2 b) {
+    vec2 q = abs(p) - b;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0));
+}
+
+// Flat-top, bottom-rounded box with optional concave top-left & top-right ears.
+// In top-left DOM coords, p.y < 0 is TOP and p.y > 0 is BOTTOM.
+float sdDockedNotch(vec2 p, vec2 b, float r, float f) {
+    float cr = (p.y > 0.0) ? r : 0.0;
+    vec2 q = abs(p) - b + cr;
+    float dBox = min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - cr;
+
+    if (f > 0.001) {
+        float effF = min(f, b.y);
+        vec2 ap = vec2(abs(p.x), p.y);
+        vec2 earCenter = vec2(b.x + 0.5 * effF, -b.y + 0.5 * effF);
+        float earBox = sdBox(ap - earCenter, vec2(0.5 * effF));
+        vec2 arcCenter = vec2(b.x + effF, -b.y + effF);
+        float earCut = effF - length(ap - arcCenter);
+        float dEar = max(earBox, earCut);
+        return min(dBox, dEar);
+    }
+    return dBox;
+}
+
 float smin(float a, float b, float k) {
     float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
     return mix(b, a, h) - k * h * (1.0 - h);
@@ -43,7 +70,9 @@ float smin(float a, float b, float k) {
 float evalSceneSdf(vec2 logicalPos) {
     vec2 halfSize = max(u_pillSize * 0.5, vec2(1.0));
     float radius = min(u_pillRadius, min(halfSize.x, halfSize.y));
-    float dMain = sdRoundedBox(logicalPos - u_pillCenter, halfSize, radius);
+    float dMain = (u_docked > 0.5)
+        ? sdDockedNotch(logicalPos - u_pillCenter, halfSize, radius, u_filletRadius)
+        : sdRoundedBox(logicalPos - u_pillCenter, halfSize, radius);
 
     if (u_splitActive > 0.001) {
         // Liquid meniscus: strong 12px bridge mid-detachment, tapering to crisp separation
@@ -107,8 +136,9 @@ void main() {
     glassColor += u_dominantColor * (domGlow * 0.14);
     glassColor += u_accentColor * (accGlow * 0.11);
 
-    // Inner glass bezel & top-left Fresnel sheen
-    float borderMask = smoothstep(-2.1, -0.45, d) * (1.0 - smoothstep(-0.35, 0.55, d));
+    // Inner glass bezel & top-left Fresnel sheen (faded out at top screen bezel in Docked mode)
+    float topEdgeFade = (u_docked > 0.5) ? smoothstep(0.0, 2.5, logicalPos.y) : 1.0;
+    float borderMask = smoothstep(-2.1, -0.45, d) * (1.0 - smoothstep(-0.35, 0.55, d)) * topEdgeFade;
     float topLeftFresnel = max(0.0, dot(normal, normalize(vec2(-0.55, -0.83))));
     float ambientRim = (0.14 + 0.24 * topLeftFresnel) * u_rimIntensity;
 

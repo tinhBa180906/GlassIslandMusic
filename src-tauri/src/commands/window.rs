@@ -25,9 +25,20 @@ pub const MAX_TOP_MARGIN_PX: i32 = 64;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartupPreferences {
     pub top_margin_px: i32,
+    pub docked_mode: bool,
     pub glass_mode: GlassMode,
     pub auto_start: bool,
     pub target_monitor_id: String,
+}
+
+/// Returns `0` when Docked Notch mode is active, or the clamped `saved_top_margin_px`
+/// when Floating Pill mode is active.
+pub fn effective_top_margin_px(docked_mode: bool, saved_top_margin_px: i32) -> i32 {
+    if docked_mode {
+        0
+    } else {
+        saved_top_margin_px.clamp(MIN_TOP_MARGIN_PX, MAX_TOP_MARGIN_PX)
+    }
 }
 
 pub fn glass_mode_to_str(mode: GlassMode) -> &'static str {
@@ -60,6 +71,18 @@ pub fn hydrate_startup_preferences(db: &Database) -> StartupPreferences {
             v.clamp(MIN_TOP_MARGIN_PX, MAX_TOP_MARGIN_PX)
         });
 
+    let docked_mode = repo
+        .get_by_key("docked_mode")
+        .ok()
+        .flatten()
+        .map(|s| {
+            !s.value
+                .trim()
+                .trim_matches('"')
+                .eq_ignore_ascii_case("false")
+        })
+        .unwrap_or(true);
+
     let glass_mode = repo
         .get_by_key("glass_mode")
         .ok()
@@ -88,6 +111,7 @@ pub fn hydrate_startup_preferences(db: &Database) -> StartupPreferences {
 
     StartupPreferences {
         top_margin_px,
+        docked_mode,
         glass_mode,
         auto_start,
         target_monitor_id,
@@ -207,17 +231,25 @@ pub fn update_island_bounds(
     Ok(())
 }
 
-/// Repositions the Island HWND flush at `y = 0` (`monitor_top`) when `docked == true`,
-/// or restores it to `monitor_top + saved_top_margin_px` when `docked == false`,
-/// leaving the persisted `top_margin_px` setting untouched.
+/// Persists `docked_mode` in SQLite and repositions the Island HWND flush at `y = 0`
+/// (`monitor_top`) when `docked == true`, or restores it to `monitor_top + saved_top_margin_px`
+/// when `docked == false`, leaving the persisted `top_margin_px` setting untouched.
 #[tauri::command(rename_all = "snake_case")]
 pub fn window_set_docked_mode(
     docked: bool,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> AppResult<()> {
+    SettingsRepository::new(&state.db)
+        .upsert(
+            "docked_mode",
+            if docked { "true" } else { "false" },
+            SettingCategory::Ui,
+        )
+        .map_err(AppError::from)?;
+
     let prefs = hydrate_startup_preferences(&state.db);
-    let effective_margin = if docked { 0 } else { prefs.top_margin_px };
+    let effective_margin = effective_top_margin_px(docked, prefs.top_margin_px);
 
     #[cfg(target_os = "windows")]
     if let Some(island) = app.get_webview_window("island") {
@@ -460,12 +492,20 @@ mod tests {
         let db = Database::open_in_memory().expect("open in-memory db");
         let defaults = hydrate_startup_preferences(&db);
         assert_eq!(defaults.top_margin_px, 8);
+        assert!(defaults.docked_mode);
+        assert_eq!(
+            effective_top_margin_px(defaults.docked_mode, defaults.top_margin_px),
+            0
+        );
+        assert_eq!(effective_top_margin_px(false, defaults.top_margin_px), 8);
         assert_eq!(defaults.glass_mode, GlassMode::Auto);
         assert!(!defaults.auto_start);
 
         let repo = SettingsRepository::new(&db);
         repo.upsert("top_margin_px", "999", SettingCategory::Ui)
             .expect("set high margin");
+        repo.upsert("docked_mode", "false", SettingCategory::Ui)
+            .expect("set floating mode");
         repo.upsert("glass_mode", "\"ECO\"", SettingCategory::Ui)
             .expect("set quoted ECO");
         repo.upsert("auto_start", "true", SettingCategory::Sys)
@@ -473,6 +513,11 @@ mod tests {
 
         let hydrated = hydrate_startup_preferences(&db);
         assert_eq!(hydrated.top_margin_px, MAX_TOP_MARGIN_PX);
+        assert!(!hydrated.docked_mode);
+        assert_eq!(
+            effective_top_margin_px(hydrated.docked_mode, hydrated.top_margin_px),
+            MAX_TOP_MARGIN_PX
+        );
         assert_eq!(hydrated.glass_mode, GlassMode::Eco);
         assert!(hydrated.auto_start);
 

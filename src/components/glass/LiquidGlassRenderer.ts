@@ -19,6 +19,8 @@ export interface PillGeometry {
   width: number;
   height: number;
   borderRadius: number;
+  docked?: boolean;
+  filletRadius?: number;
 }
 
 export interface PointerState {
@@ -46,6 +48,8 @@ interface CompositeProgramInfo {
   uPillCenter: WebGLUniformLocation | null;
   uPillSize: WebGLUniformLocation | null;
   uPillRadius: WebGLUniformLocation | null;
+  uDocked: WebGLUniformLocation | null;
+  uFilletRadius: WebGLUniformLocation | null;
   uSplitActive: WebGLUniformLocation | null;
   uSplitCenter: WebGLUniformLocation | null;
   uSplitRadius: WebGLUniformLocation | null;
@@ -237,6 +241,8 @@ export class LiquidGlassRenderer {
       uPillCenter: gl.getUniformLocation(compProg, "u_pillCenter"),
       uPillSize: gl.getUniformLocation(compProg, "u_pillSize"),
       uPillRadius: gl.getUniformLocation(compProg, "u_pillRadius"),
+      uDocked: gl.getUniformLocation(compProg, "u_docked"),
+      uFilletRadius: gl.getUniformLocation(compProg, "u_filletRadius"),
       uSplitActive: gl.getUniformLocation(compProg, "u_splitActive"),
       uSplitCenter: gl.getUniformLocation(compProg, "u_splitCenter"),
       uSplitRadius: gl.getUniformLocation(compProg, "u_splitRadius"),
@@ -377,6 +383,11 @@ export class LiquidGlassRenderer {
     gl.uniform2f(this.composite.uPillCenter, geometry.centerX, geometry.centerY);
     gl.uniform2f(this.composite.uPillSize, geometry.width, geometry.height);
     gl.uniform1f(this.composite.uPillRadius, geometry.borderRadius);
+    gl.uniform1f(this.composite.uDocked, geometry.docked ? 1.0 : 0.0);
+    gl.uniform1f(
+      this.composite.uFilletRadius,
+      geometry.docked ? (geometry.filletRadius ?? 0.0) : 0.0,
+    );
 
     // Live WBS-4.1 Split Activity Pill SDF smooth union (zero React re-renders)
     gl.uniform1f(this.composite.uSplitActive, splitGeometry.active);

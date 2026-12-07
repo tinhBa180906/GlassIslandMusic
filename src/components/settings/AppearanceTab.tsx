@@ -205,6 +205,51 @@ export function AppearanceTab() {
         <div className="mt-3.5 grid grid-cols-2 gap-2.5">
           <button
             type="button"
+            onClick={() => handleSelectNotchStyle("docked")}
+            className={`group flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-all ${
+              isDocked
+                ? "border-sky-300/45 bg-white/[0.08] text-white shadow-[0_0_24px_-8px_rgba(56,189,248,0.55),inset_0_1px_0_rgba(255,255,255,0.16)]"
+                : "border-white/[0.07] bg-white/[0.02] text-slate-200 hover:border-white/15 hover:bg-white/[0.045]"
+            }`}
+          >
+            <div className="mb-2.5 flex h-12 w-full items-start justify-center rounded-lg border border-white/[0.07] bg-[#070B14]">
+              <svg
+                width="96"
+                height="24"
+                viewBox="0 0 96 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M8 0 H88 A6 6 0 0 0 82 6 V10 A8 8 0 0 1 74 18 H22 A8 8 0 0 1 14 10 V6 A6 6 0 0 0 8 0 Z"
+                  fill="#182034"
+                  stroke="rgba(255,255,255,0.18)"
+                  strokeWidth="0.9"
+                />
+                <circle cx="25" cy="9" r="3.5" fill="#38BDF8" />
+                <rect
+                  x="34"
+                  y="7.5"
+                  width="26"
+                  height="3"
+                  rx="1.5"
+                  fill="rgba(255,255,255,0.7)"
+                />
+                <circle cx="71" cy="9" r="2.2" fill="#8B5CF6" />
+              </svg>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-semibold">Docked Notch</span>
+              <span className="rounded-full border border-sky-400/30 bg-sky-500/15 px-1.5 py-0.2 text-[9px] font-semibold uppercase tracking-wide text-sky-200">
+                Default
+              </span>
+            </div>
+            <span className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
+              Flush at 0 px with seamless concave fillets &amp; Win11-matched height.
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => handleSelectNotchStyle("floating")}
             className={`group flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-all ${
               !isDocked
@@ -244,46 +289,6 @@ export function AppearanceTab() {
             <span className="text-xs font-semibold">Floating Pill</span>
             <span className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
               Rounded capsule floating cleanly below the top screen edge.
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSelectNotchStyle("docked")}
-            className={`group flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-all ${
-              isDocked
-                ? "border-sky-300/45 bg-white/[0.08] text-white shadow-[0_0_24px_-8px_rgba(56,189,248,0.55),inset_0_1px_0_rgba(255,255,255,0.16)]"
-                : "border-white/[0.07] bg-white/[0.02] text-slate-200 hover:border-white/15 hover:bg-white/[0.045]"
-            }`}
-          >
-            <div className="mb-2.5 flex h-12 w-full items-start justify-center rounded-lg border border-white/[0.07] bg-[#070B14]">
-              <svg
-                width="96"
-                height="24"
-                viewBox="0 0 96 24"
-                aria-hidden="true"
-              >
-                <path
-                  d="M8 0 H88 A6 6 0 0 0 82 6 V10 A8 8 0 0 1 74 18 H22 A8 8 0 0 1 14 10 V6 A6 6 0 0 0 8 0 Z"
-                  fill="#182034"
-                  stroke="rgba(255,255,255,0.18)"
-                  strokeWidth="0.9"
-                />
-                <circle cx="25" cy="9" r="3.5" fill="#38BDF8" />
-                <rect
-                  x="34"
-                  y="7.5"
-                  width="26"
-                  height="3"
-                  rx="1.5"
-                  fill="rgba(255,255,255,0.7)"
-                />
-                <circle cx="71" cy="9" r="2.2" fill="#8B5CF6" />
-              </svg>
-            </div>
-            <span className="text-xs font-semibold">Docked Notch</span>
-            <span className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
-              Flush at 0 px with concave fillets &amp; Win11-matched height.
             </span>
           </button>
         </div>

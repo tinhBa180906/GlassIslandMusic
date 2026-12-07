@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  DEFAULT_NOTCH_STYLE,
+  computeGlassSurfaceTokens,
   computeNotchHoverIntentMs,
   shouldActivateGhostDodge,
   shouldAutoTuckNotch,
@@ -96,4 +98,37 @@ test("shouldActivateGhostDodge guards Alt+Space taps and internal Island drags",
 test("computeNotchHoverIntentMs returns 240ms for docked and 0ms for floating", () => {
   assert.equal(computeNotchHoverIntentMs("docked"), 240);
   assert.equal(computeNotchHoverIntentMs("floating"), 0);
+});
+
+test("DEFAULT_NOTCH_STYLE is docked and computeGlassSurfaceTokens syncs body and fillets", () => {
+  assert.equal(DEFAULT_NOTCH_STYLE, "docked");
+
+  const darkEco = computeGlassSurfaceTokens(
+    "dark",
+    false,
+    false,
+    "#38BDF8",
+    "#8B5CF6",
+  );
+  const darkLiquid = computeGlassSurfaceTokens(
+    "dark",
+    true,
+    false,
+    "#38BDF8",
+    "#8B5CF6",
+  );
+  const lightEco = computeGlassSurfaceTokens(
+    "light",
+    false,
+    false,
+    "#38BDF8",
+    "#8B5CF6",
+  );
+
+  assert.equal(darkEco.baseBackground, "rgba(11, 13, 18, 0.84)");
+  assert.equal(darkLiquid.baseBackground, "rgba(11, 13, 18, 0.72)");
+  assert.equal(lightEco.baseBackground, "rgba(246, 248, 252, 0.90)");
+  assert.ok(darkEco.leftEarTint.includes("#38BDF8"));
+  assert.ok(darkEco.rightEarTint.includes("#8B5CF6"));
+  assert.ok(lightEco.leftEarTint.includes("#38BDF8"));
 });

@@ -6,9 +6,68 @@
 
 export type NotchStyleMode = "floating" | "docked";
 
+export const DEFAULT_NOTCH_STYLE: NotchStyleMode = "docked";
+export const DOCKED_FILLET_RADIUS_PX = 12;
 export const GHOST_ALT_HOLD_MS = 160;
 export const DOCKED_HOVER_INTENT_MS = 240;
 export const FLOATING_HOVER_INTENT_MS = 0;
+
+export interface GlassSurfaceTokens {
+  baseBackground: string;
+  leftEarTint: string;
+  rightEarTint: string;
+}
+
+/**
+ * Single source of truth for glass surface background & edge-matched album wash tokens
+ * shared identically by `EcoGlassLayer` and `DockedConcaveFillets` across Dark/Light themes
+ * and both Liquid (transparent scrim) and Eco modes.
+ */
+export function computeGlassSurfaceTokens(
+  themeMode: "dark" | "light",
+  transparentSurface: boolean,
+  isPeek: boolean,
+  dominantColor: string,
+  accentColor: string,
+): GlassSurfaceTokens {
+  const isLight = themeMode === "light";
+  const baseBackground = transparentSurface
+    ? isLight
+      ? isPeek
+        ? "rgba(246, 248, 252, 0.86)"
+        : "rgba(246, 248, 252, 0.84)"
+      : "rgba(11, 13, 18, 0.72)"
+    : isLight
+      ? isPeek
+        ? "rgba(246, 248, 252, 0.92)"
+        : "rgba(246, 248, 252, 0.90)"
+      : isPeek
+        ? "rgba(11, 13, 18, 0.88)"
+        : "rgba(11, 13, 18, 0.84)";
+
+  // Exact edge-matched top-left (dominantColor) and top-right (accentColor) wash
+  // matching EcoGlassLayer's radial-gradient stops at x=0,y=0 and x=100%,y=0.
+  const leftAlphaHex = transparentSurface
+    ? isLight
+      ? "28"
+      : "46"
+    : isLight
+      ? "2a"
+      : "4b";
+  const rightAlphaHex = transparentSurface
+    ? isLight
+      ? "12"
+      : "1e"
+    : isLight
+      ? "12"
+      : "20";
+
+  return {
+    baseBackground,
+    leftEarTint: `radial-gradient(160% 160% at 100% 30%, ${dominantColor}${leftAlphaHex} 0%, transparent 90%)`,
+    rightEarTint: `radial-gradient(160% 160% at 0% 70%, ${accentColor}${rightAlphaHex} 0%, transparent 90%)`,
+  };
+}
 
 export interface AutoTuckInput {
   notchStyle: NotchStyleMode;
