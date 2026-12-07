@@ -11,7 +11,9 @@ use crate::core::{
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 use crate::platform::windows::win32_window::DEFAULT_TOP_MARGIN_PX;
 #[cfg(target_os = "windows")]
-use crate::platform::windows::win32_window::{hwnd_from_raw, set_focusable};
+use crate::platform::windows::win32_window::{
+    configure_settings_window_chrome, hwnd_from_raw, set_focusable,
+};
 use crate::storage::repositories::settings::SettingsRepository;
 use crate::storage::Database;
 use crate::{tray, AppState};
@@ -248,6 +250,10 @@ pub async fn get_monitors() -> AppResult<Vec<MonitorInfo>> {
 #[tauri::command(rename_all = "snake_case")]
 pub fn open_settings(app: AppHandle) -> AppResult<()> {
     if let Some(settings) = app.get_webview_window("settings") {
+        #[cfg(target_os = "windows")]
+        if let Ok(hwnd) = settings.hwnd() {
+            configure_settings_window_chrome(hwnd_from_raw(hwnd.0 as isize));
+        }
         let _ = settings.unminimize();
         settings.show().map_err(|err| {
             AppError::from(CoreError::Internal(format!(

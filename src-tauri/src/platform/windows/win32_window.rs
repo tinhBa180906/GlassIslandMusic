@@ -44,6 +44,8 @@ pub const DEFAULT_TOP_MARGIN_PX: i32 = 8;
 pub const MIN_WDA_EXCLUDE_BUILD: u32 = 19041;
 
 #[cfg(target_os = "windows")]
+const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+#[cfg(target_os = "windows")]
 const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
 #[cfg(target_os = "windows")]
 const DWMWCP_DONOTROUND: u32 = 1;
@@ -51,6 +53,61 @@ const DWMWCP_DONOTROUND: u32 = 1;
 const DWMWA_BORDER_COLOR: u32 = 34;
 #[cfg(target_os = "windows")]
 const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
+#[cfg(target_os = "windows")]
+const DWMWA_CAPTION_COLOR: u32 = 35;
+#[cfg(target_os = "windows")]
+const DWMWA_TEXT_COLOR: u32 = 36;
+/// COLORREF (0x00BBGGRR) for `#070910` Obsidian Studio canvas.
+#[cfg(target_os = "windows")]
+const SETTINGS_CAPTION_COLOR_BGR: u32 = 0x0010_0907;
+/// COLORREF (0x00BBGGRR) for `#EBF0F5` soft warm ivory title text.
+#[cfg(target_os = "windows")]
+const SETTINGS_TEXT_COLOR_BGR: u32 = 0x00F5_F0EB;
+
+/// Applies seamless Windows 11 dark titlebar & obsidian caption color to the Settings window HWND.
+#[cfg(target_os = "windows")]
+pub fn configure_settings_window_chrome(hwnd: HWND) {
+    type DwmSetWindowAttributeFn =
+        unsafe extern "system" fn(HWND, u32, *const std::ffi::c_void, u32) -> i32;
+
+    // SAFETY: `dwmapi.dll` is a standard Windows system DLL; all attribute pointers refer to
+    // stack-allocated `u32` values with exact `size_of::<u32>() as u32` byte length.
+    unsafe {
+        let Ok(dwmapi) =
+            GetModuleHandleW(w!("dwmapi.dll")).or_else(|_| LoadLibraryW(w!("dwmapi.dll")))
+        else {
+            return;
+        };
+        let Some(proc_addr) = GetProcAddress(dwmapi, s!("DwmSetWindowAttribute")) else {
+            return;
+        };
+        let dwm_set_attr: DwmSetWindowAttributeFn = std::mem::transmute(proc_addr);
+
+        let dark_mode: u32 = 1;
+        let _ = dwm_set_attr(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            (&dark_mode as *const u32).cast(),
+            size_of::<u32>() as u32,
+        );
+
+        let caption_bgr = SETTINGS_CAPTION_COLOR_BGR;
+        let _ = dwm_set_attr(
+            hwnd,
+            DWMWA_CAPTION_COLOR,
+            (&caption_bgr as *const u32).cast(),
+            size_of::<u32>() as u32,
+        );
+
+        let text_bgr = SETTINGS_TEXT_COLOR_BGR;
+        let _ = dwm_set_attr(
+            hwnd,
+            DWMWA_TEXT_COLOR,
+            (&text_bgr as *const u32).cast(),
+            size_of::<u32>() as u32,
+        );
+    }
+}
 
 #[cfg(target_os = "windows")]
 #[repr(C)]

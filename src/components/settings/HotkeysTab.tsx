@@ -7,6 +7,10 @@ const ACTION_LABELS: Record<string, { title: string; desc: string }> = {
     title: "Quick Search",
     desc: "Expand Dynamic Island and focus cross-platform search",
   },
+  COMMAND: {
+    title: "Quick App Launcher",
+    desc: "Open the Dynamic Island App Dock to search and launch pinned Windows apps",
+  },
   NEXT: {
     title: "Next Track",
     desc: "Skip forward in the active queue",
@@ -102,7 +106,7 @@ export function HotkeysTab() {
         </button>
       </div>
 
-      <section className="flex flex-col divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/75">
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
         {hotkeys.map((binding) => {
           const meta = ACTION_LABELS[binding.action_id] ?? {
             title: binding.action_id,

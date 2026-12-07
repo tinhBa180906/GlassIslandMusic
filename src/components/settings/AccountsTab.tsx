@@ -75,7 +75,7 @@ export function AccountsTab() {
       </div>
 
       {/* Spotify Card */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
+      <section className="studio-card rounded-2xl p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <SourceBadge provider="SP" variant="pill" />
@@ -176,7 +176,7 @@ export function AccountsTab() {
       </section>
 
       {/* YouTube Music Card */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
+      <section className="studio-card rounded-2xl p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <SourceBadge provider="YTM" variant="pill" />
@@ -269,7 +269,7 @@ export function AccountsTab() {
       </section>
 
       {/* SoundCloud Card */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
+      <section className="studio-card rounded-2xl p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <SourceBadge provider="SC" variant="pill" />
@@ -337,7 +337,7 @@ export function AccountsTab() {
       </section>
 
       {/* Unified Library & Liked Across Platforms (FR-E02) */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
+      <section className="studio-card rounded-2xl p-4">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-white">

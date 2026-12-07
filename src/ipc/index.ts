@@ -2,6 +2,7 @@ export * from "./auth";
 export * from "./captureShelfControls";
 export * from "./client";
 export * from "./channels";
+export * from "./launcher";
 export * from "./lyrics";
 export * from "./playback";
 export * from "./productivityV2";

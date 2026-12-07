@@ -49,7 +49,7 @@ export function StorageTab() {
       </div>
 
       {/* Cache Maintenance (FR-E03) */}
-      <section className="flex items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900/75 p-4">
+      <section className="studio-card flex items-center justify-between gap-4 rounded-2xl p-4">
         <div className="flex items-start gap-3">
           <Database className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" />
           <div>
@@ -78,7 +78,7 @@ export function StorageTab() {
       </section>
 
       {/* Application Updates (FR-D03) */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/75 p-4">
+      <section className="studio-card rounded-2xl p-4">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <Download className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" />

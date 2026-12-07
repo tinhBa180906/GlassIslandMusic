@@ -15,7 +15,7 @@ export type IslandPanelTab =
   | "CALENDAR"
   | "TIMER"
   | "WEATHER"
-  | "COMMAND"
+  | "APPS"
   | "CLIPBOARD"
   | "TEXT_TOOLS"
   | "NOTES"
@@ -30,7 +30,7 @@ function isInputCapablePanel(panel: IslandPanelTab): boolean {
     panel === "CALENDAR" ||
     panel === "TIMER" ||
     panel === "WEATHER" ||
-    panel === "COMMAND" ||
+    panel === "APPS" ||
     panel === "CLIPBOARD" ||
     panel === "TEXT_TOOLS" ||
     panel === "NOTES"

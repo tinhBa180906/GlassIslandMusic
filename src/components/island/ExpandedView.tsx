@@ -5,6 +5,7 @@ import {
   CheckSquare,
   CloudSun,
   Heart,
+  LayoutGrid,
   ListMusic,
   Mic2,
   Moon,
@@ -18,7 +19,6 @@ import {
   SkipBack,
   SkipForward,
   Sun,
-  Terminal,
   Timer,
   Volume2,
   VolumeX,
@@ -159,12 +159,12 @@ export function ExpandedView({
     <>
       <button
         type="button"
-        onClick={() => onOpenPanel("COMMAND")}
-        title="Quick Command Bar (Alt+Space)"
-        aria-label="Open Quick Command Bar"
+        onClick={() => onOpenPanel("APPS")}
+        title="Quick App Launcher (Alt+Space)"
+        aria-label="Open Quick App Launcher"
         className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90"
       >
-        <Terminal className="h-3 w-3" strokeWidth={1.9} />
+        <LayoutGrid className="h-3 w-3" strokeWidth={1.9} />
       </button>
       <button
         type="button"

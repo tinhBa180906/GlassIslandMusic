@@ -313,3 +313,14 @@ export interface SystemVolumeState {
   muted: boolean;
   supported: boolean;
 }
+
+export interface PinnedAppCandidate {
+  name: string;
+  path: string;
+  icon_data_url: string | null;
+}
+
+export interface DiscoveredApp {
+  name: string;
+  path: string;
+}

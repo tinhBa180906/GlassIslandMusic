@@ -16,7 +16,7 @@ import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
 import { wmoCodeToVisual } from "../../utils/weatherLogic";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
 import { LiquidGlassCanvas } from "../glass/LiquidGlassCanvas";
-import { ConcaveNotchFillets, LiquidWaveEdge } from "../glass/LiquidWaveEdge";
+import { LiquidWaveEdge } from "../glass/LiquidWaveEdge";
 import type {
   LiquidGlassColors,
   PillGeometry,
@@ -197,7 +197,7 @@ export function DynamicIsland() {
         activePanel === "CALENDAR" ||
         activePanel === "TIMER" ||
         activePanel === "WEATHER" ||
-        activePanel === "COMMAND" ||
+        activePanel === "APPS" ||
         activePanel === "CLIPBOARD" ||
         activePanel === "TEXT_TOOLS" ||
         activePanel === "NOTES")) ||
@@ -494,11 +494,6 @@ export function DynamicIsland() {
           }}
           className="relative"
         >
-          <ConcaveNotchFillets
-            themeMode={themeMode}
-            visible={islandState !== "PEEK"}
-          />
-
           <EcoGlassLayer
             dominantColor={palette.primary}
             accentColor={palette.secondary}
@@ -617,6 +612,7 @@ export function DynamicIsland() {
             isPlaying={isPlaying}
             isHovered={isHovered}
             isToastActive={Boolean(splitActivity || systemNotice)}
+            borderRadius={dims.borderRadius}
             primaryColor={palette.primary}
             secondaryColor={palette.secondary}
             themeMode={themeMode}

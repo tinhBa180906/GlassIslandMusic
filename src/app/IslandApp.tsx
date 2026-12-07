@@ -124,7 +124,7 @@ export function IslandApp() {
             useUiStore.getState().setSearchFocused(true);
             break;
           case "FOCUS_COMMAND":
-            useUiStore.getState().openPanel("COMMAND");
+            useUiStore.getState().openPanel("APPS");
             useUiStore.getState().setSearchFocused(true);
             break;
           case "TOGGLE_LYRICS": {

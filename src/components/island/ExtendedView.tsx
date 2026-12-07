@@ -1,3 +1,4 @@
+import { useRef, type WheelEvent } from "react";
 import {
   Calendar,
   Camera,
@@ -7,6 +8,7 @@ import {
   ClipboardList,
   CloudSun,
   FolderInput,
+  LayoutGrid,
   ListMusic,
   Mic2,
   Moon,
@@ -19,17 +21,16 @@ import {
   SlidersHorizontal,
   StickyNote,
   Sun,
-  Terminal,
   Timer,
   Wand2,
 } from "lucide-react";
 import { openSettings } from "../../ipc";
 import type { IslandPanelTab, ThemeMode } from "../../store";
 import type { PlaybackSnapshot } from "../../types";
+import { AppsPanel } from "../panels/AppsPanel";
 import { CalendarPanel } from "../panels/CalendarPanel";
 import { CapturePanel } from "../panels/CapturePanel";
 import { ClipboardPanel } from "../panels/ClipboardPanel";
-import { CommandPanel } from "../panels/CommandPanel";
 import { ControlCenterPanel } from "../panels/ControlCenterPanel";
 import { NotesPanel } from "../panels/NotesPanel";
 import { QueuePanel } from "../panels/QueuePanel";
@@ -67,7 +68,7 @@ interface ExtendedViewProps {
 }
 
 const PANEL_TABS: ReadonlyArray<{ id: IslandPanelTab; label: string }> = [
-  { id: "COMMAND", label: "Cmd" },
+  { id: "APPS", label: "Apps" },
   { id: "SEARCH", label: "Search" },
   { id: "LYRICS", label: "Lyrics" },
   { id: "QUEUE", label: "Queue" },
@@ -103,10 +104,17 @@ export function ExtendedView({
   onCollapse,
   onSearchFocusChange,
 }: ExtendedViewProps) {
+  const tabStripRef = useRef<HTMLDivElement | null>(null);
   const track = snapshot.current_track;
   const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
   const isBuffering = snapshot.status === "BUFFERING";
   const isPlaying = snapshot.status === "PLAYING" || isBuffering;
+
+  const handleTabStripWheel = (event: WheelEvent<HTMLDivElement>) => {
+    const el = tabStripRef.current;
+    if (!el || Math.abs(event.deltaY) < 1) return;
+    el.scrollLeft += event.deltaY;
+  };
 
   return (
     <div className="flex h-full w-full flex-col px-4 py-3">
@@ -180,9 +188,13 @@ export function ExtendedView({
         </div>
       </div>
 
-      {/* Unified Sleek Top Icon Tab Strip + Quick Actions (Theme, Pet, Settings) */}
+      {/* Unified Sleek Top Icon Tab Strip (scrollbar-free + wheel scroll) + Quick Actions */}
       <div className="mt-2 flex items-center justify-between gap-1">
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pb-0.5">
+        <div
+          ref={tabStripRef}
+          onWheel={handleTabStripWheel}
+          className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+        >
           {PANEL_TABS.map((tab) => {
             const active = activePanel === tab.id;
             return (
@@ -198,7 +210,7 @@ export function ExtendedView({
                     : "text-slate-200/75 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                {tab.id === "COMMAND" && <Terminal className="h-3 w-3" />}
+                {tab.id === "APPS" && <LayoutGrid className="h-3 w-3" />}
                 {tab.id === "SEARCH" && <Search className="h-3 w-3" />}
                 {tab.id === "LYRICS" && <Mic2 className="h-3 w-3" />}
                 {tab.id === "QUEUE" && <ListMusic className="h-3 w-3" />}
@@ -323,10 +335,11 @@ export function ExtendedView({
           />
         )}
 
-        {activePanel === "COMMAND" && (
-          <CommandPanel
+        {activePanel === "APPS" && (
+          <AppsPanel
             primaryColor={primaryColor}
-            onSelectPanel={onSelectPanel}
+            secondaryColor={secondaryColor}
+            onCollapse={onCollapse}
             onInputFocusChange={onSearchFocusChange}
           />
         )}

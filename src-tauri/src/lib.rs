@@ -37,7 +37,9 @@ use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::smtc::spawn_smtc_bridge;
 #[cfg(target_os = "windows")]
-use crate::platform::windows::win32_window::{configure_island_window_for_monitor, hwnd_from_raw};
+use crate::platform::windows::win32_window::{
+    configure_island_window_for_monitor, configure_settings_window_chrome, hwnd_from_raw,
+};
 use crate::playback::{PlaybackOrchestrator, TauriPlaybackEventSink};
 use crate::providers::{
     AccountService, CrossMatcher, LibrespotPcmStreamer, LrclibClient, ProviderRegistry,
@@ -257,6 +259,9 @@ pub fn run() {
                     .get_webview_window("settings")
                     .and_then(|w| w.hwnd().ok())
                     .map(|h| h.0 as isize);
+                if let Some(shwnd) = settings_hwnd_raw {
+                    configure_settings_window_chrome(hwnd_from_raw(shwnd));
+                }
 
                 match island_window.hwnd() {
                     Ok(hwnd) => {
@@ -398,7 +403,11 @@ pub fn run() {
             commands::capture_shelf_controls::system_lock_pc,
             commands::capture_shelf_controls::system_display_off,
             commands::capture_shelf_controls::system_sleep,
-            commands::capture_shelf_controls::system_open_settings_uri
+            commands::capture_shelf_controls::system_open_settings_uri,
+            commands::launcher::launcher_pick_app,
+            commands::launcher::launcher_scan_installed_apps,
+            commands::launcher::launcher_extract_icon,
+            commands::launcher::launcher_open_app
         ]);
 
     match builder.build(tauri::generate_context!()) {
