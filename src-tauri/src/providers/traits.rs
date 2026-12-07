@@ -66,6 +66,16 @@ pub trait MusicProvider: Send + Sync {
     async fn get_user_playlists(&self) -> Result<Vec<UnifiedPlaylist>, CoreError>;
     async fn health_check(&self) -> ProviderHealth;
 
+    /// Synchronizes track like/unlike state upstream when the provider supports it.
+    /// Returns `Ok(true)` if synced upstream, or `Ok(false)` if not authenticated / unsupported.
+    async fn set_track_like_status(
+        &self,
+        _provider_track_id: &str,
+        _liked: bool,
+    ) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+
     /// Resolves playable audio (encoded stream or raw PCM) for a `UnifiedTrack`.
     /// Default implementation delegates to `resolve_stream`.
     async fn resolve_playback_audio(

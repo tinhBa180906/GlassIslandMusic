@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, type PointerEvent } from "react";
 import { motion } from "motion/react";
 import { useDynamicTrackPalette } from "../../hooks/useDynamicTrackPalette";
 import { useIslandBounds } from "../../hooks/useIslandBounds";
+import { useLiveClock } from "../../hooks/useLiveClock";
+import { useLiveLyrics } from "../../hooks/useLiveLyrics";
 import { FFT_BAND_COUNT, subscribeFftChannel } from "../../ipc";
 import { usePlaybackStore, useUiStore } from "../../store";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
@@ -38,6 +40,7 @@ export function DynamicIsland() {
 
   const islandState = useUiStore((s) => s.islandState);
   const activePanel = useUiStore((s) => s.activePanel);
+  const liveLyricsMode = useUiStore((s) => s.liveLyricsMode);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
   const liquidFrameReady = useUiStore((s) => s.liquidFrameReady);
@@ -47,6 +50,7 @@ export function DynamicIsland() {
   const setIslandState = useUiStore((s) => s.setIslandState);
   const openPanel = useUiStore((s) => s.openPanel);
   const setActivePanel = useUiStore((s) => s.setActivePanel);
+  const toggleLiveLyricsMode = useUiStore((s) => s.toggleLiveLyricsMode);
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
   const setEcoModeActive = useUiStore((s) => s.setEcoModeActive);
   const setLiquidFrameReady = useUiStore((s) => s.setLiquidFrameReady);
@@ -60,7 +64,33 @@ export function DynamicIsland() {
   const isPlaying =
     snapshot.status === "PLAYING" || snapshot.status === "BUFFERING";
   const palette = useDynamicTrackPalette(currentTrack?.artwork_url);
-  const dims = ISLAND_DIMENSIONS[islandState];
+  const clock = useLiveClock();
+  const liveLyrics = useLiveLyrics(
+    currentTrack?.track_id ?? null,
+    snapshot.position_ms,
+    snapshot.duration_ms || currentTrack?.duration_ms || 0,
+    snapshot.status,
+    liveLyricsMode && (islandState === "COMPACT" || islandState === "EXPANDED"),
+  );
+
+  const showingCompactLyricTicker =
+    islandState === "COMPACT" &&
+    liveLyricsMode &&
+    snapshot.status === "PLAYING" &&
+    Boolean(liveLyrics.activeLine) &&
+    !systemNotice;
+
+  const baseDims = ISLAND_DIMENSIONS[islandState];
+  const dims =
+    islandState === "EXPANDED" && liveLyricsMode
+      ? { width: 544, height: 162, borderRadius: 28 }
+      : showingCompactLyricTicker
+        ? { width: 348, height: 38, borderRadius: 19 }
+        : islandState === "COMPACT"
+          ? { width: 248, height: 38, borderRadius: 19 }
+          : islandState === "EXPANDED"
+            ? { width: 420, height: 184, borderRadius: 28 }
+            : baseDims;
 
   // Zero-re-render refs synced at 60 FPS into WebGL2 LiquidGlassCanvas
   const pillGeometryRef = useRef<PillGeometry>({
@@ -395,6 +425,8 @@ export function DynamicIsland() {
                 isBuffering={snapshot.status === "BUFFERING"}
                 primaryColor={palette.primary}
                 secondaryColor={palette.secondary}
+                clockTime={clock.time}
+                liveLyricLine={liveLyricsMode ? liveLyrics.activeLine : null}
                 systemNotice={systemNotice}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
@@ -408,8 +440,12 @@ export function DynamicIsland() {
                 ecoModeActive={!showLiquidSurface}
                 primaryColor={palette.primary}
                 secondaryColor={palette.secondary}
+                clock={clock}
+                liveLyricsMode={liveLyricsMode}
+                liveLyrics={liveLyrics}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
+                onToggleLiveLyrics={toggleLiveLyricsMode}
                 onTogglePlay={handleTogglePlay}
                 onPrev={handlePrev}
                 onNext={handleNext}

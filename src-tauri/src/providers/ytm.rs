@@ -15,6 +15,7 @@ use crate::providers::ytdlp::YtDlpFallback;
 use crate::storage::SecretVault;
 
 const YTM_ORIGIN: &str = "https://music.youtube.com";
+const YTM_API_BASE: &str = "https://music.youtube.com/youtubei/v1";
 const YTM_SEARCH_URL: &str = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false";
 const YTM_PLAYER_URL: &str = "https://music.youtube.com/youtubei/v1/player?prettyPrint=false";
 const YTM_SONGS_PARAMS: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D";
@@ -58,6 +59,60 @@ impl YtmProvider {
             .unwrap_or(0);
         let auth = compute_sapisidhash(&sapisid, YTM_ORIGIN, now_secs);
         Some((sanitized, auth))
+    }
+
+    /// Sends an authenticated InnerTube `like/like` or `like/removelike` request to YouTube Music.
+    /// Returns `Ok(false)` gracefully when no YTM session cookie is stored in `SecretVault`.
+    pub async fn set_track_like_status_with_base(
+        &self,
+        api_base: &str,
+        video_id: &str,
+        liked: bool,
+    ) -> Result<bool, CoreError> {
+        let Some((cookie, auth)) = self.ytm_auth_headers() else {
+            return Ok(false);
+        };
+
+        let action = if liked { "like" } else { "removelike" };
+        let url = format!("{api_base}/like/{action}?prettyPrint=false");
+        let body = json!({
+            "context": {
+                "client": {
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": "1.20250101.01.00",
+                    "hl": "en",
+                    "gl": "US"
+                }
+            },
+            "target": {
+                "videoId": video_id
+            }
+        });
+
+        let resp = self
+            .client
+            .post(&url)
+            .header("Cookie", cookie.expose())
+            .header("Authorization", auth)
+            .header("Origin", YTM_ORIGIN)
+            .header("X-Origin", YTM_ORIGIN)
+            .header("Referer", "https://music.youtube.com/")
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| CoreError::Network(format!("YTM like/{action} failed: {err}")))?;
+
+        if !resp.status().is_success() {
+            warn!(
+                video_id,
+                action,
+                status = resp.status().as_u16(),
+                "YTM like sync returned non-2xx"
+            );
+            return Ok(false);
+        }
+
+        Ok(true)
     }
 
     async fn resolve_native_stream(&self, video_id: &str) -> Result<ResolvedStream, CoreError> {
@@ -186,6 +241,15 @@ impl MusicProvider for YtmProvider {
     async fn get_user_playlists(&self) -> Result<Vec<UnifiedPlaylist>, CoreError> {
         // Guest Mode in WBS-2.3; authenticated library sync arrives in WBS-3.3.
         Ok(Vec::new())
+    }
+
+    async fn set_track_like_status(
+        &self,
+        provider_track_id: &str,
+        liked: bool,
+    ) -> Result<bool, CoreError> {
+        self.set_track_like_status_with_base(YTM_API_BASE, provider_track_id, liked)
+            .await
     }
 
     async fn health_check(&self) -> ProviderHealth {
@@ -559,5 +623,71 @@ mod tests {
             }
         });
         assert!(select_best_ytm_audio_format(&cipher_only).is_err());
+    }
+
+    #[tokio::test]
+    async fn syncs_like_and_removelike_with_sapisidhash_and_video_id() {
+        use crate::storage::InMemoryVault;
+        use std::sync::Mutex;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let captured = Arc::new(Mutex::new(Vec::<String>::new()));
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock ytm server");
+        let addr = listener.local_addr().expect("local addr");
+
+        let cap_srv = Arc::clone(&captured);
+        let srv = tokio::spawn(async move {
+            for _ in 0..2 {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let raw = String::from_utf8_lossy(&buf[..n]).into_owned();
+                if let Ok(mut guard) = cap_srv.lock() {
+                    guard.push(raw);
+                }
+                let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let vault: Arc<dyn SecretVault> = Arc::new(InMemoryVault::new());
+        vault
+            .set_provider_secret(
+                ProviderKind::Ytm,
+                &RedactedSecret::new("SAPISID=test_sapisid_val; SID=test_sid"),
+            )
+            .expect("store mock ytm cookie");
+
+        let provider = YtmProvider::with_vault(Client::new(), YtDlpFallback::default(), vault);
+        let base = format!("http://{addr}/youtubei/v1");
+
+        let liked_ok = provider
+            .set_track_like_status_with_base(&base, "dQw4w9WgXcQ", true)
+            .await
+            .expect("like call");
+        assert!(liked_ok);
+
+        let unliked_ok = provider
+            .set_track_like_status_with_base(&base, "dQw4w9WgXcQ", false)
+            .await
+            .expect("removelike call");
+        assert!(unliked_ok);
+
+        let _ = srv.await;
+        let reqs = captured.lock().expect("lock captured");
+        assert_eq!(reqs.len(), 2);
+        assert!(reqs[0].contains("POST /youtubei/v1/like/like?prettyPrint=false"));
+        assert!(
+            reqs[0].contains("authorization: SAPISIDHASH ")
+                || reqs[0].contains("Authorization: SAPISIDHASH ")
+        );
+        assert!(reqs[0].contains("\"videoId\":\"dQw4w9WgXcQ\""));
+        assert!(reqs[1].contains("POST /youtubei/v1/like/removelike?prettyPrint=false"));
+        assert!(reqs[1].contains("\"videoId\":\"dQw4w9WgXcQ\""));
     }
 }

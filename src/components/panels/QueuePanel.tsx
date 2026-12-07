@@ -193,7 +193,9 @@ export function QueuePanel() {
 
             <div className="flex shrink-0 items-center gap-1">
               <span className="font-mono text-[10px] text-slate-300/75">
-                {formatDurationMs(item.track.duration_ms)}
+                {item.track.duration_ms > 0
+                  ? formatDurationMs(item.track.duration_ms)
+                  : "—"}
               </span>
               <SourceBadge
                 provider={item.resolved_provider ?? item.track.provider}

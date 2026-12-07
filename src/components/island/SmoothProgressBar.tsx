@@ -9,6 +9,7 @@ interface SmoothProgressBarProps {
   status: PlaybackStatus;
   accentColor: string;
   secondaryColor?: string;
+  showRemaining?: boolean;
   disabled: boolean;
   onSeekMs: (positionMs: number) => void;
 }
@@ -27,6 +28,7 @@ export function SmoothProgressBar({
   status,
   accentColor,
   secondaryColor,
+  showRemaining = true,
   disabled,
   onSeekMs,
 }: SmoothProgressBarProps) {
@@ -34,6 +36,7 @@ export function SmoothProgressBar({
   const fillRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLDivElement | null>(null);
   const elapsedRef = useRef<HTMLSpanElement | null>(null);
+  const remainingRef = useRef<HTMLSpanElement | null>(null);
 
   const anchorPosRef = useRef(Math.max(0, positionMs));
   const anchorTimeRef = useRef(performance.now());
@@ -58,9 +61,15 @@ export function SmoothProgressBar({
       thumbRef.current.style.left = `${(ratio * 100).toFixed(2)}%`;
     }
     const sec = Math.floor(safeMs / 1000);
-    if (sec !== lastDisplayedSecRef.current && elapsedRef.current) {
+    if (sec !== lastDisplayedSecRef.current) {
       lastDisplayedSecRef.current = sec;
-      elapsedRef.current.textContent = formatDurationMs(safeMs);
+      if (elapsedRef.current) {
+        elapsedRef.current.textContent = formatDurationMs(safeMs);
+      }
+      if (remainingRef.current && hasKnownDuration && showRemaining) {
+        const remMs = Math.max(0, safeDuration - safeMs);
+        remainingRef.current.textContent = `-${formatDurationMs(remMs)}`;
+      }
     }
   };
 
@@ -231,8 +240,15 @@ export function SmoothProgressBar({
         )}
       </div>
 
-      <span className="w-8 font-mono text-[10px] tabular-nums text-slate-200/80">
-        {hasKnownDuration ? formatDurationMs(safeDuration) : "--:--"}
+      <span
+        ref={remainingRef}
+        className="w-9 font-mono text-[10px] tabular-nums text-slate-200/80"
+      >
+        {hasKnownDuration
+          ? showRemaining
+            ? `-${formatDurationMs(Math.max(0, safeDuration - clampedInitialPos))}`
+            : formatDurationMs(safeDuration)
+          : "--:--"}
       </span>
     </div>
   );

@@ -14,6 +14,7 @@ let splitMergeTimer: ReturnType<typeof setTimeout> | null = null;
 interface UiStoreState {
   islandState: VisibleIslandState;
   activePanel: IslandPanelTab;
+  liveLyricsMode: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
   liquidFrameReady: boolean;
@@ -23,6 +24,8 @@ interface UiStoreState {
   setIslandState: (state: VisibleIslandState) => void;
   openPanel: (panel: IslandPanelTab) => void;
   setActivePanel: (panel: IslandPanelTab) => void;
+  toggleLiveLyricsMode: () => void;
+  setLiveLyricsMode: (enabled: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
   setLiquidFrameReady: (ready: boolean) => void;
@@ -34,6 +37,7 @@ interface UiStoreState {
 export const useUiStore = create<UiStoreState>((set) => ({
   islandState: "COMPACT",
   activePanel: "SEARCH",
+  liveLyricsMode: false,
   isSearchFocused: false,
   ecoModeActive: false,
   liquidFrameReady: false,
@@ -60,6 +64,11 @@ export const useUiStore = create<UiStoreState>((set) => ({
       isSearchFocused:
         state.islandState === "EXTENDED" && activePanel === "SEARCH",
     })),
+
+  toggleLiveLyricsMode: () =>
+    set((state) => ({ liveLyricsMode: !state.liveLyricsMode })),
+
+  setLiveLyricsMode: (liveLyricsMode) => set({ liveLyricsMode }),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
   setEcoModeActive: (ecoModeActive) =>
