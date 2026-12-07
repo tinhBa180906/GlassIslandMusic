@@ -11,6 +11,7 @@ import {
   getPlaylistTracks,
   installUpdate,
   listConnectedAccounts,
+  loginYtmWindow,
   normalizeAppError,
   playPlaylist,
   resetDefaultHotkeys,
@@ -65,6 +66,7 @@ interface SettingsStoreState {
   ) => Promise<boolean>;
   resetHotkeys: () => Promise<void>;
   connectAccount: (req: AuthConnectProviderRequest) => Promise<void>;
+  loginYtmWithWindow: () => Promise<void>;
   disconnectAccount: (provider: ProviderKind) => Promise<void>;
   syncPlaylists: (provider?: ProviderKind) => Promise<void>;
   loadPlaylistTracks: (playlistId: string) => Promise<void>;
@@ -201,6 +203,28 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         playlists,
         busyAction: null,
         statusMessage: `Connected ${account.display_name} (${account.provider}).`,
+      });
+    } catch (err: unknown) {
+      set({
+        busyAction: null,
+        lastError: normalizeAppError(err),
+      });
+    }
+  },
+
+  loginYtmWithWindow: async () => {
+    set({ busyAction: "connect:YTM", lastError: null, statusMessage: null });
+    try {
+      const account = await loginYtmWindow();
+      const [accounts, playlists] = await Promise.all([
+        listConnectedAccounts(),
+        getLibraryPlaylists({ includeTracks: false }),
+      ]);
+      set({
+        accounts,
+        playlists,
+        busyAction: null,
+        statusMessage: `Signed in to ${account.display_name} and synced YouTube Music library.`,
       });
     } catch (err: unknown) {
       set({

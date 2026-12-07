@@ -31,6 +31,10 @@ export async function connectProvider(
   });
 }
 
+export async function loginYtmWindow(): Promise<ProviderAccount> {
+  return invokeCommand<ProviderAccount>("auth_login_ytm_window");
+}
+
 export async function disconnectProvider(options: {
   accountId?: string;
   provider?: ProviderKind;

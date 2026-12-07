@@ -69,6 +69,39 @@ impl Default for AccountEndpoints {
     }
 }
 
+/// Builds and sanitizes a YouTube Music cookie header from `(name, value)` pairs captured
+/// from the in-app WebView2 sign-in window (`RSK-08`: `<= 1,000` ASCII bytes, auth-only allowlist).
+pub fn build_ytm_cookie_header_from_pairs(
+    pairs: &[(String, String)],
+) -> Result<(RedactedSecret, String), CoreError> {
+    let raw = pairs
+        .iter()
+        .filter(|(k, v)| !k.trim().is_empty() && !v.trim().is_empty())
+        .map(|(k, v)| format!("{}={}", k.trim(), v.trim()))
+        .collect::<Vec<_>>()
+        .join("; ");
+    sanitize_ytm_cookie_header(&raw)
+}
+
+/// Parses tracks from an InnerTube `WEB_REMIX` `browse` response (`FEmusic_liked_videos`,
+/// `VLLM`, or `VL<playlist_id>`) into SQLite `UpsertTrackInput` rows.
+pub fn parse_ytm_browse_tracks(json: &Value, limit: usize) -> Vec<UpsertTrackInput> {
+    crate::providers::ytm::parse_ytm_search_response(json, limit)
+        .into_iter()
+        .map(|t| UpsertTrackInput {
+            provider: ProviderKind::Ytm,
+            provider_track_id: t.provider_track_id,
+            title: t.title,
+            artist: t.artist,
+            album: t.album,
+            duration_ms: t.duration_ms,
+            artwork_url: t.artwork_url,
+            isrc_code: t.isrc_code,
+            is_preview: false,
+        })
+        .collect()
+}
+
 /// Sanitizes a raw browser YouTube Music `Cookie` header by keeping ONLY essential auth cookies
 /// and enforcing `<= MAX_YTM_COOKIE_BYTES` (`1,000` bytes) so Windows DPAPI never overflows (`RSK-08`).
 ///
@@ -649,7 +682,87 @@ impl AccountService {
         Ok(account)
     }
 
-    /// Syncs YouTube Music library playlists when authenticated, degrading gracefully on layout drift.
+    async fn fetch_ytm_browse_json(
+        &self,
+        cookie: &str,
+        sapisid: &str,
+        browse_id: &str,
+    ) -> Option<Value> {
+        let auth_header = compute_sapisidhash(sapisid, YTM_ORIGIN, now_epoch_secs());
+        let browse_url = format!("{}/browse?prettyPrint=false", self.endpoints.ytm_api_base);
+        let body = serde_json::json!({
+            "context": {
+                "client": {
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": "1.20250101.01.00",
+                    "hl": "en",
+                    "gl": "US"
+                }
+            },
+            "browseId": browse_id
+        });
+
+        let resp = match self
+            .http_client
+            .post(&browse_url)
+            .header("Cookie", cookie)
+            .header("Authorization", auth_header)
+            .header("Origin", YTM_ORIGIN)
+            .header("X-Origin", YTM_ORIGIN)
+            .header("Referer", "https://music.youtube.com/")
+            .json(&body)
+            .send()
+            .await
+        {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => {
+                warn!(
+                    browse_id,
+                    status = r.status().as_u16(),
+                    "YTM browse request returned non-200"
+                );
+                return None;
+            }
+            Err(err) => {
+                warn!(browse_id, error = %err, "YTM browse request failed");
+                return None;
+            }
+        };
+
+        resp.json::<Value>().await.ok()
+    }
+
+    async fn persist_ytm_playlist_with_tracks(
+        &self,
+        account_id: String,
+        provider_playlist_id: String,
+        name: String,
+        artwork_url: Option<String>,
+        tracks_inputs: Vec<UpsertTrackInput>,
+    ) -> Result<(), CoreError> {
+        let pl_input = UpsertSyncPlaylistInput {
+            account_id,
+            provider_playlist_id,
+            name,
+            artwork_url,
+        };
+        let db_clone = Arc::clone(&self.db);
+        tokio::task::spawn_blocking(move || {
+            let pl_repo = PlaylistsRepository::new(&db_clone);
+            let tracks_repo = TracksRepository::new(&db_clone);
+            let playlist_id = pl_repo.upsert_sync_playlist(&pl_input)?;
+            let mut track_ids = Vec::with_capacity(tracks_inputs.len());
+            for t in &tracks_inputs {
+                track_ids.push(tracks_repo.upsert(t)?);
+            }
+            pl_repo.replace_tracks(&playlist_id, &track_ids)
+        })
+        .await
+        .map_err(|err| CoreError::Internal(format!("spawn_blocking failed: {err}")))?
+    }
+
+    /// Syncs YouTube Music Liked Music (`FEmusic_liked_videos`/`VLLM`) and user playlists
+    /// (`FEmusic_liked_playlists`) with their playable tracks into SQLite.
     pub async fn sync_ytm_playlists(&self) -> Result<usize, CoreError> {
         let db = Arc::clone(&self.db);
         let account = tokio::task::spawn_blocking(move || {
@@ -667,67 +780,84 @@ impl AccountService {
         };
 
         let (_sanitized, sapisid) = sanitize_ytm_cookie_header(cookie_secret.expose())?;
-        let auth_header = compute_sapisidhash(&sapisid, YTM_ORIGIN, now_epoch_secs());
+        let mut synced = 0usize;
 
-        let browse_url = format!("{}/browse?prettyPrint=false", self.endpoints.ytm_api_base);
-        let body = serde_json::json!({
-            "context": {
-                "client": {
-                    "clientName": "WEB_REMIX",
-                    "clientVersion": "1.20250101.01.00",
-                    "hl": "en",
-                    "gl": "US"
-                }
-            },
-            "browseId": "FEmusic_liked_playlists"
-        });
-
-        let resp = match self
-            .http_client
-            .post(&browse_url)
-            .header("Cookie", cookie_secret.expose())
-            .header("Authorization", auth_header)
-            .header("Origin", YTM_ORIGIN)
-            .header("X-Origin", YTM_ORIGIN)
-            .json(&body)
-            .send()
+        // 1. Sync YTM Liked Music (`FEmusic_liked_videos`, falling back to `VLLM`)
+        let liked_tracks = match self
+            .fetch_ytm_browse_json(cookie_secret.expose(), &sapisid, "FEmusic_liked_videos")
             .await
         {
-            Ok(r) if r.status().is_success() => r,
-            Ok(r) => {
-                warn!(
-                    status = r.status().as_u16(),
-                    "YTM library sync returned non-200"
-                );
-                return Ok(0);
+            Some(json) => {
+                let parsed = parse_ytm_browse_tracks(&json, 200);
+                if parsed.is_empty() {
+                    self.fetch_ytm_browse_json(cookie_secret.expose(), &sapisid, "VLLM")
+                        .await
+                        .map(|fallback| parse_ytm_browse_tracks(&fallback, 200))
+                        .unwrap_or_default()
+                } else {
+                    parsed
+                }
             }
-            Err(err) => {
-                warn!(error = %err, "YTM library sync request failed");
-                return Ok(0);
-            }
+            None => self
+                .fetch_ytm_browse_json(cookie_secret.expose(), &sapisid, "VLLM")
+                .await
+                .map(|fallback| parse_ytm_browse_tracks(&fallback, 200))
+                .unwrap_or_default(),
         };
 
-        let json: Value = match resp.json().await {
-            Ok(v) => v,
-            Err(_) => return Ok(0),
-        };
-
-        let extracted = extract_ytm_playlists(&json);
-        let mut synced = 0usize;
-        for (pid, name, art) in extracted {
-            let input = UpsertSyncPlaylistInput {
-                account_id: account.account_id.clone(),
-                provider_playlist_id: pid,
-                name,
-                artwork_url: art,
-            };
-            let db_clone = Arc::clone(&self.db);
-            let _ = tokio::task::spawn_blocking(move || {
-                PlaylistsRepository::new(&db_clone).upsert_sync_playlist(&input)
-            })
-            .await;
+        if !liked_tracks.is_empty() {
+            let _ = self
+                .persist_ytm_playlist_with_tracks(
+                    account.account_id.clone(),
+                    "LM".to_owned(),
+                    "YTM Liked Music".to_owned(),
+                    liked_tracks.first().and_then(|t| t.artwork_url.clone()),
+                    liked_tracks,
+                )
+                .await;
             synced += 1;
         }
+
+        // 2. Sync user playlists (`FEmusic_liked_playlists`) and each playlist's tracks
+        let Some(playlists_json) = self
+            .fetch_ytm_browse_json(cookie_secret.expose(), &sapisid, "FEmusic_liked_playlists")
+            .await
+        else {
+            return Ok(synced);
+        };
+
+        let extracted = extract_ytm_playlists(&playlists_json);
+        for (pid, name, art) in extracted.into_iter().take(30) {
+            if pid == "LM" || pid == "VLLM" {
+                continue;
+            }
+            let browse_id = if pid.starts_with("VL") {
+                pid.clone()
+            } else {
+                format!("VL{pid}")
+            };
+            let tracks_inputs = self
+                .fetch_ytm_browse_json(cookie_secret.expose(), &sapisid, &browse_id)
+                .await
+                .map(|pl_json| parse_ytm_browse_tracks(&pl_json, 200))
+                .unwrap_or_default();
+
+            let _ = self
+                .persist_ytm_playlist_with_tracks(
+                    account.account_id.clone(),
+                    pid,
+                    name,
+                    art,
+                    tracks_inputs,
+                )
+                .await;
+            synced += 1;
+        }
+
+        info!(
+            synced,
+            "Synced YouTube Music playlists and tracks into SQLite"
+        );
         Ok(synced)
     }
 
@@ -1381,5 +1511,137 @@ mod tests {
             .await
             .expect("connect spotify free");
         assert_eq!(account.account_tier, AccountTier::Free);
+    }
+
+    #[test]
+    fn builds_sanitized_ytm_cookie_header_from_webview_pairs() {
+        let pairs = vec![
+            (
+                "PREF".to_owned(),
+                "tz=Asia.Ho_Chi_Minh&f6=40000000".to_owned(),
+            ),
+            (
+                "VISITOR_INFO1_LIVE".to_owned(),
+                "tracking_noise_12345".to_owned(),
+            ),
+            ("SAPISID".to_owned(), "abc123sapisid/xyz".to_owned()),
+            (
+                "__Secure-3PAPISID".to_owned(),
+                "abc123sapisid/xyz".to_owned(),
+            ),
+            ("SID".to_owned(), "sid_val_999".to_owned()),
+        ];
+
+        let (sanitized, sapisid) =
+            build_ytm_cookie_header_from_pairs(&pairs).expect("build sanitized ytm cookie");
+        assert_eq!(sapisid, "abc123sapisid/xyz");
+        assert!(sanitized.expose().contains("SAPISID=abc123sapisid/xyz"));
+        assert!(sanitized.expose().contains("SID=sid_val_999"));
+        assert!(!sanitized.expose().contains("PREF="));
+        assert!(!sanitized.expose().contains("VISITOR_INFO1_LIVE="));
+        assert!(sanitized.expose().len() <= MAX_YTM_COOKIE_BYTES);
+
+        // Missing SAPISID / __Secure-3PAPISID must be rejected cleanly
+        let invalid_pairs = vec![("SID".to_owned(), "only_sid".to_owned())];
+        assert!(build_ytm_cookie_header_from_pairs(&invalid_pairs).is_err());
+    }
+
+    #[test]
+    fn parses_mocked_ytm_liked_browse_json_into_playable_sqlite_tracks() {
+        let browse_json = serde_json::json!({
+            "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                    "tabs": [{
+                        "tabRenderer": {
+                            "content": {
+                                "sectionListRenderer": {
+                                    "contents": [{
+                                        "musicPlaylistShelfRenderer": {
+                                            "contents": [{
+                                                "musicResponsiveListItemRenderer": {
+                                                    "overlay": {
+                                                        "musicItemThumbnailOverlayRenderer": {
+                                                            "content": {
+                                                                "musicPlayButtonRenderer": {
+                                                                    "playNavigationEndpoint": {
+                                                                        "watchEndpoint": {
+                                                                            "videoId": "dQw4w9WgXcQ"
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    "flexColumns": [
+                                                        {
+                                                            "musicResponsiveListItemFlexColumnRenderer": {
+                                                                "text": {
+                                                                    "runs": [{ "text": "Midnight Lofi" }]
+                                                                }
+                                                            }
+                                                        },
+                                                        {
+                                                            "musicResponsiveListItemFlexColumnRenderer": {
+                                                                "text": {
+                                                                    "runs": [
+                                                                        { "text": "Lofi Beats" },
+                                                                        { "text": " • " },
+                                                                        { "text": "3:15" }
+                                                                    ]
+                                                                }
+                                                            }
+                                                        }
+                                                    ]
+                                                }
+                                            }]
+                                        }
+                                    }]
+                                }
+                            }
+                        }
+                    }]
+                }
+            }
+        });
+
+        let parsed = parse_ytm_browse_tracks(&browse_json, 50);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].provider, ProviderKind::Ytm);
+        assert_eq!(parsed[0].provider_track_id, "dQw4w9WgXcQ");
+        assert_eq!(parsed[0].title, "Midnight Lofi");
+        assert_eq!(parsed[0].artist, "Lofi Beats");
+        assert_eq!(parsed[0].duration_ms, 195_000);
+
+        let db = Database::open_in_memory().expect("open in-memory db");
+        let acc = AccountsRepository::new(&db)
+            .upsert(&UpsertAccountInput {
+                provider: ProviderKind::Ytm,
+                external_user_id: "ytm-test".to_owned(),
+                display_name: "YTM Tester".to_owned(),
+                avatar_url: None,
+                account_tier: AccountTier::Free,
+                credential_ref: VaultKey::YtmSessionCookie.as_str().to_owned(),
+            })
+            .expect("upsert ytm account");
+
+        let pl_repo = PlaylistsRepository::new(&db);
+        let tracks_repo = TracksRepository::new(&db);
+        let pl_id = pl_repo
+            .upsert_sync_playlist(&UpsertSyncPlaylistInput {
+                account_id: acc.account_id,
+                provider_playlist_id: "LM".to_owned(),
+                name: "YTM Liked Music".to_owned(),
+                artwork_url: None,
+            })
+            .expect("upsert ytm liked playlist");
+        let track_id = tracks_repo.upsert(&parsed[0]).expect("upsert track");
+        pl_repo
+            .replace_tracks(&pl_id, &[track_id])
+            .expect("link track to playlist");
+
+        let loaded = pl_repo.list_tracks(&pl_id).expect("load playlist tracks");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].provider_track_id, "dQw4w9WgXcQ");
+        assert_eq!(loaded[0].title, "Midnight Lofi");
     }
 }

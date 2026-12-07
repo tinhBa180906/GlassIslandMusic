@@ -137,7 +137,11 @@ pub fn run() {
             ));
 
             let ytdlp = YtDlpFallback::default();
-            let ytm_provider = Arc::new(YtmProvider::new(http_client.clone(), ytdlp.clone()));
+            let ytm_provider = Arc::new(YtmProvider::with_vault(
+                http_client.clone(),
+                ytdlp.clone(),
+                Arc::clone(&vault),
+            ));
             let sc_provider = Arc::new(SoundCloudProvider::new(http_client.clone(), ytdlp));
             let cross_matcher = Arc::new(CrossMatcher::new(
                 Arc::clone(&db),
@@ -325,6 +329,7 @@ pub fn run() {
             commands::search::search_unified,
             commands::lyrics::lyrics_fetch,
             commands::auth::auth_connect_provider,
+            commands::auth::auth_login_ytm_window,
             commands::auth::auth_disconnect,
             commands::auth::auth_list_accounts,
             commands::auth::library_get_playlists,

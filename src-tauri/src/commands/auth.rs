@@ -1,13 +1,16 @@
 use std::sync::Arc;
+use std::time::Duration;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
-use tracing::warn;
+use tracing::{info, warn};
+use url::Url;
 
 use crate::core::{
     AppError, AppResult, CoreError, PlaybackSnapshot, ProviderAccount, ProviderKind,
     UnifiedPlaylist, UnifiedTrack,
 };
+use crate::providers::account_service::build_ytm_cookie_header_from_pairs;
 use crate::providers::{
     build_spotify_authorize_url, generate_pkce_challenge, OAuthLoopbackServer,
     DEFAULT_OAUTH_TIMEOUT, DEFAULT_SPOTIFY_LOOPBACK_PORT,
@@ -112,6 +115,127 @@ pub async fn auth_connect_provider(
     }
 
     Ok(account)
+}
+
+const YTM_LOGIN_WINDOW_LABEL: &str = "ytm-login";
+const YTM_LOGIN_URL: &str =
+    "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com/";
+const YTM_ORIGIN_URL: &str = "https://music.youtube.com/";
+const YTM_LOGIN_EDGE_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
+const YTM_LOGIN_POLL_INTERVAL: Duration = Duration::from_millis(500);
+const YTM_LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Opens an in-app WebView2 sign-in window for YouTube Music, automatically captures
+/// essential auth cookies (`SAPISID`/`__Secure-3PAPISID`) once signed in, encrypts them
+/// in Windows DPAPI, runs initial library sync, and closes the sign-in window cleanly.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn auth_login_ytm_window(
+    app_handle: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<ProviderAccount> {
+    if let Some(existing) = app_handle.get_webview_window(YTM_LOGIN_WINDOW_LABEL) {
+        let _ = existing.unminimize();
+        let _ = existing.set_focus();
+        return Err(AppError::from(CoreError::Validation(
+            "YouTube Music sign-in window is already open".to_owned(),
+        )));
+    }
+
+    let login_url = Url::parse(YTM_LOGIN_URL).map_err(|err| {
+        AppError::from(CoreError::Internal(format!("Invalid YTM login URL: {err}")))
+    })?;
+    let ytm_url = Url::parse(YTM_ORIGIN_URL).map_err(|err| {
+        AppError::from(CoreError::Internal(format!(
+            "Invalid YTM origin URL: {err}"
+        )))
+    })?;
+
+    WebviewWindowBuilder::new(
+        &app_handle,
+        YTM_LOGIN_WINDOW_LABEL,
+        WebviewUrl::External(login_url),
+    )
+    .title("Sign in to YouTube Music")
+    .inner_size(520.0, 680.0)
+    .center()
+    .decorations(true)
+    .resizable(true)
+    .user_agent(YTM_LOGIN_EDGE_USER_AGENT)
+    .build()
+    .map_err(|err| {
+        AppError::from(CoreError::Internal(format!(
+            "Failed to open YouTube Music sign-in window: {err}"
+        )))
+    })?;
+
+    info!("Opened in-app YouTube Music sign-in window");
+
+    let cancel = state.shutdown_token.clone();
+    let deadline = tokio::time::Instant::now() + YTM_LOGIN_TIMEOUT;
+
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => {
+                if let Some(win) = app_handle.get_webview_window(YTM_LOGIN_WINDOW_LABEL) {
+                    let _ = win.close();
+                }
+                return Err(AppError::from(CoreError::Validation(
+                    "YouTube Music sign-in cancelled on app shutdown".to_owned(),
+                )));
+            }
+            _ = tokio::time::sleep(YTM_LOGIN_POLL_INTERVAL) => {}
+        }
+
+        let Some(win) = app_handle.get_webview_window(YTM_LOGIN_WINDOW_LABEL) else {
+            return Err(AppError::from(CoreError::Validation(
+                "YouTube Music sign-in window was closed before completing login".to_owned(),
+            )));
+        };
+
+        if tokio::time::Instant::now() >= deadline {
+            let _ = win.close();
+            return Err(AppError::from(CoreError::Network(
+                "YouTube Music sign-in timed out after 5 minutes".to_owned(),
+            )));
+        }
+
+        let on_ytm_host = win
+            .url()
+            .ok()
+            .and_then(|u| {
+                u.host_str()
+                    .map(|h| h.eq_ignore_ascii_case("music.youtube.com"))
+            })
+            .unwrap_or(false);
+
+        if !on_ytm_host {
+            continue;
+        }
+
+        let Ok(cookies) = win.cookies_for_url(ytm_url.clone()) else {
+            continue;
+        };
+        let pairs: Vec<(String, String)> = cookies
+            .into_iter()
+            .map(|c| (c.name().to_owned(), c.value().to_owned()))
+            .collect();
+
+        if let Ok((sanitized_cookie, _sapisid)) = build_ytm_cookie_header_from_pairs(&pairs) {
+            let account = state
+                .accounts
+                .connect_ytm_cookie(sanitized_cookie.expose(), None)
+                .await
+                .map_err(AppError::from)?;
+
+            let _ = win.close();
+
+            if let Err(err) = state.accounts.sync_playlists(Some(ProviderKind::Ytm)).await {
+                warn!(error = %err, "Initial YTM library sync after in-app login failed");
+            }
+
+            return Ok(account);
+        }
+    }
 }
 
 /// Disconnects a provider account by `account_id` (or `provider`), purging its DPAPI secret

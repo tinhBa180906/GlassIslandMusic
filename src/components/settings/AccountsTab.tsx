@@ -24,6 +24,7 @@ export function AccountsTab() {
   const playlistTracks = useSettingsStore((s) => s.playlistTracks);
   const busyAction = useSettingsStore((s) => s.busyAction);
   const connectAccount = useSettingsStore((s) => s.connectAccount);
+  const loginYtmWithWindow = useSettingsStore((s) => s.loginYtmWithWindow);
   const disconnectAccount = useSettingsStore((s) => s.disconnectAccount);
   const syncPlaylists = useSettingsStore((s) => s.syncPlaylists);
   const loadPlaylistTracks = useSettingsStore((s) => s.loadPlaylistTracks);
@@ -216,28 +217,53 @@ export function AccountsTab() {
         </div>
 
         {!ytmAcc && (
-          <div className="mt-3 flex items-center gap-2">
-            <input
-              type="password"
-              value={ytmCookie}
-              onChange={(e) => setYtmCookie(e.target.value)}
-              placeholder="Paste YouTube Music Cookie header (SAPISID=...)"
-              className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-400 outline-none focus:border-rose-400"
-            />
-            <button
-              type="button"
-              disabled={busyAction !== null || !ytmCookie.trim()}
-              onClick={() => {
-                void connectAccount({
-                  provider: "YTM",
-                  session_cookie: ytmCookie,
-                });
-                setYtmCookie("");
-              }}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
-            >
-              Connect YTM
-            </button>
+          <div className="mt-3 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] text-slate-300">
+                Sign in directly in a secure window to sync your Liked Music and
+                playlists automatically.
+              </p>
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void loginYtmWithWindow()}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                {busyAction === "connect:YTM"
+                  ? "Waiting for Sign-In..."
+                  : "Sign in with YouTube Music"}
+              </button>
+            </div>
+
+            <details className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-300">
+              <summary className="cursor-pointer text-[11px] font-medium text-slate-400 hover:text-slate-200">
+                Advanced: Paste cookie manually
+              </summary>
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  type="password"
+                  value={ytmCookie}
+                  onChange={(e) => setYtmCookie(e.target.value)}
+                  placeholder="Paste YouTube Music Cookie header (SAPISID=...)"
+                  className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-400 outline-none focus:border-rose-400"
+                />
+                <button
+                  type="button"
+                  disabled={busyAction !== null || !ytmCookie.trim()}
+                  onClick={() => {
+                    void connectAccount({
+                      provider: "YTM",
+                      session_cookie: ytmCookie,
+                    });
+                    setYtmCookie("");
+                  }}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                >
+                  Connect Cookie
+                </button>
+              </div>
+            </details>
           </div>
         )}
       </section>

@@ -1,28 +1,63 @@
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use async_trait::async_trait;
 use reqwest::Client;
 use serde_json::{json, Value};
 use tracing::{debug, warn};
 
-use crate::core::{CoreError, ProviderKind, UnifiedPlaylist, UnifiedTrack};
+use crate::core::{CoreError, ProviderKind, RedactedSecret, UnifiedPlaylist, UnifiedTrack};
+use crate::providers::account_service::{compute_sapisidhash, sanitize_ytm_cookie_header};
 use crate::providers::traits::{
     MusicProvider, ProviderHealth, ResolvedStream, StreamResolverKind, StreamTransport,
 };
 use crate::providers::ytdlp::YtDlpFallback;
+use crate::storage::SecretVault;
 
+const YTM_ORIGIN: &str = "https://music.youtube.com";
 const YTM_SEARCH_URL: &str = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false";
 const YTM_PLAYER_URL: &str = "https://music.youtube.com/youtubei/v1/player?prettyPrint=false";
 const YTM_SONGS_PARAMS: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D";
 
-/// YouTube Music Guest-Mode provider (`ASM-03`, `ASM-04`).
-/// Uses native InnerTube API first with automatic `yt-dlp` sidecar fallback.
+/// YouTube Music provider (`ASM-03`, `ASM-04`).
+/// Uses native InnerTube API (authenticated when DPAPI session cookie is present, else Guest Mode)
+/// with automatic `yt-dlp` sidecar fallback.
 pub struct YtmProvider {
     client: Client,
     ytdlp: YtDlpFallback,
+    vault: Option<Arc<dyn SecretVault>>,
 }
 
 impl YtmProvider {
     pub fn new(client: Client, ytdlp: YtDlpFallback) -> Self {
-        Self { client, ytdlp }
+        Self {
+            client,
+            ytdlp,
+            vault: None,
+        }
+    }
+
+    pub fn with_vault(client: Client, ytdlp: YtDlpFallback, vault: Arc<dyn SecretVault>) -> Self {
+        Self {
+            client,
+            ytdlp,
+            vault: Some(vault),
+        }
+    }
+
+    fn ytm_auth_headers(&self) -> Option<(RedactedSecret, String)> {
+        let vault = self.vault.as_ref()?;
+        let secret = vault
+            .get_provider_secret(ProviderKind::Ytm)
+            .ok()
+            .flatten()?;
+        let (sanitized, sapisid) = sanitize_ytm_cookie_header(secret.expose()).ok()?;
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let auth = compute_sapisidhash(&sapisid, YTM_ORIGIN, now_secs);
+        Some((sanitized, auth))
     }
 
     async fn resolve_native_stream(&self, video_id: &str) -> Result<ResolvedStream, CoreError> {
@@ -41,13 +76,19 @@ impl YtmProvider {
             "racyCheckOk": true
         });
 
-        let resp = self
-            .client
-            .post(YTM_PLAYER_URL)
-            .header(
-                "User-Agent",
-                "com.google.android.apps.youtube.music/7.11.50 (Linux; U; Android 13)",
-            )
+        let mut req = self.client.post(YTM_PLAYER_URL).header(
+            "User-Agent",
+            "com.google.android.apps.youtube.music/7.11.50 (Linux; U; Android 13)",
+        );
+        if let Some((cookie, auth)) = self.ytm_auth_headers() {
+            req = req
+                .header("Cookie", cookie.expose())
+                .header("Authorization", auth)
+                .header("Origin", YTM_ORIGIN)
+                .header("X-Origin", YTM_ORIGIN);
+        }
+
+        let resp = req
             .json(&body)
             .send()
             .await
@@ -89,11 +130,19 @@ impl MusicProvider for YtmProvider {
             }
         });
 
-        let resp = self
+        let mut req = self
             .client
             .post(YTM_SEARCH_URL)
-            .header("Origin", "https://music.youtube.com")
-            .header("Referer", "https://music.youtube.com/")
+            .header("Origin", YTM_ORIGIN)
+            .header("Referer", "https://music.youtube.com/");
+        if let Some((cookie, auth)) = self.ytm_auth_headers() {
+            req = req
+                .header("Cookie", cookie.expose())
+                .header("Authorization", auth)
+                .header("X-Origin", YTM_ORIGIN);
+        }
+
+        let resp = req
             .json(&body)
             .send()
             .await
