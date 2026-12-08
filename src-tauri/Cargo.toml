@@ -45,6 +45,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
+    "ApplicationModel",
     "Foundation",
     "Foundation_Collections",
     "Globalization",
@@ -53,6 +54,8 @@ windows = { version = "0.62", features = [
     "Media_Control",
     "Media_Ocr",
     "Storage_Streams",
+    "UI_Notifications",
+    "UI_Notifications_Management",
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",

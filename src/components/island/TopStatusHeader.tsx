@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronUp, Moon, Settings, Sun, Zap } from "lucide-react";
+import { Bell, ChevronUp, Moon, Settings, Sun, Zap } from "lucide-react";
 import type { LiveClockSnapshot } from "../../hooks/useLiveClock";
 import {
   openSettings,
@@ -48,9 +48,11 @@ export function TopStatusHeader({
   onCollapse,
 }: TopStatusHeaderProps) {
   const tabMeta = DOCK_TABS.find((t) => t.id === activeTab);
-  const pageTitle = tabMeta?.label ?? "Music";
+  const pageTitle =
+    activeTab === "NOTIFICATIONS" ? "Notifications" : (tabMeta?.label ?? "Music");
   const sourceColor = getSourceAccentColor(sourceName);
   const activeHud = useHudStore((s) => s.activeHud);
+  const unreadCount = useHudStore((s) => s.unreadCount);
   const showHeaderBatteryPill = useUiStore((s) => s.showHeaderBatteryPill);
   const [battery, setBattery] = useState<BatteryTelemetry | null>(null);
 
@@ -178,6 +180,34 @@ export function TopStatusHeader({
             {clock.time}
           </span>
         </span>
+        <button
+          type="button"
+          onClick={() => {
+            useHudStore.getState().markAllNotificationsRead();
+            useUiStore.getState().openPanel("NOTIFICATIONS");
+          }}
+          title={
+            unreadCount > 0
+              ? `${unreadCount} unread notification${unreadCount > 1 ? "s" : ""}`
+              : "Notifications"
+          }
+          aria-label="Open Notifications"
+          className={`relative flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/15 active:scale-90 ${
+            activeTab === "NOTIFICATIONS" || unreadCount > 0
+              ? "text-sky-300"
+              : "text-white/65 hover:text-white"
+          }`}
+        >
+          <Bell className="h-3 w-3" strokeWidth={1.9} />
+          {unreadCount > 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 flex h-3 min-w-[12px] items-center justify-center rounded-full bg-sky-400 px-0.5 font-mono text-[7.5px] font-bold text-slate-950 shadow-[0_0_6px_rgba(56,189,248,0.8)]"
+            >
+              {unreadCount > 9 ? "9+" : unreadCount}
+            </span>
+          )}
+        </button>
         <button
           type="button"
           onClick={onToggleThemeMode}

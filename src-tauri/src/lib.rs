@@ -33,6 +33,7 @@ use crate::platform::windows::fullscreen::spawn_fullscreen_watcher;
 use crate::platform::windows::hit_test::spawn_hit_test_worker;
 use crate::platform::windows::hit_test::AtomicIslandBounds;
 use crate::platform::windows::media_session::SystemMediaService;
+use crate::platform::windows::notification_monitor::spawn_notification_monitor;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::power::spawn_power_session_watcher;
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
@@ -209,6 +210,7 @@ pub fn run() {
                 shutdown_token.clone(),
             ));
             spawn_action_hud_monitor(app.handle().clone(), shutdown_token.clone());
+            spawn_notification_monitor(app.handle().clone(), shutdown_token.clone());
 
             let app_state = AppState {
                 db: Arc::clone(&db),
@@ -407,6 +409,8 @@ pub fn run() {
             commands::capture_shelf_controls::system_get_notch_environment,
             commands::capture_shelf_controls::system_get_pc_telemetry,
             commands::capture_shelf_controls::system_set_brightness,
+            commands::capture_shelf_controls::system_get_notification_access_status,
+            commands::capture_shelf_controls::system_request_notification_access,
             commands::launcher::launcher_pick_app,
             commands::launcher::launcher_scan_installed_apps,
             commands::launcher::launcher_extract_icon,

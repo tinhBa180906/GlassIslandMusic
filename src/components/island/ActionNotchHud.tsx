@@ -1,6 +1,7 @@
 import {
   ArrowBigUpDash,
   Battery,
+  BellRing,
   Camera,
   ClipboardCheck,
   FolderInput,
@@ -31,14 +32,20 @@ import { CircularRingGauge } from "./CircularRingGauge";
 interface ActionNotchHudProps {
   hud: ActiveNotchHud;
   onExpand: () => void;
+  onOpenNotifications?: () => void;
 }
 
 /**
  * Action-tailored Compact Notch Micro-HUD with animated Circular Progress Ring OSD
- * for Volume, Brightness, Power, Clipboard Copy, Caps Lock, Capture, Eyedropper,
+ * for Volume, Brightness, Power, Clipboard Copy, Caps Lock, Num Lock, Airplane Mode,
+ * Battery Saver, Audio Output, Network, Windows Toast Notifications, Capture, Eyedropper,
  * File Shelf drops, and App Launch.
  */
-export function ActionNotchHud({ hud, onExpand }: ActionNotchHudProps) {
+export function ActionNotchHud({
+  hud,
+  onExpand,
+  onOpenNotifications,
+}: ActionNotchHudProps) {
   if (hud.kind === "volume") {
     const val = Math.max(0, Math.min(100, Math.round(hud.value ?? 0)));
     const isMuted = Boolean(hud.muted) || val === 0;
@@ -336,6 +343,42 @@ export function ActionNotchHud({ hud, onExpand }: ActionNotchHudProps) {
         >
           {hud.detail ?? (connected ? "Online" : "Offline")}
         </span>
+      </div>
+    );
+  }
+
+  if (hud.kind === "notification") {
+    const appLabel = hud.appName?.trim() || "Windows";
+    const headline =
+      hud.title && hud.title.toLowerCase() !== appLabel.toLowerCase()
+        ? `${appLabel} · ${hud.title}`
+        : appLabel;
+    const preview = hud.body?.trim() || hud.detail?.trim() || "";
+    return (
+      <div
+        onClick={(e) => {
+          e.stopPropagation();
+          if (onOpenNotifications) {
+            onOpenNotifications();
+          } else {
+            onExpand();
+          }
+        }}
+        className="track-meta-enter flex h-full w-full cursor-pointer items-center gap-2 px-3"
+      >
+        <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-sky-300/35 bg-gradient-to-br from-sky-400/25 to-indigo-400/30 shadow-[0_0_10px_rgba(56,189,248,0.3)]">
+          <BellRing className="h-3 w-3 text-sky-200" strokeWidth={2} />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
+          <span className="truncate text-[10.5px] font-semibold text-white">
+            {headline}
+          </span>
+          {preview && (
+            <span className="truncate text-[9.5px] text-white/68">
+              {preview}
+            </span>
+          )}
+        </div>
       </div>
     );
   }

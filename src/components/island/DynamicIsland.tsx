@@ -718,6 +718,12 @@ export function DynamicIsland() {
                   }
                   openPanel("TIMER");
                 }}
+                onOpenNotifications={() => {
+                  clearHoverIntentTimer();
+                  useHudStore.getState().markAllNotificationsRead();
+                  useHudStore.getState().clearHud();
+                  openPanel("NOTIFICATIONS");
+                }}
               />
             )}
 
