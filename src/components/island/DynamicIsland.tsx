@@ -12,11 +12,12 @@ import {
   windowSetDockedMode,
 } from "../../ipc";
 import {
-  usePlaybackStore,
+  useMediaStore,
   useProductivityStore,
   useShelfStore,
   useUiStore,
   useWeatherStore,
+  type IslandPanelTab,
 } from "../../store";
 import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
 import {
@@ -62,13 +63,14 @@ export function DynamicIsland() {
 
   const islandState = useUiStore((s) => s.islandState);
   const activePanel = useUiStore((s) => s.activePanel);
-  const liveLyricsMode = useUiStore((s) => s.liveLyricsMode);
   const themeMode = useUiStore((s) => s.themeMode);
   const petEnabled = useUiStore((s) => s.petEnabled);
   const waveEnabled = useUiStore((s) => s.waveEnabled);
   const notchStyle = useUiStore((s) => s.notchStyle);
   const smartAutoTuck = useUiStore((s) => s.smartAutoTuck);
   const ghostClickThrough = useUiStore((s) => s.ghostClickThrough);
+  const syncedLyricsEnabled = useUiStore((s) => s.syncedLyricsEnabled);
+  const visualizerEnabled = useUiStore((s) => s.visualizerEnabled);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
   const liquidFrameReady = useUiStore((s) => s.liquidFrameReady);
@@ -78,7 +80,6 @@ export function DynamicIsland() {
   const setIslandState = useUiStore((s) => s.setIslandState);
   const openPanel = useUiStore((s) => s.openPanel);
   const setActivePanel = useUiStore((s) => s.setActivePanel);
-  const toggleLiveLyricsMode = useUiStore((s) => s.toggleLiveLyricsMode);
   const toggleThemeMode = useUiStore((s) => s.toggleThemeMode);
   const togglePetEnabled = useUiStore((s) => s.togglePetEnabled);
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
@@ -86,9 +87,13 @@ export function DynamicIsland() {
   const setLiquidFrameReady = useUiStore((s) => s.setLiquidFrameReady);
   const triggerSplitActivity = useUiStore((s) => s.triggerSplitActivity);
 
-  const snapshot = usePlaybackStore((s) => s.snapshot);
-  const control = usePlaybackStore((s) => s.control);
-  const toggleLikeCurrent = usePlaybackStore((s) => s.toggleLikeCurrent);
+  const media = useMediaStore((s) => s.media);
+  const togglePlayPause = useMediaStore((s) => s.togglePlayPause);
+  const prevTrack = useMediaStore((s) => s.prevTrack);
+  const nextTrack = useMediaStore((s) => s.nextTrack);
+  const seekMedia = useMediaStore((s) => s.seek);
+  const toggleShuffle = useMediaStore((s) => s.toggleShuffle);
+  const cycleRepeat = useMediaStore((s) => s.cycleRepeat);
 
   const todos = useProductivityStore((s) => s.todos);
   const todosHydrated = useProductivityStore((s) => s.todosHydrated);
@@ -170,18 +175,22 @@ export function DynamicIsland() {
           }
         : null;
 
-  const currentTrack = snapshot.current_track;
-  const isPlaying =
-    snapshot.status === "PLAYING" || snapshot.status === "BUFFERING";
-  const palette = useDynamicTrackPalette(currentTrack?.artwork_url);
+  const isPlaying = media.is_playing;
+  const palette = useDynamicTrackPalette(media.artwork_data_url);
   const clock = useLiveClock();
-  const liveLyrics = useLiveLyrics(
-    currentTrack?.track_id ?? null,
-    snapshot.position_ms,
-    snapshot.duration_ms || currentTrack?.duration_ms || 0,
-    snapshot.status,
-    liveLyricsMode && (islandState === "COMPACT" || islandState === "EXPANDED"),
-  );
+  const liveLyrics = useLiveLyrics({
+    trackKey: media.track_key,
+    title: media.title,
+    artist: media.artist,
+    album: media.album,
+    positionMs: media.position_ms,
+    durationMs: media.duration_ms,
+    isPlaying,
+    enabled:
+      syncedLyricsEnabled &&
+      media.has_session &&
+      (islandState === "COMPACT" || islandState === "EXPANDED"),
+  });
 
   const hasActiveToast = Boolean(splitActivity || systemNotice);
   const notchBehavior = useNotchBehavior({
@@ -209,8 +218,8 @@ export function DynamicIsland() {
   const showingCompactLyricTicker =
     islandState === "COMPACT" &&
     !isTucked &&
-    liveLyricsMode &&
-    snapshot.status === "PLAYING" &&
+    syncedLyricsEnabled &&
+    isPlaying &&
     Boolean(liveLyrics.activeLine) &&
     !systemNotice;
 
@@ -219,37 +228,39 @@ export function DynamicIsland() {
   const compactRadius = isDocked ? 20 : 19;
   const expandedRadius = isDocked ? 26 : 28;
   const dims =
-    islandState === "EXPANDED" && liveLyricsMode
-      ? { width: 544, height: 162, borderRadius: expandedRadius }
-      : isTucked
-        ? { width: 132, height: 10, borderRadius: 9 }
-        : isPetIdleMode
-          ? { width: 172, height: compactHeight, borderRadius: compactRadius }
-          : showingCompactLyricTicker
-            ? { width: 400, height: compactHeight, borderRadius: compactRadius }
-            : islandState === "COMPACT" && compactTimerBadge
+    islandState === "EXPANDED"
+      ? { width: 544, height: 212, borderRadius: expandedRadius }
+      : islandState === "EXTENDED"
+        ? { width: 544, height: 316, borderRadius: isDocked ? 26 : 30 }
+        : isTucked
+          ? { width: 132, height: 10, borderRadius: 9 }
+          : isPetIdleMode
+            ? { width: 172, height: compactHeight, borderRadius: compactRadius }
+            : showingCompactLyricTicker
               ? {
-                  width: 326,
+                  width: 400,
                   height: compactHeight,
                   borderRadius: compactRadius,
                 }
-              : islandState === "COMPACT" && weatherCompactBadge
+              : islandState === "COMPACT" && compactTimerBadge
                 ? {
-                    width: 296,
+                    width: 326,
                     height: compactHeight,
                     borderRadius: compactRadius,
                   }
-                : islandState === "COMPACT"
+                : islandState === "COMPACT" && !isPlaying && !petEnabled
                   ? {
-                      width: 256,
+                      width: weatherCompactBadge ? 168 : 112,
                       height: compactHeight,
                       borderRadius: compactRadius,
                     }
-                  : islandState === "EXPANDED"
-                    ? { width: 420, height: 184, borderRadius: expandedRadius }
-                    : isDocked && islandState === "EXTENDED"
-                      ? { ...baseDims, borderRadius: 26 }
-                      : baseDims;
+                  : islandState === "COMPACT"
+                    ? {
+                        width: 280,
+                        height: compactHeight,
+                        borderRadius: compactRadius,
+                      }
+                    : baseDims;
 
   const showDockedFillets =
     isDocked && !isTucked && !isGhostDodge && islandState !== "PEEK";
@@ -285,8 +296,7 @@ export function DynamicIsland() {
 
   const effectiveNeedsFocus =
     (islandState === "EXTENDED" &&
-      (activePanel === "SEARCH" ||
-        activePanel === "TODO" ||
+      (activePanel === "TODO" ||
         activePanel === "CALENDAR" ||
         activePanel === "TIMER" ||
         activePanel === "WEATHER" ||
@@ -421,24 +431,19 @@ export function DynamicIsland() {
     };
   }, []);
 
-  // Trigger TRACK_CHANGE Split Activity Pill on track transitions (never on initial startup hydration)
+  // Trigger TRACK_CHANGE Split Activity Pill on GSMTC track transitions
   useEffect(() => {
-    const nextId = snapshot.current_queue_item_id;
-    const prevId = prevQueueItemIdRef.current;
-    prevQueueItemIdRef.current = nextId;
-    if (prevId !== null && nextId !== null && prevId !== nextId) {
+    const nextKey = media.track_key;
+    const prevKey = prevQueueItemIdRef.current;
+    prevQueueItemIdRef.current = nextKey || null;
+    if (prevKey !== null && nextKey && prevKey !== nextKey) {
       triggerSplitActivity({
         kind: "TRACK_CHANGE",
-        label: snapshot.current_track?.title,
+        label: media.title || media.source_name,
         accentHex: palette.primary,
       });
     }
-  }, [
-    snapshot.current_queue_item_id,
-    snapshot.current_track?.title,
-    palette.primary,
-    triggerSplitActivity,
-  ]);
+  }, [media.track_key, media.title, media.source_name, palette.primary, triggerSplitActivity]);
 
   // Esc key collapses EXTENDED -> COMPACT and immediately releases keyboard focus (FR-A03)
   useEffect(() => {
@@ -528,56 +533,37 @@ export function DynamicIsland() {
   }, [setEcoModeActive]);
 
   const handleTogglePlay = () => {
-    void control("TOGGLE");
+    void togglePlayPause();
   };
 
   const handlePrev = () => {
-    void control("PREV");
+    void prevTrack();
   };
 
   const handleNext = () => {
-    void control("NEXT");
+    void nextTrack();
   };
 
   const handleSeekMs = (positionMs: number) => {
-    void control("SEEK", { positionMs });
-  };
-
-  const handleVolumeChange = (volumePct: number) => {
-    void control("VOLUME", { volumePct });
-    triggerSplitActivity({
-      kind: volumePct === 0 ? "MUTE" : "VOLUME",
-      label: `${Math.round(volumePct)}%`,
-      accentHex: volumePct === 0 ? "#FB7185" : "#38BDF8",
-    });
-  };
-
-  const handleToggleMute = () => {
-    const nextMuted = !snapshot.is_muted;
-    void control("MUTE_TOGGLE");
-    triggerSplitActivity({
-      kind: nextMuted ? "MUTE" : "VOLUME",
-      label: nextMuted ? "Muted" : `${snapshot.volume_pct}%`,
-      accentHex: nextMuted ? "#FB7185" : "#38BDF8",
-    });
+    void seekMedia(positionMs);
   };
 
   const handleToggleShuffle = () => {
-    void control("SHUFFLE_TOGGLE");
+    void toggleShuffle();
   };
 
   const handleCycleRepeat = () => {
-    void control("REPEAT_CYCLE");
+    void cycleRepeat();
   };
 
-  const handleToggleLike = () => {
-    const willLike = !snapshot.current_track?.is_liked;
-    void toggleLikeCurrent();
-    triggerSplitActivity({
-      kind: willLike ? "LIKE" : "UNLIKE",
-      label: willLike ? "Liked" : "Removed",
-      accentHex: willLike ? "#FB7185" : "#94A3B8",
-    });
+  const handleSelectDockTab = (tab: IslandPanelTab) => {
+    if (tab === "MUSIC") {
+      setSearchFocused(false);
+      setActivePanel("MUSIC");
+      setIslandState("EXPANDED");
+    } else {
+      openPanel(tab);
+    }
   };
 
   const showLiquidSurface = !ecoModeActive && liquidFrameReady;
@@ -662,9 +648,9 @@ export function DynamicIsland() {
 
             {islandState === "COMPACT" && (
               <CompactView
-                track={currentTrack}
+                media={media}
                 isPlaying={isPlaying}
-                isBuffering={snapshot.status === "BUFFERING"}
+                visualizerEnabled={visualizerEnabled}
                 primaryColor={palette.primary}
                 secondaryColor={palette.secondary}
                 clockTime={clock.time}
@@ -675,9 +661,9 @@ export function DynamicIsland() {
                 petTelemetry={petTelemetry}
                 isHovered={isHovered}
                 themeMode={themeMode}
-                liveLyricLine={liveLyricsMode ? liveLyrics.activeLine : null}
+                liveLyricLine={syncedLyricsEnabled ? liveLyrics.activeLine : null}
                 liveLyricDurationMs={
-                  liveLyricsMode ? liveLyrics.activeLineDurationMs : null
+                  syncedLyricsEnabled ? liveLyrics.activeLineDurationMs : null
                 }
                 liveTimerBadge={compactTimerBadge}
                 systemNotice={systemNotice}
@@ -698,39 +684,42 @@ export function DynamicIsland() {
 
             {islandState === "EXPANDED" && (
               <ExpandedView
-                snapshot={snapshot}
-                ecoModeActive={!showLiquidSurface}
+                media={media}
                 primaryColor={palette.primary}
                 secondaryColor={palette.secondary}
                 clock={clock}
-                liveLyricsMode={liveLyricsMode}
                 liveLyrics={liveLyrics}
+                syncedLyricsEnabled={syncedLyricsEnabled}
+                visualizerEnabled={visualizerEnabled}
                 hasIncompleteTodos={hasIncompleteTodos}
                 hasRunningTimer={hasRunningTimer}
+                stagedFilesCount={stagedFilesCount}
                 themeMode={themeMode}
                 petEnabled={petEnabled}
+                splitActivity={splitActivity}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
-                onToggleLiveLyrics={toggleLiveLyricsMode}
                 onToggleThemeMode={toggleThemeMode}
                 onTogglePetEnabled={togglePetEnabled}
                 onTogglePlay={handleTogglePlay}
                 onPrev={handlePrev}
                 onNext={handleNext}
                 onSeekMs={handleSeekMs}
-                onVolumeChange={handleVolumeChange}
-                onToggleMute={handleToggleMute}
                 onToggleShuffle={handleToggleShuffle}
                 onCycleRepeat={handleCycleRepeat}
-                onToggleLike={handleToggleLike}
-                onOpenPanel={openPanel}
+                onSelectTab={handleSelectDockTab}
+                onCollapse={() => {
+                  setSearchFocused(false);
+                  setIslandState("COMPACT");
+                }}
               />
             )}
 
             {islandState === "EXTENDED" && (
               <ExtendedView
-                snapshot={snapshot}
+                media={media}
                 activePanel={activePanel}
+                clock={clock}
                 primaryColor={palette.primary}
                 secondaryColor={palette.secondary}
                 hasIncompleteTodos={hasIncompleteTodos}
@@ -739,12 +728,9 @@ export function DynamicIsland() {
                 themeMode={themeMode}
                 petEnabled={petEnabled}
                 splitActivity={splitActivity}
-                onSelectPanel={setActivePanel}
+                onSelectPanel={handleSelectDockTab}
                 onToggleThemeMode={toggleThemeMode}
                 onTogglePetEnabled={togglePetEnabled}
-                onTogglePlay={handleTogglePlay}
-                onPrev={handlePrev}
-                onNext={handleNext}
                 onCollapse={() => {
                   setSearchFocused(false);
                   setIslandState("COMPACT");

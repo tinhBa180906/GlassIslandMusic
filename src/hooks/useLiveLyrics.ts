@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchLyrics } from "../ipc";
-import type { LyricsData, PlaybackStatus } from "../types";
+import { fetchLyricsByMetadata } from "../ipc";
+import type { LyricsData } from "../types";
+import { getTriLineLyricWindow } from "../utils/mediaSyncLogic";
 import {
   findActiveLyricIndex,
   interpolatePlaybackPositionMs,
@@ -16,20 +17,34 @@ export interface LiveLyricsState {
   nextLine: string | null;
 }
 
+export interface LiveLyricsInput {
+  trackKey: string;
+  title: string;
+  artist: string;
+  album: string;
+  positionMs: number;
+  durationMs: number;
+  isPlaying: boolean;
+  enabled: boolean;
+}
+
 const liveLyricsCache = new Map<string, LyricsData>();
 
 /**
- * Lightweight live synced lyrics hook for Compact Ticker & Wide Horizontal Split-Lyrics views.
- * - Fetches only when `enabled && trackId` is set (zero wasted network calls when disabled).
+ * Lightweight live synced lyrics hook synced directly to universal Windows GSMTC tracks
+ * via LRCLIB (`lyrics_fetch_by_metadata`).
  * - Updates React state ONLY when the active lyric line index actually changes.
  */
-export function useLiveLyrics(
-  trackId: string | null,
-  positionMs: number,
-  durationMs: number,
-  status: PlaybackStatus,
-  enabled: boolean,
-): LiveLyricsState {
+export function useLiveLyrics({
+  trackKey,
+  title,
+  artist,
+  album,
+  positionMs,
+  durationMs,
+  isPlaying,
+  enabled,
+}: LiveLyricsInput): LiveLyricsState {
   const [lyrics, setLyrics] = useState<LyricsData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -54,11 +69,14 @@ export function useLiveLyrics(
   }, [positionMs, durationMs, lyrics]);
 
   useEffect(() => {
-    if (!enabled || !trackId) {
+    if (!enabled || !trackKey || !title.trim()) {
+      setLyrics(null);
+      setIsLoading(false);
+      setActiveIndex(-1);
       return;
     }
 
-    const cached = liveLyricsCache.get(trackId);
+    const cached = liveLyricsCache.get(trackKey);
     if (cached) {
       setLyrics(cached);
       setIsLoading(false);
@@ -76,14 +94,18 @@ export function useLiveLyrics(
     setLyrics(null);
     setActiveIndex(-1);
 
-    fetchLyrics(trackId)
+    fetchLyricsByMetadata({
+      trackKey,
+      title,
+      artist,
+      album,
+      durationMs,
+    })
       .then((data) => {
         if (requestSeqRef.current !== seq) {
           return;
         }
-        if (data.source !== "NONE") {
-          liveLyricsCache.set(trackId, data);
-        }
+        liveLyricsCache.set(trackKey, data);
         setLyrics(data);
         setActiveIndex(
           data.synced
@@ -99,15 +121,10 @@ export function useLiveLyrics(
         setLyrics(null);
         setIsLoading(false);
       });
-  }, [enabled, trackId]);
+  }, [enabled, trackKey, title, artist, album, durationMs]);
 
   useEffect(() => {
-    if (
-      !enabled ||
-      status !== "PLAYING" ||
-      !lyrics?.synced ||
-      lyrics.lines.length === 0
-    ) {
+    if (!enabled || !isPlaying || !lyrics?.synced || lyrics.lines.length === 0) {
       return;
     }
 
@@ -126,9 +143,9 @@ export function useLiveLyrics(
     }, 100);
 
     return () => window.clearInterval(intervalId);
-  }, [enabled, lyrics, status]);
+  }, [enabled, lyrics, isPlaying]);
 
-  if (!enabled || !trackId) {
+  if (!enabled || !trackKey) {
     return {
       isLoading: false,
       hasLyrics: false,
@@ -178,20 +195,15 @@ export function useLiveLyrics(
 
   if (lyrics.lines.length > 0) {
     const idx = lyrics.synced && activeIndex >= 0 ? activeIndex : 0;
-    const cur = lyrics.lines[idx];
-    const nxt = idx + 1 < lyrics.lines.length ? lyrics.lines[idx + 1] : null;
-    const activeLineDurationMs =
-      lyrics.synced && cur && nxt && nxt.time_ms > cur.time_ms
-        ? nxt.time_ms - cur.time_ms
-        : null;
+    const tri = getTriLineLyricWindow(lyrics.lines, idx);
     return {
       isLoading: false,
       hasLyrics: true,
       isInstrumental: false,
-      prevLine: idx > 0 ? (lyrics.lines[idx - 1]?.text ?? null) : null,
-      activeLine: cur?.text ?? null,
-      activeLineDurationMs,
-      nextLine: nxt?.text ?? null,
+      prevLine: tri.prev,
+      activeLine: tri.active,
+      activeLineDurationMs: lyrics.synced ? tri.activeDurationMs : null,
+      nextLine: tri.next,
     };
   }
 

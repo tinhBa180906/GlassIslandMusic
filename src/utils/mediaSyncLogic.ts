@@ -1,0 +1,118 @@
+/**
+ * Pure universal media sync & Bottom Dock navigation logic.
+ * DOM-free TypeScript module verified directly via Node `node --test`.
+ */
+
+export type DockTabId =
+  | "MUSIC"
+  | "LYRICS"
+  | "APPS"
+  | "WEATHER"
+  | "TODO"
+  | "CALENDAR"
+  | "TIMER"
+  | "CLIPBOARD"
+  | "NOTES"
+  | "TEXT_TOOLS"
+  | "CAPTURE"
+  | "SHELF"
+  | "CONTROLS";
+
+export interface DockTabSpec {
+  id: DockTabId;
+  label: string;
+  title: string;
+}
+
+/**
+ * Ordered Bottom Icon Dock navigation tabs (Search & Queue intentionally removed).
+ */
+export const DOCK_TABS: readonly DockTabSpec[] = [
+  { id: "MUSIC", label: "Music", title: "Now Playing" },
+  { id: "LYRICS", label: "Lyrics", title: "Synced Lyrics" },
+  { id: "APPS", label: "Apps", title: "Quick Apps (Alt+Space)" },
+  { id: "WEATHER", label: "Weather", title: "Live Weather" },
+  { id: "TODO", label: "Todo", title: "Todo List" },
+  { id: "CALENDAR", label: "Calendar", title: "Mini Calendar" },
+  { id: "TIMER", label: "Timer", title: "Timer & Stopwatch" },
+  { id: "CLIPBOARD", label: "Clipboard", title: "Clipboard History" },
+  { id: "NOTES", label: "Notes", title: "Quick Notes & Reminders" },
+  { id: "TEXT_TOOLS", label: "Text", title: "1-Click Text Tools" },
+  { id: "CAPTURE", label: "Capture", title: "Screen Capture & Eyedropper" },
+  { id: "SHELF", label: "Shelf", title: "File Shelf" },
+  { id: "CONTROLS", label: "Controls", title: "System Control Center" },
+];
+
+export interface LyricLineLike {
+  time_ms: number;
+  text: string;
+}
+
+export interface TriLineLyricWindow {
+  prev: string | null;
+  active: string | null;
+  next: string | null;
+  activeDurationMs: number | null;
+}
+
+/**
+ * Extracts the focused 3-line lyric window (dimmed previous, bold active, dimmed next)
+ * plus the duration until the next timestamped line.
+ */
+export function getTriLineLyricWindow(
+  lines: readonly LyricLineLike[],
+  activeIndex: number,
+): TriLineLyricWindow {
+  if (lines.length === 0) {
+    return { prev: null, active: null, next: null, activeDurationMs: null };
+  }
+  const safeIdx = Math.max(0, Math.min(lines.length - 1, Math.floor(activeIndex)));
+  const cur = lines[safeIdx];
+  const prev = safeIdx > 0 ? (lines[safeIdx - 1]?.text ?? null) : null;
+  const nxtLine = safeIdx + 1 < lines.length ? lines[safeIdx + 1] : null;
+  const activeDurationMs =
+    cur && nxtLine && nxtLine.time_ms > cur.time_ms
+      ? nxtLine.time_ms - cur.time_ms
+      : null;
+
+  return {
+    prev,
+    active: cur?.text ?? null,
+    next: nxtLine?.text ?? null,
+    activeDurationMs,
+  };
+}
+
+/**
+ * Computes a normalized canonical track key for caching artwork & triggering LRCLIB fetches.
+ */
+export function computeMediaTrackKey(
+  title: string,
+  artist: string,
+  album = "",
+): string {
+  const t = title.trim().toLowerCase();
+  const a = artist.trim().toLowerCase();
+  const al = album.trim().toLowerCase();
+  if (!t && !a) {
+    return "";
+  }
+  return `${t}|${a}|${al}`;
+}
+
+export function hasTrackChanged(prevKey: string, nextKey: string): boolean {
+  return prevKey.trim() !== nextKey.trim();
+}
+
+export function getSourceAccentColor(sourceName: string): string {
+  const lower = sourceName.trim().toLowerCase();
+  if (lower.includes("spotify")) return "#1DB954";
+  if (lower.includes("youtube")) return "#FF3B5C";
+  if (lower.includes("soundcloud")) return "#FF7700";
+  if (lower.includes("apple")) return "#FA243C";
+  if (lower.includes("vlc")) return "#FF8800";
+  if (lower.includes("browser") || lower.includes("chrome") || lower.includes("edge")) {
+    return "#38BDF8";
+  }
+  return "#A78BFA";
+}

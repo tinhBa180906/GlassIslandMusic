@@ -1,10 +1,15 @@
 import { useEffect, useRef } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { DynamicIsland } from "../components/island/DynamicIsland";
 import { classifySystemEventToSplitPill } from "../components/island/splitPillLogic";
-import { subscribeEvent } from "../ipc";
 import {
-  usePlaybackStore,
+  EVENT_MEDIA_STATE,
+  subscribeEvent,
+  type SystemMediaState,
+} from "../ipc";
+import {
+  useMediaStore,
   useProductivityV2Store,
   useShelfStore,
   useUiStore,
@@ -12,8 +17,6 @@ import {
 import {
   EVENT_CLIPBOARD_CHANGED,
   EVENT_ISLAND_SYSTEM,
-  EVENT_PLAYBACK_STATE,
-  EVENT_QUEUE_UPDATED,
 } from "../types";
 
 export function IslandApp() {
@@ -24,15 +27,14 @@ export function IslandApp() {
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
   const notchStyle = useUiStore((s) => s.notchStyle);
 
-  const hydratePlayback = usePlaybackStore((s) => s.hydrate);
-  const applySnapshot = usePlaybackStore((s) => s.applySnapshot);
-  const applyQueue = usePlaybackStore((s) => s.applyQueue);
+  const hydrateMedia = useMediaStore((s) => s.hydrate);
+  const applyMediaState = useMediaStore((s) => s.applyMediaState);
 
   useEffect(() => {
     let disposed = false;
     const unlisteners: Array<() => void> = [];
 
-    void hydratePlayback();
+    void hydrateMedia();
     void useProductivityV2Store.getState().hydrateReminders();
 
     const register = <T extends Promise<() => void>>(promise: T) => {
@@ -49,17 +51,13 @@ export function IslandApp() {
         });
     };
 
-    register(
-      subscribeEvent(EVENT_PLAYBACK_STATE, (snapshot) => {
-        applySnapshot(snapshot);
-      }),
-    );
-
-    register(
-      subscribeEvent(EVENT_QUEUE_UPDATED, (queueEvent) => {
-        applyQueue(queueEvent);
-      }),
-    );
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      register(
+        listen<SystemMediaState>(EVENT_MEDIA_STATE, (event) => {
+          applyMediaState(event.payload);
+        }),
+      );
+    }
 
     register(
       subscribeEvent(EVENT_CLIPBOARD_CHANGED, (item) => {
@@ -121,9 +119,6 @@ export function IslandApp() {
             break;
           }
           case "FOCUS_SEARCH":
-            useUiStore.getState().openPanel("SEARCH");
-            useUiStore.getState().setSearchFocused(true);
-            break;
           case "FOCUS_COMMAND":
             useUiStore.getState().openPanel("APPS");
             useUiStore.getState().setSearchFocused(true);
@@ -154,9 +149,8 @@ export function IslandApp() {
       }
     };
   }, [
-    applyQueue,
-    applySnapshot,
-    hydratePlayback,
+    applyMediaState,
+    hydrateMedia,
     setEcoModeActive,
     setIslandState,
     setSearchFocused,

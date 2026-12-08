@@ -31,6 +31,7 @@ use crate::platform::windows::fullscreen::spawn_fullscreen_watcher;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::hit_test::spawn_hit_test_worker;
 use crate::platform::windows::hit_test::AtomicIslandBounds;
+use crate::platform::windows::media_session::SystemMediaService;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::power::spawn_power_session_watcher;
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
@@ -62,6 +63,7 @@ pub struct AppState {
     pub glass_mode: Arc<RwLock<GlassMode>>,
     pub hotkeys: Arc<HotkeyManager>,
     pub clipboard_echo_guard: Arc<ClipboardSelfEchoGuard>,
+    pub system_media: Arc<SystemMediaService>,
     pub shutdown_token: CancellationToken,
 }
 
@@ -219,6 +221,11 @@ pub fn run() {
             #[cfg(not(target_os = "windows"))]
             let dxgi_capture = DxgiCaptureController::new_noop(false, shutdown_token.clone());
 
+            let system_media = Arc::new(SystemMediaService::spawn(
+                app.handle().clone(),
+                shutdown_token.clone(),
+            ));
+
             let app_state = AppState {
                 db: Arc::clone(&db),
                 vault,
@@ -234,6 +241,7 @@ pub fn run() {
                 glass_mode,
                 hotkeys: Arc::clone(&hotkeys),
                 clipboard_echo_guard: Arc::clone(&clipboard_echo_guard),
+                system_media,
                 shutdown_token: shutdown_token.clone(),
             };
             app.manage(app_state);
@@ -355,6 +363,14 @@ pub fn run() {
             commands::playback::toggle_like_track,
             commands::search::search_unified,
             commands::lyrics::lyrics_fetch,
+            commands::lyrics::lyrics_fetch_by_metadata,
+            commands::media::media_get_state,
+            commands::media::media_toggle_play_pause,
+            commands::media::media_next_track,
+            commands::media::media_prev_track,
+            commands::media::media_seek,
+            commands::media::media_toggle_shuffle,
+            commands::media::media_cycle_repeat,
             commands::auth::auth_connect_provider,
             commands::auth::auth_login_ytm_window,
             commands::auth::auth_disconnect,

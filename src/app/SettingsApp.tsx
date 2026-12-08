@@ -5,7 +5,7 @@ import {
   HardDrive,
   Keyboard,
   Palette,
-  UserCircle2,
+  Radio,
   X,
 } from "lucide-react";
 import { AccountsTab } from "../components/settings/AccountsTab";
@@ -18,7 +18,7 @@ const NAV_ITEMS: ReadonlyArray<{
   id: SettingsTabId;
   label: string;
 }> = [
-  { id: "ACCOUNTS", label: "Accounts & Library" },
+  { id: "ACCOUNTS", label: "Media & Sync" },
   { id: "APPEARANCE", label: "Appearance" },
   { id: "HOTKEYS", label: "Global Hotkeys" },
   { id: "STORAGE", label: "Storage & Privacy" },
@@ -151,7 +151,7 @@ export function SettingsApp() {
                     />
                   )}
                   {item.id === "ACCOUNTS" && (
-                    <UserCircle2 className="h-4 w-4 shrink-0 opacity-85" />
+                    <Radio className="h-4 w-4 shrink-0 opacity-85" />
                   )}
                   {item.id === "APPEARANCE" && (
                     <Palette className="h-4 w-4 shrink-0 opacity-85" />
@@ -171,7 +171,7 @@ export function SettingsApp() {
 
         <div className="flex items-center justify-between border-t border-white/[0.07] px-2 pt-3">
           <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-300">
-            v2.0.0
+            v3.0.0
           </span>
           <span className="text-[10px] text-slate-500">Liquid Glass</span>
         </div>

@@ -358,6 +358,51 @@ impl LrclibClient {
         Ok(lyrics)
     }
 
+    /// Fetches synced/plain lyrics directly by `(title, artist, album, duration_ms)` metadata
+    /// for universal Windows GSMTC tracks (no local tracks table entry required).
+    pub async fn fetch_by_metadata(
+        &self,
+        track_key: &str,
+        title: &str,
+        artist: &str,
+        album: Option<&str>,
+        duration_ms: u64,
+    ) -> Result<LyricsData, CoreError> {
+        let trimmed_title = title.trim();
+        if trimmed_title.is_empty() {
+            return Ok(LyricsData {
+                track_id: track_key.to_owned(),
+                synced: false,
+                lines: Vec::new(),
+                source: SOURCE_NONE.to_owned(),
+            });
+        }
+
+        let (clean_title, clean_artist) = normalize_lyrics_query(trimmed_title, artist.trim());
+        let duration_secs = (duration_ms as f64) / 1000.0;
+
+        let mut matched_record = self
+            .query_exact_get(&clean_title, &clean_artist, album, duration_ms)
+            .await?;
+
+        if matched_record.is_none() {
+            matched_record = self
+                .query_search_fallback(&clean_title, &clean_artist, duration_secs)
+                .await?;
+        }
+
+        let Some(record) = matched_record else {
+            return Ok(LyricsData {
+                track_id: track_key.to_owned(),
+                synced: false,
+                lines: Vec::new(),
+                source: SOURCE_NONE.to_owned(),
+            });
+        };
+
+        Ok(record_to_lyrics_data(track_key, &record))
+    }
+
     async fn query_exact_get(
         &self,
         track_name: &str,

@@ -4,6 +4,7 @@ pub mod capture_shelf_controls;
 pub mod graphics;
 pub mod launcher;
 pub mod lyrics;
+pub mod media;
 pub mod playback;
 pub mod productivity_v2;
 pub mod search;

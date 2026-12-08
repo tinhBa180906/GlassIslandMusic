@@ -5,6 +5,7 @@ pub mod clipboard;
 pub mod fullscreen;
 pub mod hit_test;
 pub mod launcher;
+pub mod media_session;
 pub mod monitors;
 pub mod power;
 pub mod runtime_flags;

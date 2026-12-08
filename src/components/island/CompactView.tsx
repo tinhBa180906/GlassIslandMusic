@@ -1,9 +1,9 @@
 import type { RefObject } from "react";
 import type { PetTelemetryState } from "../../hooks/usePetTelemetry";
+import type { SystemMediaState } from "../../ipc";
 import type { ThemeMode } from "../../store";
-import type { UnifiedTrack } from "../../types";
+import { getSourceAccentColor } from "../../utils/mediaSyncLogic";
 import { FftVisualizer } from "../player/FftVisualizer";
-import { SourceBadge } from "../player/SourceBadge";
 import { IdlePetFace } from "./IdlePetFace";
 import { NotchCompanionFace } from "./NotchCompanion";
 import { ScrollingLyricText } from "./ScrollingLyricText";
@@ -15,9 +15,9 @@ export interface CompactLiveTimerBadge {
 }
 
 interface CompactViewProps {
-  track: UnifiedTrack | null;
+  media: SystemMediaState;
   isPlaying: boolean;
-  isBuffering?: boolean;
+  visualizerEnabled?: boolean;
   primaryColor: string;
   secondaryColor: string;
   clockTime: string;
@@ -39,9 +39,9 @@ interface CompactViewProps {
 }
 
 export function CompactView({
-  track,
+  media,
   isPlaying,
-  isBuffering = false,
+  visualizerEnabled = true,
   primaryColor,
   secondaryColor,
   clockTime,
@@ -68,7 +68,11 @@ export function CompactView({
   onOpenTimer,
 }: CompactViewProps) {
   const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
-  const showingLyricTicker = Boolean(liveLyricLine && isPlaying && !systemNotice);
+  const hasTrack = media.has_session && Boolean(media.title.trim());
+  const sourceColor = getSourceAccentColor(media.source_name);
+  const showingLyricTicker = Boolean(
+    liveLyricLine && isPlaying && !systemNotice,
+  );
 
   // Smart Auto-Tuck Micro-Notch (132x10px flush hardware status tab)
   if (isTucked) {
@@ -95,7 +99,7 @@ export function CompactView({
     );
   }
 
-  // Paused-Mode Cute Minimalist Pet Face (clean, uncluttered pill with cursor gaze)
+  // Paused-Mode Cute Minimalist Pet Face (cursor eye-tracking!)
   if (isPetIdleMode) {
     return (
       <div
@@ -112,23 +116,52 @@ export function CompactView({
     );
   }
 
+  // Minimal Clock + Weather pill when paused & pet disabled
+  if (!isPlaying && !systemNotice && !liveTimerBadge) {
+    return (
+      <div
+        onClick={onExpand}
+        className="flex h-full w-full cursor-pointer items-center justify-center gap-2 px-3"
+      >
+        <span className="font-mono text-[11px] font-semibold tabular-nums text-white/90">
+          {clockTime}
+        </span>
+        {weatherBadge && (
+          <>
+            <span className="text-white/30">·</span>
+            <span className="font-mono text-[10.5px] font-medium tabular-nums text-white/80">
+              {weatherBadge}
+            </span>
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       onClick={onExpand}
       className="flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
     >
-      {/* Left: Spinning Mini Vinyl + Provider Dot + Live Lyric Ticker or Clock/Title */}
+      {/* Left: Spinning Mini Vinyl + Source App Dot + Live Lyric Ticker or Track Title · Artist */}
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <VinylArtwork
           size="compact"
-          artworkUrl={track?.artwork_url}
-          title={track?.title ?? "GlassIsland Music"}
+          artworkUrl={media.artwork_data_url}
+          title={hasTrack ? media.title : "GlassIsland"}
           dominantColor={primaryColor}
           artGradient={artGradient}
           isPlaying={isPlaying}
-          isBuffering={isBuffering}
+          isBuffering={false}
         />
-        {track && <SourceBadge provider={track.provider} variant="dot" />}
+        {hasTrack && (
+          <span
+            aria-hidden="true"
+            title={media.source_name}
+            style={{ backgroundColor: sourceColor }}
+            className="h-1.5 w-1.5 shrink-0 rounded-full"
+          />
+        )}
 
         {showingLyricTicker && liveLyricLine ? (
           <ScrollingLyricText
@@ -138,21 +171,32 @@ export function CompactView({
           />
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-white/75">
-              {clockTime}
-            </span>
-            {weatherBadge && (
-              <span className="shrink-0 font-mono text-[10px] font-medium tabular-nums text-white/80">
-                {weatherBadge}
+            {systemNotice ? (
+              <span className="truncate text-[11px] font-medium tracking-tight text-white/95">
+                {systemNotice}
               </span>
+            ) : hasTrack ? (
+              <span
+                key={media.track_key || "idle"}
+                className="track-meta-enter truncate text-[11px] font-medium tracking-tight text-white/95"
+              >
+                {media.title}
+                {media.artist ? (
+                  <span className="text-white/60"> · {media.artist}</span>
+                ) : null}
+              </span>
+            ) : (
+              <>
+                <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-white/80">
+                  {clockTime}
+                </span>
+                {weatherBadge && (
+                  <span className="shrink-0 font-mono text-[10px] font-medium tabular-nums text-white/80">
+                    {weatherBadge}
+                  </span>
+                )}
+              </>
             )}
-            <span className="text-white/30">·</span>
-            <span
-              key={track?.track_id ?? "idle"}
-              className="track-meta-enter truncate text-[11px] font-medium tracking-tight text-white/95"
-            >
-              {systemNotice ?? track?.title ?? "GlassIsland Music"}
-            </span>
           </div>
         )}
       </div>
@@ -187,14 +231,16 @@ export function CompactView({
             <span>{liveTimerBadge.label}</span>
           </button>
         )}
-        <FftVisualizer
-          variant="compact"
-          colorHex={primaryColor}
-          secondaryColorHex={secondaryColor}
-          isPlaying={isPlaying}
-          bandsRef={bandsRef}
-          hasLiveSignalRef={hasLiveSignalRef}
-        />
+        {visualizerEnabled && (
+          <FftVisualizer
+            variant="compact"
+            colorHex={primaryColor}
+            secondaryColorHex={secondaryColor}
+            isPlaying={isPlaying}
+            bandsRef={bandsRef}
+            hasLiveSignalRef={hasLiveSignalRef}
+          />
+        )}
       </div>
     </div>
   );

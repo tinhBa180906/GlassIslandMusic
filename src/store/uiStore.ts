@@ -9,24 +9,22 @@ export type VisibleIslandState = "PEEK" | "COMPACT" | "EXPANDED" | "EXTENDED";
 export type ThemeMode = "dark" | "light";
 export type NotchStyle = "floating" | "docked";
 export type IslandPanelTab =
-  | "SEARCH"
+  | "MUSIC"
   | "LYRICS"
-  | "QUEUE"
+  | "APPS"
+  | "WEATHER"
   | "TODO"
   | "CALENDAR"
   | "TIMER"
-  | "WEATHER"
-  | "APPS"
   | "CLIPBOARD"
-  | "TEXT_TOOLS"
   | "NOTES"
+  | "TEXT_TOOLS"
   | "CAPTURE"
   | "SHELF"
   | "CONTROLS";
 
 function isInputCapablePanel(panel: IslandPanelTab): boolean {
   return (
-    panel === "SEARCH" ||
     panel === "TODO" ||
     panel === "CALENDAR" ||
     panel === "TIMER" ||
@@ -44,6 +42,8 @@ const WAVE_STORAGE_KEY = "glassisland.ui.wave.v1";
 const NOTCH_STYLE_STORAGE_KEY = "glassisland.notchStyle.v2";
 const AUTO_TUCK_STORAGE_KEY = "glassisland.ui.smart_auto_tuck.v1";
 const GHOST_CLICK_STORAGE_KEY = "glassisland.ui.ghost_click_through.v1";
+const SYNCED_LYRICS_STORAGE_KEY = "glassisland.ui.synced_lyrics.v1";
+const VISUALIZER_STORAGE_KEY = "glassisland.ui.visualizer.v1";
 
 function loadStoredTheme(): ThemeMode {
   try {
@@ -97,6 +97,8 @@ interface UiStoreState {
   notchStyle: NotchStyle;
   smartAutoTuck: boolean;
   ghostClickThrough: boolean;
+  syncedLyricsEnabled: boolean;
+  visualizerEnabled: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
   liquidFrameReady: boolean;
@@ -116,6 +118,8 @@ interface UiStoreState {
   toggleNotchStyle: () => void;
   setSmartAutoTuck: (enabled: boolean) => void;
   setGhostClickThrough: (enabled: boolean) => void;
+  setSyncedLyricsEnabled: (enabled: boolean) => void;
+  setVisualizerEnabled: (enabled: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
   setLiquidFrameReady: (ready: boolean) => void;
@@ -126,14 +130,16 @@ interface UiStoreState {
 
 export const useUiStore = create<UiStoreState>((set) => ({
   islandState: "COMPACT",
-  activePanel: "SEARCH",
-  liveLyricsMode: false,
+  activePanel: "MUSIC",
+  liveLyricsMode: true,
   themeMode: loadStoredTheme(),
   petEnabled: loadStoredBool(PET_STORAGE_KEY, true),
   waveEnabled: loadStoredBool(WAVE_STORAGE_KEY, true),
   notchStyle: loadStoredNotchStyle(),
   smartAutoTuck: loadStoredBool(AUTO_TUCK_STORAGE_KEY, true),
   ghostClickThrough: loadStoredBool(GHOST_CLICK_STORAGE_KEY, true),
+  syncedLyricsEnabled: loadStoredBool(SYNCED_LYRICS_STORAGE_KEY, true),
+  visualizerEnabled: loadStoredBool(VISUALIZER_STORAGE_KEY, true),
   isSearchFocused: false,
   ecoModeActive: false,
   liquidFrameReady: false,
@@ -215,6 +221,16 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ ghostClickThrough });
   },
 
+  setSyncedLyricsEnabled: (syncedLyricsEnabled) => {
+    persistStorage(SYNCED_LYRICS_STORAGE_KEY, String(syncedLyricsEnabled));
+    set({ syncedLyricsEnabled });
+  },
+
+  setVisualizerEnabled: (visualizerEnabled) => {
+    persistStorage(VISUALIZER_STORAGE_KEY, String(visualizerEnabled));
+    set({ visualizerEnabled });
+  },
+
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
   setEcoModeActive: (ecoModeActive) =>
     set((state) => ({
@@ -294,6 +310,12 @@ if (typeof window !== "undefined") {
         break;
       case GHOST_CLICK_STORAGE_KEY:
         useUiStore.setState({ ghostClickThrough: event.newValue !== "false" });
+        break;
+      case SYNCED_LYRICS_STORAGE_KEY:
+        useUiStore.setState({ syncedLyricsEnabled: event.newValue !== "false" });
+        break;
+      case VISUALIZER_STORAGE_KEY:
+        useUiStore.setState({ visualizerEnabled: event.newValue !== "false" });
         break;
     }
   });

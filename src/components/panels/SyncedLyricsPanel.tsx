@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Mic2, Music2, RotateCcw } from "lucide-react";
-import { fetchLyrics, normalizeAppError } from "../../ipc";
-import { usePlaybackStore } from "../../store";
+import { fetchLyricsByMetadata, normalizeAppError } from "../../ipc";
+import { useMediaStore } from "../../store";
 import type { LyricsData } from "../../types";
-import { getProviderTheme } from "../player/SourceBadge";
+import { getSourceAccentColor } from "../../utils/mediaSyncLogic";
 import {
   findActiveLyricIndex,
   interpolatePlaybackPositionMs,
@@ -12,13 +12,12 @@ import {
 const sessionLyricsCache = new Map<string, LyricsData>();
 
 export function SyncedLyricsPanel() {
-  const snapshot = usePlaybackStore((s) => s.snapshot);
-  const control = usePlaybackStore((s) => s.control);
+  const media = useMediaStore((s) => s.media);
+  const seek = useMediaStore((s) => s.seek);
 
-  const track = snapshot.current_track;
-  const trackId = track?.track_id ?? null;
-  const isPlaying = snapshot.status === "PLAYING";
-  const theme = getProviderTheme(track?.provider ?? null);
+  const trackKey = media.track_key;
+  const isPlaying = media.is_playing;
+  const accentColor = getSourceAccentColor(media.source_name);
 
   const [lyrics, setLyrics] = useState<LyricsData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -32,28 +31,34 @@ export function SyncedLyricsPanel() {
     syncedAtMs: number;
     durationMs: number;
   }>({
-    baseMs: snapshot.position_ms,
+    baseMs: media.position_ms,
     syncedAtMs: performance.now(),
-    durationMs: snapshot.duration_ms,
+    durationMs: media.duration_ms,
   });
 
-  // Update interpolation anchor whenever a fresh playback snapshot arrives
   useEffect(() => {
     syncedPosRef.current = {
-      baseMs: snapshot.position_ms,
+      baseMs: media.position_ms,
       syncedAtMs: performance.now(),
-      durationMs: snapshot.duration_ms,
+      durationMs: media.duration_ms,
     };
     if (lyrics?.synced && lyrics.lines.length > 0) {
-      const nextIdx = findActiveLyricIndex(lyrics.lines, snapshot.position_ms);
+      const nextIdx = findActiveLyricIndex(lyrics.lines, media.position_ms);
       setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
     }
-  }, [snapshot.position_ms, snapshot.duration_ms, lyrics]);
+  }, [media.position_ms, media.duration_ms, lyrics]);
 
   const loadLyricsForTrack = useCallback(
-    (id: string, bypassSessionCache = false) => {
+    (
+      key: string,
+      title: string,
+      artist: string,
+      album: string,
+      durationMs: number,
+      bypassSessionCache = false,
+    ) => {
       if (!bypassSessionCache) {
-        const cached = sessionLyricsCache.get(id);
+        const cached = sessionLyricsCache.get(key);
         if (cached) {
           setLyrics(cached);
           setErrorMsg(null);
@@ -75,13 +80,19 @@ export function SyncedLyricsPanel() {
       setIsLoading(true);
       setErrorMsg(null);
 
-      fetchLyrics(id)
+      fetchLyricsByMetadata({
+        trackKey: key,
+        title,
+        artist,
+        album,
+        durationMs,
+      })
         .then((data) => {
           if (requestSeqRef.current !== seq) {
             return;
           }
           if (data.source !== "NONE") {
-            sessionLyricsCache.set(id, data);
+            sessionLyricsCache.set(key, data);
           }
           setLyrics(data);
           setActiveIndex(
@@ -104,7 +115,7 @@ export function SyncedLyricsPanel() {
   );
 
   useEffect(() => {
-    if (!trackId) {
+    if (!trackKey || !media.title.trim()) {
       requestSeqRef.current += 1;
       setLyrics(null);
       setErrorMsg(null);
@@ -112,10 +123,23 @@ export function SyncedLyricsPanel() {
       setActiveIndex(-1);
       return;
     }
-    loadLyricsForTrack(trackId, false);
-  }, [trackId, loadLyricsForTrack]);
+    loadLyricsForTrack(
+      trackKey,
+      media.title,
+      media.artist,
+      media.album,
+      media.duration_ms,
+      false,
+    );
+  }, [
+    trackKey,
+    media.title,
+    media.artist,
+    media.album,
+    media.duration_ms,
+    loadLyricsForTrack,
+  ]);
 
-  // Lightweight 100ms interpolation interval — updates React state ONLY when activeIndex changes
   useEffect(() => {
     if (!isPlaying || !lyrics?.synced || lyrics.lines.length === 0) {
       return;
@@ -140,7 +164,6 @@ export function SyncedLyricsPanel() {
     };
   }, [isPlaying, lyrics]);
 
-  // Smoothly center the active lyric line (3-line focused Apple Music hierarchy)
   useEffect(() => {
     if (activeIndex < 0) {
       return;
@@ -151,12 +174,12 @@ export function SyncedLyricsPanel() {
     }
   }, [activeIndex]);
 
-  if (!track) {
+  if (!media.has_session || !media.title.trim()) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl bg-black/20 px-4 text-center">
         <Mic2 className="h-5 w-5 text-slate-300/70" strokeWidth={1.6} />
         <p className="text-xs font-medium text-white/90">
-          Play a track to view synced lyrics
+          Play music in Spotify, YouTube Music, or any app to view live lyrics
         </p>
       </div>
     );
@@ -166,7 +189,7 @@ export function SyncedLyricsPanel() {
     return (
       <div className="flex h-full items-center justify-center gap-2 rounded-xl bg-black/20 text-xs text-slate-200/85">
         <Loader2 className="h-4 w-4 animate-spin text-sky-300" />
-        <span>Fetching lyrics...</span>
+        <span>Fetching synced lyrics...</span>
       </div>
     );
   }
@@ -177,7 +200,16 @@ export function SyncedLyricsPanel() {
         <p className="text-xs font-medium text-rose-200">{errorMsg}</p>
         <button
           type="button"
-          onClick={() => loadLyricsForTrack(track.track_id, true)}
+          onClick={() =>
+            loadLyricsForTrack(
+              trackKey,
+              media.title,
+              media.artist,
+              media.album,
+              media.duration_ms,
+              true,
+            )
+          }
           className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-medium text-white hover:bg-white/25"
         >
           <RotateCcw className="h-3 w-3" />
@@ -195,7 +227,7 @@ export function SyncedLyricsPanel() {
           Instrumental track
         </p>
         <p className="text-[10px] text-slate-200/75">
-          No vocals detected for {track.title}
+          No vocals detected for {media.title}
         </p>
       </div>
     );
@@ -205,11 +237,20 @@ export function SyncedLyricsPanel() {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 rounded-xl bg-black/20 px-4 text-center">
         <p className="text-xs font-medium text-white/90">
-          No lyrics found for this track
+          No lyrics found for {media.title}
         </p>
         <button
           type="button"
-          onClick={() => loadLyricsForTrack(track.track_id, true)}
+          onClick={() =>
+            loadLyricsForTrack(
+              trackKey,
+              media.title,
+              media.artist,
+              media.album,
+              media.duration_ms,
+              true,
+            )
+          }
           className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-medium text-white hover:bg-white/25"
         >
           <RotateCcw className="h-3 w-3" />
@@ -219,7 +260,6 @@ export function SyncedLyricsPanel() {
     );
   }
 
-  // Plain Lyrics Fallback (non-timestamped)
   if (!lyrics.synced) {
     return (
       <div className="flex h-full flex-col gap-1.5 overflow-hidden">
@@ -243,9 +283,8 @@ export function SyncedLyricsPanel() {
     );
   }
 
-  // Synced LRC View with 3-Line Apple Focus Hierarchy & Click-to-Seek (FR-D04)
   return (
-    <div className="flex h-full flex-col overflow-y-auto px-2 py-8">
+    <div className="flex h-full flex-col overflow-y-auto px-2 py-6">
       <div className="flex flex-col items-center gap-2 text-center">
         {lyrics.lines.map((line, idx) => {
           const isActive = idx === activeIndex;
@@ -257,10 +296,10 @@ export function SyncedLyricsPanel() {
                 lineRefs.current[idx] = el;
               }}
               type="button"
-              onClick={() => void control("SEEK", { positionMs: line.time_ms })}
+              onClick={() => void seek(line.time_ms)}
               style={
                 isActive
-                  ? { textShadow: `0 0 14px ${theme.dominantColor}B0` }
+                  ? { textShadow: `0 0 14px ${accentColor}B0` }
                   : undefined
               }
               className={`max-w-full cursor-pointer rounded-lg px-2 py-0.5 whitespace-normal break-words leading-snug transition-all duration-200 hover:bg-white/10 ${

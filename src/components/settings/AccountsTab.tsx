@@ -1,453 +1,256 @@
-import { useState } from "react";
+import { useEffect } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Heart,
-  Link2,
+  Activity,
+  Disc3,
+  Mic2,
+  Pause,
   Play,
-  RefreshCw,
-  Trash2,
+  Radio,
+  SkipBack,
+  SkipForward,
 } from "lucide-react";
-import { useSettingsStore } from "../../store";
-import type { ProviderAccount, ProviderKind } from "../../types";
-import { formatDurationMs } from "../island/constants";
-import { SourceBadge } from "../player/SourceBadge";
+import { EVENT_MEDIA_STATE, type SystemMediaState } from "../../ipc";
+import { useMediaStore, useUiStore } from "../../store";
+import { getSourceAccentColor } from "../../utils/mediaSyncLogic";
 
-const SPOTIFY_REDIRECT_URI = "http://127.0.0.1:43821/callback";
-
+/**
+ * Universal Windows Media Session (GSMTC) & Audio Sync status tab (`Media & Sync`).
+ * Displays live connected OS media session, album art preview, transport check,
+ * and synced lyrics / WASAPI visualizer toggles.
+ */
 export function AccountsTab() {
-  const settings = useSettingsStore((s) => s.settings);
-  const accounts = useSettingsStore((s) => s.accounts);
-  const playlists = useSettingsStore((s) => s.playlists);
-  const playlistTracks = useSettingsStore((s) => s.playlistTracks);
-  const busyAction = useSettingsStore((s) => s.busyAction);
-  const connectAccount = useSettingsStore((s) => s.connectAccount);
-  const loginYtmWithWindow = useSettingsStore((s) => s.loginYtmWithWindow);
-  const disconnectAccount = useSettingsStore((s) => s.disconnectAccount);
-  const syncPlaylists = useSettingsStore((s) => s.syncPlaylists);
-  const loadPlaylistTracks = useSettingsStore((s) => s.loadPlaylistTracks);
-  const startPlaylist = useSettingsStore((s) => s.startPlaylist);
+  const media = useMediaStore((s) => s.media);
+  const hydrate = useMediaStore((s) => s.hydrate);
+  const applyMediaState = useMediaStore((s) => s.applyMediaState);
+  const togglePlayPause = useMediaStore((s) => s.togglePlayPause);
+  const prevTrack = useMediaStore((s) => s.prevTrack);
+  const nextTrack = useMediaStore((s) => s.nextTrack);
 
-  const [spotifyClientId, setSpotifyClientId] = useState(
-    settings["spotify_custom_client_id"] ?? "",
-  );
-  const [ytmCookie, setYtmCookie] = useState("");
-  const [scProfile, setScProfile] = useState("");
-  const [copiedUri, setCopiedUri] = useState(false);
-  const [expandedPlaylistId, setExpandedPlaylistId] = useState<string | null>(
-    null,
-  );
+  const syncedLyricsEnabled = useUiStore((s) => s.syncedLyricsEnabled);
+  const visualizerEnabled = useUiStore((s) => s.visualizerEnabled);
+  const setSyncedLyricsEnabled = useUiStore((s) => s.setSyncedLyricsEnabled);
+  const setVisualizerEnabled = useUiStore((s) => s.setVisualizerEnabled);
 
-  const findAccount = (provider: ProviderKind): ProviderAccount | undefined =>
-    accounts.find((a) => a.provider === provider);
-
-  const spAcc = findAccount("SP");
-  const ytmAcc = findAccount("YTM");
-  const scAcc = findAccount("SC");
-
-  const handleCopyRedirect = () => {
-    void navigator.clipboard?.writeText(SPOTIFY_REDIRECT_URI);
-    setCopiedUri(true);
-    window.setTimeout(() => setCopiedUri(false), 1800);
-  };
-
-  const togglePlaylistExpand = (playlistId: string) => {
-    if (expandedPlaylistId === playlistId) {
-      setExpandedPlaylistId(null);
-      return;
+  useEffect(() => {
+    void hydrate();
+    let unlisten: (() => void) | null = null;
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      void listen<SystemMediaState>(EVENT_MEDIA_STATE, (evt) => {
+        applyMediaState(evt.payload);
+      })
+        .then((fn) => {
+          unlisten = fn;
+        })
+        .catch(() => {});
     }
-    setExpandedPlaylistId(playlistId);
-    void loadPlaylistTracks(playlistId);
-  };
+    return () => {
+      if (unlisten) {
+        unlisten();
+      }
+    };
+  }, [applyMediaState, hydrate]);
+
+  const hasTrack = media.has_session && Boolean(media.title.trim());
+  const sourceColor = getSourceAccentColor(media.source_name);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 pb-8">
       <div>
-        <h2 className="text-base font-semibold text-white">
-          Connected Platforms
+        <h2 className="text-lg font-semibold tracking-tight text-white">
+          Media &amp; Sync
         </h2>
-        <p className="mt-0.5 text-xs text-slate-300">
-          Connect accounts independently. Tokens and cookies are encrypted in
-          Windows Credential Manager (DPAPI).
+        <p className="mt-0.5 text-xs text-slate-400">
+          Universal Windows Media Session (GSMTC) automatically syncs Spotify,
+          YouTube Music, Chrome, Edge, SoundCloud, Apple Music, and VLC with
+          zero login required.
         </p>
       </div>
 
-      {/* Spotify Card */}
-      <section className="studio-card rounded-2xl p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <SourceBadge provider="SP" variant="pill" />
-            <div>
-              <p className="text-sm font-medium text-white">
-                {spAcc ? spAcc.display_name : "Spotify"}
-              </p>
-              <p className="text-[11px] text-slate-300">
-                {spAcc
-                  ? `Connected · ${spAcc.account_tier} tier`
-                  : "OAuth 2.0 PKCE via system browser (BYOK Client ID)"}
-              </p>
-            </div>
-          </div>
-
-          {spAcc && (
-            <div className="flex items-center gap-1.5">
-              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
-                {spAcc.account_tier}
-              </span>
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void syncPlaylists("SP")}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-100 hover:bg-slate-700 disabled:opacity-50"
-              >
-                <RefreshCw className="h-3 w-3" />
-                Sync
-              </button>
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void disconnectAccount("SP")}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
-              >
-                <Trash2 className="h-3 w-3" />
-                Disconnect
-              </button>
-            </div>
-          )}
-        </div>
-
-        {!spAcc && (
-          <div className="mt-3 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-1.5 text-[11px]">
-              <span className="truncate text-slate-300">
-                Redirect URI:{" "}
-                <code className="font-mono text-sky-300">
-                  {SPOTIFY_REDIRECT_URI}
-                </code>
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyRedirect}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-100 hover:bg-slate-700"
-              >
-                {copiedUri ? (
-                  <>
-                    <Check className="h-3 w-3 text-emerald-300" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3 w-3" />
-                    Copy
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={spotifyClientId}
-                onChange={(e) => setSpotifyClientId(e.target.value)}
-                placeholder="Spotify App Client ID (BYOK)"
-                className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-400 outline-none focus:border-emerald-400"
-              />
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() =>
-                  void connectAccount({
-                    provider: "SP",
-                    custom_client_id: spotifyClientId.trim() || undefined,
-                  })
-                }
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-              >
-                <Link2 className="h-3.5 w-3.5" />
-                {busyAction === "connect:SP"
-                  ? "Waiting for Browser..."
-                  : "Connect Spotify"}
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* YouTube Music Card */}
-      <section className="studio-card rounded-2xl p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <SourceBadge provider="YTM" variant="pill" />
-            <div>
-              <p className="text-sm font-medium text-white">
-                {ytmAcc ? ytmAcc.display_name : "YouTube Music"}
-              </p>
-              <p className="text-[11px] text-slate-300">
-                {ytmAcc
-                  ? "Connected · Auth-only cookie encrypted in DPAPI"
-                  : "Trimmed to auth-only cookies (<= 1,000B) & encrypted in Windows DPAPI"}
-              </p>
-            </div>
-          </div>
-
-          {ytmAcc && (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void syncPlaylists("YTM")}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-100 hover:bg-slate-700 disabled:opacity-50"
-              >
-                <RefreshCw className="h-3 w-3" />
-                Sync
-              </button>
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void disconnectAccount("YTM")}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
-              >
-                <Trash2 className="h-3 w-3" />
-                Disconnect
-              </button>
-            </div>
-          )}
-        </div>
-
-        {!ytmAcc && (
-          <div className="mt-3 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] text-slate-300">
-                Sign in directly in a secure window to sync your Liked Music and
-                playlists automatically.
-              </p>
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void loginYtmWithWindow()}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
-              >
-                <Link2 className="h-3.5 w-3.5" />
-                {busyAction === "connect:YTM"
-                  ? "Waiting for Sign-In..."
-                  : "Sign in with YouTube Music"}
-              </button>
-            </div>
-
-            <details className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-300">
-              <summary className="cursor-pointer text-[11px] font-medium text-slate-400 hover:text-slate-200">
-                Advanced: Paste cookie manually
-              </summary>
-              <div className="mt-2 flex items-center gap-2">
-                <input
-                  type="password"
-                  value={ytmCookie}
-                  onChange={(e) => setYtmCookie(e.target.value)}
-                  placeholder="Paste YouTube Music Cookie header (SAPISID=...)"
-                  className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-400 outline-none focus:border-rose-400"
-                />
-                <button
-                  type="button"
-                  disabled={busyAction !== null || !ytmCookie.trim()}
-                  onClick={() => {
-                    void connectAccount({
-                      provider: "YTM",
-                      session_cookie: ytmCookie,
-                    });
-                    setYtmCookie("");
-                  }}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50"
-                >
-                  Connect Cookie
-                </button>
-              </div>
-            </details>
-          </div>
-        )}
-      </section>
-
-      {/* SoundCloud Card */}
-      <section className="studio-card rounded-2xl p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <SourceBadge provider="SC" variant="pill" />
-            <div>
-              <p className="text-sm font-medium text-white">
-                {scAcc ? scAcc.display_name : "SoundCloud"}
-              </p>
-              <p className="text-[11px] text-slate-300">
-                {scAcc
-                  ? "Connected · Public playlists synced"
-                  : "Connect via SoundCloud profile URL or username"}
-              </p>
-            </div>
-          </div>
-
-          {scAcc && (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void syncPlaylists("SC")}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-100 hover:bg-slate-700 disabled:opacity-50"
-              >
-                <RefreshCw className="h-3 w-3" />
-                Sync
-              </button>
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => void disconnectAccount("SC")}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
-              >
-                <Trash2 className="h-3 w-3" />
-                Disconnect
-              </button>
-            </div>
-          )}
-        </div>
-
-        {!scAcc && (
-          <div className="mt-3 flex items-center gap-2">
-            <input
-              type="text"
-              value={scProfile}
-              onChange={(e) => setScProfile(e.target.value)}
-              placeholder="https://soundcloud.com/username or username"
-              className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-400 outline-none focus:border-amber-400"
-            />
-            <button
-              type="button"
-              disabled={busyAction !== null || !scProfile.trim()}
-              onClick={() => {
-                void connectAccount({
-                  provider: "SC",
-                  profile_url: scProfile.trim(),
-                });
-                setScProfile("");
-              }}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
-            >
-              Connect SC
-            </button>
-          </div>
-        )}
-      </section>
-
-      {/* Unified Library & Liked Across Platforms (FR-E02) */}
+      {/* Live Connected Windows Media Session Card */}
       <section className="studio-card rounded-2xl p-4">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold text-white">
-              Library &amp; Liked Across Platforms
+          <div className="flex items-center gap-2">
+            <Radio className="h-4 w-4 text-sky-300" />
+            <h3 className="text-sm font-medium text-white">
+              Active Windows Media Session
             </h3>
-            <p className="text-[11px] text-slate-300">
-              Play your local cross-platform favorites or synced playlists with
-              one click.
-            </p>
           </div>
-          <button
-            type="button"
-            disabled={busyAction !== null}
-            onClick={() => void syncPlaylists()}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-100 hover:bg-slate-700 disabled:opacity-50"
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+              hasTrack
+                ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
+                : "border-white/10 bg-white/[0.05] text-slate-300"
+            }`}
           >
-            <RefreshCw className="h-3 w-3" />
-            Sync All
-          </button>
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                media.is_playing
+                  ? "animate-pulse bg-emerald-400"
+                  : hasTrack
+                    ? "bg-amber-300"
+                    : "bg-slate-400"
+              }`}
+            />
+            {media.is_playing
+              ? `Playing · ${media.source_name}`
+              : hasTrack
+                ? `Paused · ${media.source_name}`
+                : "Listening for media..."}
+          </span>
         </div>
 
-        <div className="mt-3 flex flex-col gap-2">
-          {playlists.map((pl) => {
-            const expanded = expandedPlaylistId === pl.playlist_id;
-            const tracks = playlistTracks[pl.playlist_id] ?? [];
-            const isLikedLocal = pl.playlist_id === "local-liked";
+        <div className="mt-3.5 flex items-center gap-3.5 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
+          {media.artwork_data_url ? (
+            <img
+              src={media.artwork_data_url}
+              alt={media.title}
+              className="h-14 w-14 shrink-0 rounded-xl object-cover shadow-lg ring-1 ring-white/15"
+            />
+          ) : (
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0d1324]">
+              <Disc3 className="h-6 w-6 text-slate-400" />
+            </div>
+          )}
 
-            return (
-              <div
-                key={pl.playlist_id}
-                className="rounded-lg border border-slate-800 bg-slate-950/70"
-              >
-                <div className="flex items-center justify-between gap-2 px-3 py-2">
-                  <button
-                    type="button"
-                    onClick={() => togglePlaylistExpand(pl.playlist_id)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-                  >
-                    {expanded ? (
-                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                    )}
-                    {isLikedLocal && (
-                      <Heart className="h-3.5 w-3.5 shrink-0 fill-rose-400 text-rose-400" />
-                    )}
-                    <span className="truncate text-xs font-medium text-white">
-                      {pl.name}
-                    </span>
-                    <span className="shrink-0 rounded-full bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
-                      {pl.track_count} tracks
-                    </span>
-                    {pl.provider && (
-                      <SourceBadge provider={pl.provider} variant="dot" />
-                    )}
-                  </button>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <p className="truncate text-sm font-semibold text-white">
+                {hasTrack ? media.title : "No active media detected"}
+              </p>
+              {hasTrack && (
+                <span
+                  style={{
+                    borderColor: `${sourceColor}44`,
+                    backgroundColor: `${sourceColor}20`,
+                  }}
+                  className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium text-white"
+                >
+                  {media.source_name}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-xs text-slate-300">
+              {hasTrack
+                ? media.artist || "Unknown artist"
+                : "Start playing music in any desktop or browser app"}
+            </p>
+            {hasTrack && media.album && (
+              <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                {media.album}
+              </p>
+            )}
+          </div>
 
-                  <button
-                    type="button"
-                    disabled={pl.track_count === 0 || busyAction !== null}
-                    onClick={() => void startPlaylist(pl.playlist_id)}
-                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-slate-200 disabled:cursor-default disabled:opacity-40"
-                  >
-                    <Play className="h-3 w-3 fill-current" />
-                    Play
-                  </button>
-                </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void prevTrack()}
+              aria-label="Previous track"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/[0.06] text-white/85 hover:bg-white/15"
+            >
+              <SkipBack className="h-3.5 w-3.5 fill-current" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void togglePlayPause()}
+              aria-label={media.is_playing ? "Pause" : "Play"}
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 hover:bg-slate-200"
+            >
+              {media.is_playing ? (
+                <Pause className="h-4 w-4 fill-current" />
+              ) : (
+                <Play className="ml-0.5 h-4 w-4 fill-current" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void nextTrack()}
+              aria-label="Next track"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/[0.06] text-white/85 hover:bg-white/15"
+            >
+              <SkipForward className="h-3.5 w-3.5 fill-current" />
+            </button>
+          </div>
+        </div>
+      </section>
 
-                {expanded && (
-                  <div className="border-t border-slate-800 px-3 py-2">
-                    {tracks.length === 0 ? (
-                      <p className="text-[11px] text-slate-400">
-                        No tracks in this playlist yet.
-                      </p>
-                    ) : (
-                      <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
-                        {tracks.map((t) => (
-                          <button
-                            key={t.track_id}
-                            type="button"
-                            onClick={() =>
-                              void startPlaylist(pl.playlist_id, t.track_id)
-                            }
-                            className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:bg-slate-800/80"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate font-medium text-slate-100">
-                                {t.title}
-                              </p>
-                              <p className="truncate text-[10px] text-slate-400">
-                                {t.artist}
-                              </p>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-2">
-                              <span className="font-mono text-[10px] text-slate-400">
-                                {formatDurationMs(t.duration_ms)}
-                              </span>
-                              <SourceBadge provider={t.provider} variant="dot" />
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+      {/* Synced Lyrics & WASAPI Audio Visualizer Toggles */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div className="flex items-center justify-between gap-4 p-4">
+          <div className="flex items-start gap-2.5">
+            <Mic2 className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" />
+            <div>
+              <p className="text-xs font-medium text-white">
+                Automatic LRCLIB Live Synced Lyrics
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Automatically fetch timestamped lyrics for any playing Spotify,
+                YouTube Music, or browser track.
+              </p>
+            </div>
+          </div>
+          <StudioSwitch
+            checked={syncedLyricsEnabled}
+            onChange={setSyncedLyricsEnabled}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-4 p-4">
+          <div className="flex items-start gap-2.5">
+            <Activity className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
+            <div>
+              <p className="text-xs font-medium text-white">
+                WASAPI Loopback Audio Visualizer
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Real-time 5-band FFT bars and music-reactive liquid wave
+                animations driven by system audio.
+              </p>
+            </div>
+          </div>
+          <StudioSwitch
+            checked={visualizerEnabled}
+            onChange={setVisualizerEnabled}
+          />
         </div>
       </section>
     </div>
+  );
+}
+
+function StudioSwitch({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      style={
+        checked
+          ? {
+              background: "linear-gradient(135deg, #8B5CF6 0%, #38BDF8 100%)",
+              boxShadow: "0 0 14px -2px rgba(139, 92, 246, 0.55)",
+            }
+          : undefined
+      }
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 ${
+        checked
+          ? "border-white/25"
+          : "border-white/10 bg-white/[0.08] hover:bg-white/[0.12]"
+      }`}
+    >
+      <span
+        className={`inline-block h-4 w-4 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] transition-transform duration-200 ${
+          checked ? "translate-x-6" : "translate-x-1"
+        }`}
+      />
+    </button>
   );
 }

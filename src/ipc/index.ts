@@ -4,6 +4,7 @@ export * from "./client";
 export * from "./channels";
 export * from "./launcher";
 export * from "./lyrics";
+export * from "./media";
 export * from "./playback";
 export * from "./productivityV2";
 export * from "./search";
