@@ -14,6 +14,7 @@ import {
   shelfRevealFile,
 } from "../../ipc";
 import {
+  pushNotchHudEvent,
   useProductivityV2Store,
   useShelfStore,
   useUiStore,
@@ -51,6 +52,12 @@ export function CapturePanel({ primaryColor }: CapturePanelProps) {
       addRecentColor(hex);
       await copyRawText(hex);
       setCopiedHex(hex);
+      pushNotchHudEvent({
+        kind: "eyedropper",
+        title: "Color Picked",
+        detail: hex,
+        accent_hex: hex,
+      });
       triggerSplitActivity({
         kind: "INFO",
         label: `Copied ${hex}`,
@@ -130,6 +137,10 @@ export function CapturePanel({ primaryColor }: CapturePanelProps) {
     try {
       const shot = await captureScreenshot(mode, delayMs);
       setLastScreenshot(shot);
+      pushNotchHudEvent({
+        kind: "capture",
+        title: "Screenshot Saved",
+      });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Screenshot failed");
     } finally {

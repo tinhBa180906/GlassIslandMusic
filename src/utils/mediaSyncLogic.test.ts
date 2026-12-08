@@ -55,8 +55,9 @@ test("DOCK_TABS excludes removed SEARCH and QUEUE tabs and keeps expected order"
   assert.equal(ids[0], "MUSIC");
   assert.equal(ids[1], "LYRICS");
   assert.equal(ids[2], "APPS");
+  assert.equal(ids[3], "SYSTEM");
   assert.equal(ids[ids.length - 1], "CONTROLS");
-  assert.equal(DOCK_TABS.length, 13);
+  assert.equal(DOCK_TABS.length, 14);
   assert.equal(getSourceAccentColor("Spotify"), "#1DB954");
   assert.equal(getSourceAccentColor("YouTube Music"), "#FF3B5C");
 });

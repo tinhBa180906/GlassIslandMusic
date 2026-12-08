@@ -1,4 +1,5 @@
 export * from "./appsStore";
+export * from "./hudStore";
 export * from "./mediaStore";
 export * from "./playbackStore";
 export * from "./productivityStore";

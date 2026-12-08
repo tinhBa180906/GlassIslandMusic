@@ -1,9 +1,10 @@
 import type { RefObject } from "react";
 import type { PetTelemetryState } from "../../hooks/usePetTelemetry";
 import type { SystemMediaState } from "../../ipc";
-import type { ThemeMode } from "../../store";
+import type { ActiveNotchHud, ThemeMode } from "../../store";
 import { getSourceAccentColor } from "../../utils/mediaSyncLogic";
 import { FftVisualizer } from "../player/FftVisualizer";
+import { ActionNotchHud } from "./ActionNotchHud";
 import { IdlePetFace } from "./IdlePetFace";
 import { NotchCompanionFace } from "./NotchCompanion";
 import { ScrollingLyricText } from "./ScrollingLyricText";
@@ -32,6 +33,7 @@ interface CompactViewProps {
   liveLyricDurationMs?: number | null;
   liveTimerBadge?: CompactLiveTimerBadge | null;
   systemNotice: string | null;
+  activeHud?: ActiveNotchHud | null;
   bandsRef: RefObject<Float32Array>;
   hasLiveSignalRef: RefObject<boolean>;
   onExpand: () => void;
@@ -62,6 +64,7 @@ export function CompactView({
   liveLyricDurationMs = null,
   liveTimerBadge = null,
   systemNotice,
+  activeHud = null,
   bandsRef,
   hasLiveSignalRef,
   onExpand,
@@ -97,6 +100,11 @@ export function CompactView({
         />
       </div>
     );
+  }
+
+  // Action-Tailored Contextual Micro-HUD (Volume/Brightness Circular Ring, Copy, Caps Lock, Power, etc.)
+  if (activeHud) {
+    return <ActionNotchHud hud={activeHud} onExpand={onExpand} />;
   }
 
   // Paused-Mode Cute Minimalist Pet Face (cursor eye-tracking!)

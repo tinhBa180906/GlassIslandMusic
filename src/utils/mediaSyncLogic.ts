@@ -7,6 +7,7 @@ export type DockTabId =
   | "MUSIC"
   | "LYRICS"
   | "APPS"
+  | "SYSTEM"
   | "WEATHER"
   | "TODO"
   | "CALENDAR"
@@ -31,6 +32,7 @@ export const DOCK_TABS: readonly DockTabSpec[] = [
   { id: "MUSIC", label: "Music", title: "Now Playing" },
   { id: "LYRICS", label: "Lyrics", title: "Synced Lyrics" },
   { id: "APPS", label: "Apps", title: "Quick Apps (Alt+Space)" },
+  { id: "SYSTEM", label: "PC Info", title: "PC System Telemetry" },
   { id: "WEATHER", label: "Weather", title: "Live Weather" },
   { id: "TODO", label: "Todo", title: "Todo List" },
   { id: "CALENDAR", label: "Calendar", title: "Mini Calendar" },

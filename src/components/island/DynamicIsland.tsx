@@ -12,6 +12,7 @@ import {
   windowSetDockedMode,
 } from "../../ipc";
 import {
+  useHudStore,
   useMediaStore,
   useProductivityStore,
   useShelfStore,
@@ -19,6 +20,7 @@ import {
   useWeatherStore,
   type IslandPanelTab,
 } from "../../store";
+import { getHudBehaviorSpec } from "../../utils/hudLogic";
 import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
 import {
   DOCKED_FILLET_RADIUS_PX,
@@ -88,6 +90,7 @@ export function DynamicIsland() {
   const triggerSplitActivity = useUiStore((s) => s.triggerSplitActivity);
 
   const media = useMediaStore((s) => s.media);
+  const activeHud = useHudStore((s) => s.activeHud);
   const togglePlayPause = useMediaStore((s) => s.togglePlayPause);
   const prevTrack = useMediaStore((s) => s.prevTrack);
   const nextTrack = useMediaStore((s) => s.nextTrack);
@@ -192,7 +195,7 @@ export function DynamicIsland() {
       (islandState === "COMPACT" || islandState === "EXPANDED"),
   });
 
-  const hasActiveToast = Boolean(splitActivity || systemNotice);
+  const hasActiveToast = Boolean(splitActivity || systemNotice || activeHud);
   const notchBehavior = useNotchBehavior({
     notchStyle,
     smartAutoTuck,
@@ -218,6 +221,7 @@ export function DynamicIsland() {
   const showingCompactLyricTicker =
     islandState === "COMPACT" &&
     !isTucked &&
+    !activeHud &&
     syncedLyricsEnabled &&
     isPlaying &&
     Boolean(liveLyrics.activeLine) &&
@@ -234,9 +238,15 @@ export function DynamicIsland() {
         ? { width: 544, height: 316, borderRadius: isDocked ? 26 : 30 }
         : isTucked
           ? { width: 132, height: 10, borderRadius: 9 }
-          : isPetIdleMode
-            ? { width: 172, height: compactHeight, borderRadius: compactRadius }
-            : showingCompactLyricTicker
+          : islandState === "COMPACT" && activeHud
+            ? {
+                width: getHudBehaviorSpec(activeHud.kind).compactWidthPx,
+                height: isDocked ? 34 : 38,
+                borderRadius: compactRadius,
+              }
+            : isPetIdleMode
+              ? { width: 172, height: compactHeight, borderRadius: compactRadius }
+              : showingCompactLyricTicker
               ? {
                   width: 400,
                   height: compactHeight,
@@ -667,6 +677,7 @@ export function DynamicIsland() {
                 }
                 liveTimerBadge={compactTimerBadge}
                 systemNotice={systemNotice}
+                activeHud={activeHud}
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
                 onExpand={() => {

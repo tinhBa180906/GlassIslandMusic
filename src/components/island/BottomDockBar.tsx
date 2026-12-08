@@ -4,6 +4,7 @@ import {
   CheckSquare,
   ClipboardList,
   CloudSun,
+  Cpu,
   FolderInput,
   LayoutGrid,
   Mic2,
@@ -34,6 +35,8 @@ function renderDockIcon(id: DockTabId) {
       return <Mic2 className={cls} strokeWidth={1.85} />;
     case "APPS":
       return <LayoutGrid className={cls} strokeWidth={1.85} />;
+    case "SYSTEM":
+      return <Cpu className={cls} strokeWidth={1.85} />;
     case "WEATHER":
       return <CloudSun className={cls} strokeWidth={1.85} />;
     case "TODO":
@@ -84,7 +87,7 @@ export function BottomDockBar({
             aria-label={tab.title}
             aria-current={active ? "page" : undefined}
             onClick={() => onSelectTab(tab.id)}
-            className={`relative flex h-7 w-8 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-90 ${
+            className={`relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-90 ${
               active
                 ? "bg-white/[0.16] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
                 : "text-white/60 hover:bg-white/[0.09] hover:text-white/95"

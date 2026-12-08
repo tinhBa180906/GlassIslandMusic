@@ -111,3 +111,49 @@ export interface NotchEnvironment {
 export function systemGetNotchEnvironment(): Promise<NotchEnvironment> {
   return invokeCommand<NotchEnvironment>("system_get_notch_environment");
 }
+
+export interface DiskUsage {
+  letter: string;
+  free_gb: number;
+  total_gb: number;
+  used_percent: number;
+}
+
+export interface BatteryTelemetry {
+  has_battery: boolean;
+  percent: number;
+  is_charging: boolean;
+  is_plugged_in: boolean;
+  remaining_minutes: number | null;
+}
+
+export interface NetworkTelemetry {
+  connected: boolean;
+  rx_kbps: number;
+  tx_kbps: number;
+  interface_kind: string;
+}
+
+export interface PcTelemetry {
+  cpu_percent: number;
+  ram_used_gb: number;
+  ram_total_gb: number;
+  ram_percent: number;
+  disks: DiskUsage[];
+  battery: BatteryTelemetry;
+  network: NetworkTelemetry;
+  volume_percent: number;
+  muted: boolean;
+  brightness_percent: number | null;
+  brightness_supported: boolean;
+}
+
+export function systemGetPcTelemetry(): Promise<PcTelemetry> {
+  return invokeCommand<PcTelemetry>("system_get_pc_telemetry");
+}
+
+export function systemSetBrightness(percent: number): Promise<number> {
+  return invokeCommand<number, { percent: number }>("system_set_brightness", {
+    percent: Math.max(0, Math.min(100, Math.round(percent))),
+  });
+}

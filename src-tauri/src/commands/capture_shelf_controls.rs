@@ -10,6 +10,9 @@ use crate::platform::windows::capture::{
     capture_screen_and_save, open_folder_in_explorer, sample_cursor_pixel, screenshots_folder_path,
     SampledColor, ScreenshotResult,
 };
+use crate::platform::windows::pc_telemetry::{
+    get_pc_telemetry, set_screen_brightness, PcTelemetry,
+};
 use crate::platform::windows::shelf::{
     copy_files_to_clipboard_hdrop, inspect_shelf_files, open_file_with_shell,
     pick_files_native_dialog, reveal_file_in_explorer, ShelfFileItem,
@@ -171,4 +174,14 @@ pub fn system_get_notch_environment(window: tauri::WebviewWindow) -> AppResult<N
         0
     };
     Ok(get_notch_environment(hwnd_raw))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn system_get_pc_telemetry() -> AppResult<PcTelemetry> {
+    Ok(get_pc_telemetry())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn system_set_brightness(percent: u8) -> AppResult<u8> {
+    set_screen_brightness(percent).map_err(AppError::from)
 }

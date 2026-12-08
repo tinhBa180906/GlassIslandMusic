@@ -9,10 +9,13 @@ import {
   type SystemMediaState,
 } from "../ipc";
 import {
+  EVENT_NOTCH_HUD,
+  pushNotchHudEvent,
   useMediaStore,
   useProductivityV2Store,
   useShelfStore,
   useUiStore,
+  type NotchHudPayload,
 } from "../store";
 import {
   EVENT_CLIPBOARD_CHANGED,
@@ -57,6 +60,11 @@ export function IslandApp() {
           applyMediaState(event.payload);
         }),
       );
+      register(
+        listen<NotchHudPayload>(EVENT_NOTCH_HUD, (event) => {
+          pushNotchHudEvent(event.payload);
+        }),
+      );
     }
 
     register(
@@ -74,7 +82,12 @@ export function IslandApp() {
           } else if (event.payload.type === "drop") {
             shelf.setDragHovering(false);
             if (event.payload.paths.length > 0) {
+              const count = event.payload.paths.length;
               void shelf.addFilePaths(event.payload.paths);
+              pushNotchHudEvent({
+                kind: "shelf",
+                title: `+${count} File${count > 1 ? "s" : ""} Ready`,
+              });
               useUiStore.getState().openPanel("SHELF");
             }
           } else {

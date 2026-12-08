@@ -23,6 +23,7 @@ use crate::commands::window::hydrate_startup_preferences;
 use crate::core::GlassMode;
 use crate::graphics::DxgiCaptureController;
 use crate::hotkeys::{handle_global_shortcut_event, HotkeyManager};
+use crate::platform::windows::action_hud_monitor::spawn_action_hud_monitor;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::clipboard::spawn_clipboard_watcher;
 use crate::platform::windows::clipboard::ClipboardSelfEchoGuard;
@@ -225,6 +226,7 @@ pub fn run() {
                 app.handle().clone(),
                 shutdown_token.clone(),
             ));
+            spawn_action_hud_monitor(app.handle().clone(), shutdown_token.clone());
 
             let app_state = AppState {
                 db: Arc::clone(&db),
@@ -428,6 +430,8 @@ pub fn run() {
             commands::capture_shelf_controls::system_get_idle_ms,
             commands::capture_shelf_controls::system_get_pet_telemetry,
             commands::capture_shelf_controls::system_get_notch_environment,
+            commands::capture_shelf_controls::system_get_pc_telemetry,
+            commands::capture_shelf_controls::system_set_brightness,
             commands::launcher::launcher_pick_app,
             commands::launcher::launcher_scan_installed_apps,
             commands::launcher::launcher_extract_icon,

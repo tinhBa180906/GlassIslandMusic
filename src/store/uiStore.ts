@@ -12,6 +12,7 @@ export type IslandPanelTab =
   | "MUSIC"
   | "LYRICS"
   | "APPS"
+  | "SYSTEM"
   | "WEATHER"
   | "TODO"
   | "CALENDAR"

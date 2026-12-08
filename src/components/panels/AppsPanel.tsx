@@ -9,7 +9,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { useAppsStore } from "../../store";
+import { pushNotchHudEvent, useAppsStore } from "../../store";
 import { filterAppsByQuery, getAppMonogram } from "../../utils/appsLogic";
 
 interface AppsPanelProps {
@@ -76,7 +76,14 @@ export function AppsPanel({
       const top = filteredPinned[0];
       if (top) {
         void launchApp(top).then((ok) => {
-          if (ok) onCollapse();
+          if (ok) {
+            pushNotchHudEvent({
+              kind: "app_launch",
+              title: top.name,
+              detail: top.name,
+            });
+            onCollapse();
+          }
         });
       }
     }

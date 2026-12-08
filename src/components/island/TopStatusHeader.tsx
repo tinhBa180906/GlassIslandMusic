@@ -1,7 +1,12 @@
-import { Cat, ChevronUp, Moon, Settings, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Cat, ChevronUp, Moon, Settings, Sun, Zap } from "lucide-react";
 import type { LiveClockSnapshot } from "../../hooks/useLiveClock";
-import { openSettings } from "../../ipc";
-import type { IslandPanelTab, ThemeMode } from "../../store";
+import {
+  openSettings,
+  systemGetPcTelemetry,
+  type BatteryTelemetry,
+} from "../../ipc";
+import { useHudStore, type IslandPanelTab, type ThemeMode } from "../../store";
 import { DOCK_TABS, getSourceAccentColor } from "../../utils/mediaSyncLogic";
 import { InlineSplitPillBadge } from "./SplitPill";
 import type { SplitActivityEvent } from "./splitPillLogic";
@@ -39,6 +44,47 @@ export function TopStatusHeader({
   const tabMeta = DOCK_TABS.find((t) => t.id === activeTab);
   const pageTitle = tabMeta?.label ?? "Music";
   const sourceColor = getSourceAccentColor(sourceName);
+  const activeHud = useHudStore((s) => s.activeHud);
+  const [battery, setBattery] = useState<BatteryTelemetry | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const pollBattery = () => {
+      void systemGetPcTelemetry()
+        .then((res) => {
+          if (!cancelled) {
+            setBattery(res.battery);
+          }
+        })
+        .catch(() => {});
+    };
+    pollBattery();
+    const id = window.setInterval(pollBattery, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  // Immediate refresh when OS charger plug/unplug HUD fires
+  useEffect(() => {
+    if (activeHud?.kind !== "power") return;
+    setBattery((prev) => ({
+      has_battery: true,
+      percent: activeHud.value ?? prev?.percent ?? 100,
+      is_charging: Boolean(activeHud.active),
+      is_plugged_in: Boolean(activeHud.active),
+      remaining_minutes: prev?.remaining_minutes ?? null,
+    }));
+  }, [activeHud]);
+
+  const batFillColor = battery?.is_charging
+    ? "#34D399"
+    : (battery?.percent ?? 100) <= 18
+      ? "#FB7185"
+      : (battery?.percent ?? 100) <= 35
+        ? "#FBBF24"
+        : "#34D399";
 
   return (
     <header className="flex h-7 shrink-0 items-center justify-between gap-2 px-3.5 pt-1.5">
@@ -66,6 +112,30 @@ export function TopStatusHeader({
 
       <div className="flex shrink-0 items-center gap-1">
         <InlineSplitPillBadge activity={splitActivity} />
+        {battery?.has_battery && (
+          <span
+            title={
+              battery.is_charging
+                ? `Charging (${battery.percent}%)`
+                : `Battery ${battery.percent}%`
+            }
+            className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums text-white/85"
+          >
+            <span className="relative flex h-2.5 w-4 items-center rounded-[3px] border border-white/40 p-[1px]">
+              <span
+                style={{
+                  width: `${Math.max(8, Math.min(100, battery.percent))}%`,
+                  backgroundColor: batFillColor,
+                }}
+                className="h-full rounded-[1.5px]"
+              />
+            </span>
+            {battery.is_charging && (
+              <Zap className="h-2.5 w-2.5 fill-emerald-300 text-emerald-300" />
+            )}
+            <span>{battery.percent}%</span>
+          </span>
+        )}
         <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] font-medium text-white/80">
           {clock.dateShort} ·{" "}
           <span className="font-mono tabular-nums text-white/95">

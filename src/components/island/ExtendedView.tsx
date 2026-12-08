@@ -9,6 +9,7 @@ import { ControlCenterPanel } from "../panels/ControlCenterPanel";
 import { NotesPanel } from "../panels/NotesPanel";
 import { ShelfPanel } from "../panels/ShelfPanel";
 import { SyncedLyricsPanel } from "../panels/SyncedLyricsPanel";
+import { SystemMonitorPanel } from "../panels/SystemMonitorPanel";
 import { TextToolsPanel } from "../panels/TextToolsPanel";
 import { TimerPanel } from "../panels/TimerPanel";
 import { TodoPanel } from "../panels/TodoPanel";
@@ -82,6 +83,8 @@ export function ExtendedView({
         className="dock-panel-enter min-h-0 flex-1 overflow-hidden px-3.5 py-2"
       >
         {activePanel === "LYRICS" && <SyncedLyricsPanel />}
+
+        {activePanel === "SYSTEM" && <SystemMonitorPanel />}
 
         {activePanel === "TODO" && (
           <TodoPanel
