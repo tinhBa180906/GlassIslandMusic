@@ -10,6 +10,9 @@ use crate::platform::windows::capture::{
     capture_screen_and_save, open_folder_in_explorer, sample_cursor_pixel, screenshots_folder_path,
     SampledColor, ScreenshotResult,
 };
+use crate::platform::windows::notification_monitor::{
+    get_notification_access_status, request_notification_access,
+};
 use crate::platform::windows::ocr::{
     ocr_extract_from_clipboard, ocr_extract_from_file, ocr_pick_and_extract_image, OcrResult,
 };
@@ -219,4 +222,20 @@ pub fn system_get_pc_telemetry() -> AppResult<PcTelemetry> {
 #[tauri::command(rename_all = "snake_case")]
 pub fn system_set_brightness(percent: u8) -> AppResult<u8> {
     set_screen_brightness(percent).map_err(AppError::from)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn system_get_notification_access_status() -> AppResult<String> {
+    Ok(get_notification_access_status())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn system_request_notification_access() -> AppResult<String> {
+    tokio::task::spawn_blocking(request_notification_access)
+        .await
+        .map_err(|err| {
+            AppError::from(CoreError::Internal(format!(
+                "Notification access request failed: {err}"
+            )))
+        })
 }

@@ -26,7 +26,8 @@ export type IslandPanelTab =
   | "TEXT_TOOLS"
   | "CAPTURE"
   | "SHELF"
-  | "CONTROLS";
+  | "CONTROLS"
+  | "NOTIFICATIONS";
 
 function isInputCapablePanel(panel: IslandPanelTab): boolean {
   return (

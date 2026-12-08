@@ -38,6 +38,7 @@ interface CompactViewProps {
   hasLiveSignalRef: RefObject<boolean>;
   onExpand: () => void;
   onOpenTimer?: () => void;
+  onOpenNotifications?: () => void;
 }
 
 export function CompactView({
@@ -69,6 +70,7 @@ export function CompactView({
   hasLiveSignalRef,
   onExpand,
   onOpenTimer,
+  onOpenNotifications,
 }: CompactViewProps) {
   const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
   const hasTrack = media.has_active_session && Boolean(media.title.trim());
@@ -102,9 +104,15 @@ export function CompactView({
     );
   }
 
-  // Action-Tailored Contextual Micro-HUD (Volume/Brightness Circular Ring, Copy, Caps Lock, Power, etc.)
+  // Action-Tailored Contextual Micro-HUD (Volume/Brightness Circular Ring, Notifications, Copy, etc.)
   if (activeHud) {
-    return <ActionNotchHud hud={activeHud} onExpand={onExpand} />;
+    return (
+      <ActionNotchHud
+        hud={activeHud}
+        onExpand={onExpand}
+        onOpenNotifications={onOpenNotifications}
+      />
+    );
   }
 
   // Paused-Mode Cute Minimalist Pet Face (cursor eye-tracking!)

@@ -174,3 +174,21 @@ export function systemSetBrightness(percent: number): Promise<number> {
     percent: Math.max(0, Math.min(100, Math.round(percent))),
   });
 }
+
+export type NotificationAccessStatus =
+  | "allowed"
+  | "denied"
+  | "unsupported"
+  | "pending";
+
+export function systemGetNotificationAccessStatus(): Promise<NotificationAccessStatus> {
+  return invokeCommand<NotificationAccessStatus>(
+    "system_get_notification_access_status",
+  );
+}
+
+export function systemRequestNotificationAccess(): Promise<NotificationAccessStatus> {
+  return invokeCommand<NotificationAccessStatus>(
+    "system_request_notification_access",
+  );
+}

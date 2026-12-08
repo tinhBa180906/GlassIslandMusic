@@ -8,6 +8,7 @@ pub mod hit_test;
 pub mod launcher;
 pub mod media_session;
 pub mod monitors;
+pub mod notification_monitor;
 pub mod ocr;
 pub mod pc_telemetry;
 pub mod power;

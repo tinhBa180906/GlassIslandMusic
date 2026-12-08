@@ -8,6 +8,7 @@ import {
   formatNetworkRate,
   getHudBehaviorSpec,
   isHeadphoneAudioDevice,
+  prependNotificationItem,
   shouldDisplayHudEvent,
   truncateClipboardPreview,
   type NotchHudKind,
@@ -71,6 +72,7 @@ test("getHudBehaviorSpec defines valid duration, priority, and width for every a
     "battery_saver",
     "audio_device",
     "network",
+    "notification",
     "capture",
     "eyedropper",
     "shelf",
@@ -78,10 +80,13 @@ test("getHudBehaviorSpec defines valid duration, priority, and width for every a
   ];
   for (const kind of allKinds) {
     const spec = getHudBehaviorSpec(kind);
-    assert.ok(spec.durationMs >= 1500 && spec.durationMs <= 2500);
+    assert.ok(spec.durationMs >= 1500 && spec.durationMs <= 4000);
     assert.ok(spec.priority >= 1);
     assert.ok(spec.compactWidthPx >= 180 && spec.compactWidthPx <= 320);
   }
+  const notifSpec = getHudBehaviorSpec("notification");
+  assert.equal(notifSpec.durationMs, 3800);
+  assert.equal(notifSpec.compactWidthPx, 276);
 });
 
 test("shouldDisplayHudEvent gates OSD and per-action HUD categories cleanly", () => {
@@ -156,6 +161,48 @@ test("shouldDisplayHudEvent gates OSD and per-action HUD categories cleanly", ()
     }),
     false,
   );
+  assert.equal(shouldDisplayHudEvent("notification", DEFAULT_HUD_PREFS), true);
+  assert.equal(
+    shouldDisplayHudEvent("notification", {
+      ...DEFAULT_HUD_PREFS,
+      notificationsEnabled: false,
+    }),
+    false,
+  );
+});
+
+test("prependNotificationItem deduplicates by id and enforces 30-item cap", () => {
+  const initial = Array.from({ length: 30 }, (_, idx) => ({
+    id: idx + 1,
+    appName: "Discord",
+    title: `Msg ${idx + 1}`,
+    body: "Hello",
+    timestampMs: 1000 + idx,
+  }));
+
+  // Prepending a new item caps at 30 and puts newest first
+  const withNew = prependNotificationItem(initial, {
+    id: 99,
+    appName: "Zalo",
+    title: "New message",
+    body: "Ping",
+    timestampMs: 5000,
+  });
+  assert.equal(withNew.length, 30);
+  assert.equal(withNew[0]?.id, 99);
+  assert.equal(withNew[withNew.length - 1]?.id, 29);
+
+  // Deduplicating an existing id moves it to the top without increasing length
+  const deduped = prependNotificationItem(withNew, {
+    id: 15,
+    appName: "Discord",
+    title: "Updated Msg 15",
+    body: "Updated",
+    timestampMs: 6000,
+  });
+  assert.equal(deduped.length, 30);
+  assert.equal(deduped[0]?.id, 15);
+  assert.equal(deduped.filter((item) => item.id === 15).length, 1);
 });
 
 test("computeAlignedSliderFillWidth centers fill edge under slider thumb at 0%, 50%, and 100%", () => {

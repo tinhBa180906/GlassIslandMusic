@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import {
   getHudBehaviorSpec,
+  prependNotificationItem,
   shouldDisplayHudEvent,
   type NotchHudKind,
+  type NotificationFeedItem,
 } from "../utils/hudLogic";
 import { useUiStore } from "./uiStore";
 
@@ -10,8 +12,12 @@ export const EVENT_NOTCH_HUD = "notch:hud-event";
 
 export interface NotchHudPayload {
   kind: NotchHudKind;
+  id?: number;
   title: string;
   detail?: string | null;
+  appName?: string | null;
+  body?: string | null;
+  timestampMs?: number | null;
   value?: number | null;
   active?: boolean | null;
   muted?: boolean | null;
@@ -25,8 +31,13 @@ export interface ActiveNotchHud extends NotchHudPayload {
 
 interface HudStoreState {
   activeHud: ActiveNotchHud | null;
+  notifications: NotificationFeedItem[];
+  unreadCount: number;
   pushHudEvent: (payload: NotchHudPayload) => void;
   clearHud: () => void;
+  markAllNotificationsRead: () => void;
+  dismissNotification: (id: number) => void;
+  clearAllNotifications: () => void;
 }
 
 let hudSeq = 0;
@@ -34,6 +45,8 @@ let hudDismissTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const useHudStore = create<HudStoreState>((set) => ({
   activeHud: null,
+  notifications: [],
+  unreadCount: 0,
 
   pushHudEvent: (payload) => {
     const prefs = useUiStore.getState().hudPrefs;
@@ -49,12 +62,35 @@ export const useHudStore = create<HudStoreState>((set) => ({
       hudDismissTimer = null;
     }
 
-    set({
-      activeHud: {
-        ...payload,
-        id: nextId,
-        triggeredAt: Date.now(),
-      },
+    set((state) => {
+      let nextNotifications = state.notifications;
+      let nextUnread = state.unreadCount;
+
+      if (payload.kind === "notification") {
+        const notifId = payload.id ?? nextId;
+        const alreadyExists = state.notifications.some((n) => n.id === notifId);
+        const item: NotificationFeedItem = {
+          id: notifId,
+          appName: payload.appName?.trim() || "Windows",
+          title: payload.title?.trim() || payload.appName?.trim() || "Notification",
+          body: payload.body?.trim() || payload.detail?.trim() || "",
+          timestampMs: payload.timestampMs ?? Date.now(),
+        };
+        nextNotifications = prependNotificationItem(state.notifications, item, 30);
+        if (!alreadyExists) {
+          nextUnread = Math.min(99, state.unreadCount + 1);
+        }
+      }
+
+      return {
+        notifications: nextNotifications,
+        unreadCount: nextUnread,
+        activeHud: {
+          ...payload,
+          id: nextId,
+          triggeredAt: Date.now(),
+        },
+      };
     });
 
     hudDismissTimer = setTimeout(() => {
@@ -74,6 +110,15 @@ export const useHudStore = create<HudStoreState>((set) => ({
     }
     set({ activeHud: null });
   },
+
+  markAllNotificationsRead: () => set({ unreadCount: 0 }),
+
+  dismissNotification: (id) =>
+    set((state) => ({
+      notifications: state.notifications.filter((n) => n.id !== id),
+    })),
+
+  clearAllNotifications: () => set({ notifications: [], unreadCount: 0 }),
 }));
 
 /**

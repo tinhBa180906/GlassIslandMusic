@@ -41,6 +41,7 @@ const ALLOWED_MS_SETTINGS_URIS: &[&str] = &[
     "ms-settings:sound",
     "ms-settings:display",
     "ms-settings:powersleep",
+    "ms-settings:privacy-notifications",
 ];
 
 #[cfg(target_os = "windows")]

@@ -1,4 +1,17 @@
-import { BellRing, LayoutGrid, Lock } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  BellRing,
+  LayoutGrid,
+  Lock,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  systemGetNotificationAccessStatus,
+  systemOpenSettingsUri,
+  systemRequestNotificationAccess,
+  type NotificationAccessStatus,
+} from "../../ipc";
 import { useUiStore } from "../../store";
 import { DOCK_TABS } from "../../utils/mediaSyncLogic";
 
@@ -20,6 +33,32 @@ export function NotchHudTab() {
   );
   const updateHudPref = useUiStore((s) => s.updateHudPref);
   const toggleDockTabVisibility = useUiStore((s) => s.toggleDockTabVisibility);
+
+  const [notifAccess, setNotifAccess] =
+    useState<NotificationAccessStatus>("pending");
+
+  useEffect(() => {
+    void systemGetNotificationAccessStatus()
+      .then((status) => setNotifAccess(status))
+      .catch(() => {});
+  }, []);
+
+  const handleRequestNotifAccess = () => {
+    void systemRequestNotificationAccess()
+      .then((next) => {
+        setNotifAccess(next);
+        if (next !== "allowed") {
+          void systemOpenSettingsUri("ms-settings:privacy-notifications").catch(
+            () => {},
+          );
+        }
+      })
+      .catch(() => {
+        void systemOpenSettingsUri("ms-settings:privacy-notifications").catch(
+          () => {},
+        );
+      });
+  };
 
   return (
     <div className="flex flex-col gap-5 pb-8">
@@ -52,6 +91,46 @@ export function NotchHudTab() {
           description="Display a compact live battery & charging indicator in the notch top status header."
           checked={showHeaderBatteryPill}
           onChange={setShowHeaderBatteryPill}
+        />
+      </section>
+
+      {/* Windows System & App Notifications */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-2.5">
+          <div className="flex items-center gap-2">
+            <BellRing className="h-4 w-4 text-sky-300" />
+            <h3 className="text-sm font-medium text-white">
+              Windows Notifications
+            </h3>
+          </div>
+          <div className="flex items-center gap-2">
+            {notifAccess === "allowed" ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200">
+                <ShieldCheck className="h-3 w-3" />
+                <span>Allowed</span>
+              </span>
+            ) : (
+              <>
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                  <ShieldAlert className="h-3 w-3" />
+                  <span>Permission Required</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRequestNotifAccess}
+                  className="cursor-pointer rounded-full bg-sky-500/25 px-2.5 py-0.5 text-[10px] font-semibold text-sky-100 ring-1 ring-sky-400/40 transition-colors hover:bg-sky-500/35"
+                >
+                  Grant Permission
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+        <HudToggleRow
+          title="Show Windows & App Notifications on Notch"
+          description="Display live toast notifications from Zalo, Discord, Messenger, Mail, Browsers, and Windows System on the notch and Notification Center."
+          checked={hudPrefs.notificationsEnabled}
+          onChange={(v) => updateHudPref("notificationsEnabled", v)}
         />
       </section>
 

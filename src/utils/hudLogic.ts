@@ -15,6 +15,7 @@ export type NotchHudKind =
   | "battery_saver"
   | "audio_device"
   | "network"
+  | "notification"
   | "capture"
   | "eyedropper"
   | "shelf"
@@ -103,6 +104,8 @@ export function getHudBehaviorSpec(kind: NotchHudKind): HudBehaviorSpec {
       return { durationMs: 2300, priority: 3, compactWidthPx: 274 };
     case "network":
       return { durationMs: 2200, priority: 2, compactWidthPx: 248 };
+    case "notification":
+      return { durationMs: 3800, priority: 3, compactWidthPx: 276 };
     case "copy":
       return { durationMs: 1900, priority: 2, compactWidthPx: 264 };
     case "capture":
@@ -122,6 +125,7 @@ export interface HudDisplayPreferences {
   hudAirplaneEnabled: boolean;
   hudAudioDeviceEnabled: boolean;
   hudNetworkBatterySaverEnabled: boolean;
+  notificationsEnabled: boolean;
   hudCaptureEnabled: boolean;
   hudShelfAppsEnabled: boolean;
 }
@@ -135,6 +139,7 @@ export const DEFAULT_HUD_PREFS: HudDisplayPreferences = {
   hudAirplaneEnabled: true,
   hudAudioDeviceEnabled: true,
   hudNetworkBatterySaverEnabled: true,
+  notificationsEnabled: true,
   hudCaptureEnabled: true,
   hudShelfAppsEnabled: true,
 };
@@ -148,6 +153,9 @@ export function shouldDisplayHudEvent(
 ): boolean {
   if (kind === "volume" || kind === "brightness") {
     return prefs.osdVolumeBrightnessEnabled;
+  }
+  if (kind === "notification") {
+    return prefs.notificationsEnabled;
   }
   if (!prefs.hudActionsEnabled) {
     return false;
@@ -188,6 +196,28 @@ export function isHeadphoneAudioDevice(label: string): boolean {
     lower.includes("buds") ||
     lower.includes("headset")
   );
+}
+
+export interface NotificationFeedItem {
+  id: number;
+  appName: string;
+  title: string;
+  body: string;
+  timestampMs: number;
+}
+
+/**
+ * Prepends a Windows notification into the recent feed, deduplicating by `id`
+ * and capping the stored list cleanly at `maxItems` (default `30`).
+ */
+export function prependNotificationItem(
+  existing: readonly NotificationFeedItem[],
+  incoming: NotificationFeedItem,
+  maxItems = 30,
+): NotificationFeedItem[] {
+  const limit = Math.max(1, Math.floor(maxItems));
+  const deduped = existing.filter((item) => item.id !== incoming.id);
+  return [incoming, ...deduped].slice(0, limit);
 }
 
 /**

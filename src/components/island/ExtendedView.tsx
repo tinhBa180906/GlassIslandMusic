@@ -7,6 +7,7 @@ import { CapturePanel } from "../panels/CapturePanel";
 import { ClipboardPanel } from "../panels/ClipboardPanel";
 import { ControlCenterPanel } from "../panels/ControlCenterPanel";
 import { NotesPanel } from "../panels/NotesPanel";
+import { NotificationsPanel } from "../panels/NotificationsPanel";
 import { ShelfPanel } from "../panels/ShelfPanel";
 import { SyncedLyricsPanel } from "../panels/SyncedLyricsPanel";
 import { SystemMonitorPanel } from "../panels/SystemMonitorPanel";
@@ -157,6 +158,10 @@ export function ExtendedView({
 
         {activePanel === "CONTROLS" && (
           <ControlCenterPanel primaryColor={primaryColor} />
+        )}
+
+        {activePanel === "NOTIFICATIONS" && (
+          <NotificationsPanel primaryColor={primaryColor} />
         )}
       </div>
 
