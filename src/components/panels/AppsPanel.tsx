@@ -202,8 +202,8 @@ export function AppsPanel({
           </div>
         </div>
       ) : (
-        /* Frosted Glass App Grid */
-        <div className="flex-1 overflow-y-auto pr-1">
+        /* Frosted Glass App Grid — pixel-aligned with top search bar */
+        <div className="flex-1 overflow-y-auto px-0">
           {filteredPinned.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/15 bg-white/[0.02] text-center text-white/55">
               <LayoutGrid className="h-5 w-5 opacity-60" />
@@ -216,11 +216,11 @@ export function AppsPanel({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-5 auto-rows-[74px] gap-2.5">
               {filteredPinned.map((app, idx) => (
                 <div
                   key={app.id}
-                  className="group relative flex flex-col items-center rounded-xl border border-white/10 bg-white/[0.04] p-2 transition-all hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.11]"
+                  className="group relative flex h-full flex-col items-center justify-center rounded-xl border border-white/10 bg-white/[0.045] p-2 transition-all hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.11]"
                 >
                   {/* Hover Controls: Move Left / Right / Remove */}
                   <div className="absolute top-1 right-1 left-1 flex items-center justify-between opacity-0 transition-opacity group-hover:opacity-100">
@@ -272,33 +272,52 @@ export function AppsPanel({
                     type="button"
                     onClick={() => {
                       void launchApp(app).then((ok) => {
-                        if (ok) onCollapse();
+                        if (ok) {
+                          pushNotchHudEvent({
+                            kind: "app_launch",
+                            title: app.name,
+                            detail: app.name,
+                          });
+                          onCollapse();
+                        }
                       });
                     }}
-                    className="flex w-full cursor-pointer flex-col items-center gap-1.5 pt-1"
+                    className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1.5"
                   >
-                    {app.iconDataUrl ? (
-                      <img
-                        src={app.iconDataUrl}
-                        alt={app.name}
-                        className="h-8 w-8 rounded-lg object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
-                      />
-                    ) : (
-                      <span
-                        style={{
-                          background: `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
-                        }}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[11px] font-bold text-slate-950 shadow-sm"
-                      >
-                        {getAppMonogram(app.name)}
-                      </span>
-                    )}
-                    <span className="w-full truncate text-center text-[10px] font-medium text-white/90">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center">
+                      {app.iconDataUrl ? (
+                        <img
+                          src={app.iconDataUrl}
+                          alt={app.name}
+                          className="h-8 w-8 rounded-lg object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
+                        />
+                      ) : (
+                        <span
+                          style={{
+                            background: `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
+                          }}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[11px] font-bold text-slate-950 shadow-sm"
+                        >
+                          {getAppMonogram(app.name)}
+                        </span>
+                      )}
+                    </div>
+                    <span className="w-full truncate text-center text-[11px] font-medium text-white/90">
                       {app.name}
                     </span>
                   </button>
                 </div>
               ))}
+              {filteredPinned.length < 5 && !query.trim() && (
+                <button
+                  type="button"
+                  onClick={() => void browseAndPinApp()}
+                  className="flex h-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/16 bg-white/[0.02] p-2 text-white/60 transition-colors hover:border-white/30 hover:bg-white/[0.06] hover:text-white"
+                >
+                  <Plus className="h-4 w-4" strokeWidth={2} />
+                  <span className="text-[10.5px] font-medium">Pin App</span>
+                </button>
+              )}
             </div>
           )}
         </div>

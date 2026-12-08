@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
-import { Cat, ChevronUp, Moon, Settings, Sun, Zap } from "lucide-react";
+import { ChevronUp, Moon, Settings, Sun, Zap } from "lucide-react";
 import type { LiveClockSnapshot } from "../../hooks/useLiveClock";
 import {
   openSettings,
   systemGetPcTelemetry,
   type BatteryTelemetry,
 } from "../../ipc";
-import { useHudStore, type IslandPanelTab, type ThemeMode } from "../../store";
+import {
+  useHudStore,
+  useUiStore,
+  type IslandPanelTab,
+  type ThemeMode,
+} from "../../store";
 import { DOCK_TABS, getSourceAccentColor } from "../../utils/mediaSyncLogic";
+import { MiniPetEmblem } from "./MiniPetEmblem";
 import { InlineSplitPillBadge } from "./SplitPill";
 import type { SplitActivityEvent } from "./splitPillLogic";
 
@@ -45,6 +51,7 @@ export function TopStatusHeader({
   const pageTitle = tabMeta?.label ?? "Music";
   const sourceColor = getSourceAccentColor(sourceName);
   const activeHud = useHudStore((s) => s.activeHud);
+  const showHeaderBatteryPill = useUiStore((s) => s.showHeaderBatteryPill);
   const [battery, setBattery] = useState<BatteryTelemetry | null>(null);
 
   useEffect(() => {
@@ -112,7 +119,7 @@ export function TopStatusHeader({
 
       <div className="flex shrink-0 items-center gap-1">
         <InlineSplitPillBadge activity={splitActivity} />
-        {battery?.has_battery && (
+        {showHeaderBatteryPill && battery?.has_battery && (
           <span
             title={
               battery.is_charging
@@ -164,11 +171,12 @@ export function TopStatusHeader({
           onClick={onTogglePetEnabled}
           title={petEnabled ? "Hide Notch Pet" : "Show Notch Pet"}
           aria-label="Toggle Notch Pet"
-          className={`flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/15 active:scale-90 ${
-            petEnabled ? "text-white/85" : "text-white/40"
-          }`}
+          className="flex h-5 cursor-pointer items-center justify-center rounded-full px-0.5 transition-transform hover:scale-105 active:scale-90"
         >
-          <Cat className="h-3 w-3" strokeWidth={1.85} />
+          <MiniPetEmblem
+            themeMode={themeMode}
+            active={petEnabled}
+          />
         </button>
         <button
           type="button"

@@ -1,17 +1,21 @@
 import { useEffect } from "react";
 import {
   AlertCircle,
+  BellRing,
   CheckCircle2,
   HardDrive,
   Keyboard,
   Palette,
   Radio,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { AccountsTab } from "../components/settings/AccountsTab";
 import { AppearanceTab } from "../components/settings/AppearanceTab";
 import { HotkeysTab } from "../components/settings/HotkeysTab";
+import { NotchHudTab } from "../components/settings/NotchHudTab";
 import { StorageTab } from "../components/settings/StorageTab";
+import { SystemControlsTab } from "../components/settings/SystemControlsTab";
 import { useSettingsStore, type SettingsTabId } from "../store";
 
 const NAV_ITEMS: ReadonlyArray<{
@@ -20,6 +24,8 @@ const NAV_ITEMS: ReadonlyArray<{
 }> = [
   { id: "ACCOUNTS", label: "Media & Sync" },
   { id: "APPEARANCE", label: "Appearance" },
+  { id: "NOTCH_HUD", label: "Notch & HUD" },
+  { id: "SYSTEM", label: "System & Controls" },
   { id: "HOTKEYS", label: "Global Hotkeys" },
   { id: "STORAGE", label: "Storage & Privacy" },
 ];
@@ -156,6 +162,12 @@ export function SettingsApp() {
                   {item.id === "APPEARANCE" && (
                     <Palette className="h-4 w-4 shrink-0 opacity-85" />
                   )}
+                  {item.id === "NOTCH_HUD" && (
+                    <BellRing className="h-4 w-4 shrink-0 opacity-85" />
+                  )}
+                  {item.id === "SYSTEM" && (
+                    <SlidersHorizontal className="h-4 w-4 shrink-0 opacity-85" />
+                  )}
                   {item.id === "HOTKEYS" && (
                     <Keyboard className="h-4 w-4 shrink-0 opacity-85" />
                   )}
@@ -183,6 +195,8 @@ export function SettingsApp() {
           <div className="mx-auto max-w-2xl">
             {activeTab === "ACCOUNTS" && <AccountsTab />}
             {activeTab === "APPEARANCE" && <AppearanceTab />}
+            {activeTab === "NOTCH_HUD" && <NotchHudTab />}
+            {activeTab === "SYSTEM" && <SystemControlsTab />}
             {activeTab === "HOTKEYS" && <HotkeysTab />}
             {activeTab === "STORAGE" && <StorageTab />}
           </div>

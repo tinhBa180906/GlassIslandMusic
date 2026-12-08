@@ -108,9 +108,9 @@ export function TimerPanel({
       </div>
 
       {timerToolTab === "COUNTDOWN" ? (
-        <div className="flex flex-1 items-center justify-between gap-4 px-2">
+        <div className="flex w-full flex-1 items-center justify-center gap-7 px-3">
           {/* Circular Progress Ring */}
-          <div className="relative flex h-[112px] w-[112px] shrink-0 items-center justify-center">
+          <div className="relative flex h-[116px] w-[116px] shrink-0 items-center justify-center">
             <svg
               viewBox="0 0 112 112"
               className="h-full w-full -rotate-90"
@@ -160,7 +160,7 @@ export function TimerPanel({
           </div>
 
           {/* Right: Presets + Custom Input + Controls */}
-          <div className="flex min-w-0 flex-1 flex-col justify-center gap-2.5">
+          <div className="flex flex-col items-center justify-center gap-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {PRESET_MINUTES.map((mins) => {
                 const isSelected = timerDurationMs === mins * 60 * 1000;
@@ -263,9 +263,9 @@ export function TimerPanel({
           </div>
         </div>
       ) : (
-        /* Stopwatch View */
-        <div className="flex flex-1 flex-col gap-2 px-1">
-          <div className="flex items-center justify-between gap-3">
+        /* Stopwatch View — Symmetrically Centered */
+        <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col items-center justify-center gap-2.5 px-2">
+          <div className="flex w-full items-center justify-center gap-5">
             <span className="font-mono text-2xl font-semibold tracking-tight tabular-nums text-white">
               {formatStopwatchMmSsCc(liveStopwatchMs)}
             </span>
@@ -318,7 +318,7 @@ export function TimerPanel({
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.03] px-2.5 py-1.5">
+          <div className="w-full flex-1 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.03] px-3 py-1.5">
             {laps.length === 0 ? (
               <p className="py-4 text-center text-[10px] text-white/45">
                 Start the stopwatch and click Lap to record splits.

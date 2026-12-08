@@ -287,6 +287,7 @@ export interface SampledColor {
   x: number;
   y: number;
   left_button_down: boolean;
+  escape_down?: boolean;
 }
 
 export type ShelfFileCategory =

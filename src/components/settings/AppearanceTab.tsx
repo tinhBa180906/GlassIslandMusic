@@ -48,12 +48,14 @@ export function AppearanceTab() {
   const waveEnabled = useUiStore((s) => s.waveEnabled);
   const petEnabled = useUiStore((s) => s.petEnabled);
   const notchStyle = useUiStore((s) => s.notchStyle);
+  const autoHideBottomDock = useUiStore((s) => s.autoHideBottomDock);
   const smartAutoTuck = useUiStore((s) => s.smartAutoTuck);
   const ghostClickThrough = useUiStore((s) => s.ghostClickThrough);
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const toggleWaveEnabled = useUiStore((s) => s.toggleWaveEnabled);
   const togglePetEnabled = useUiStore((s) => s.togglePetEnabled);
   const setNotchStyle = useUiStore((s) => s.setNotchStyle);
+  const setAutoHideBottomDock = useUiStore((s) => s.setAutoHideBottomDock);
   const setSmartAutoTuck = useUiStore((s) => s.setSmartAutoTuck);
   const setGhostClickThrough = useUiStore((s) => s.setGhostClickThrough);
 
@@ -184,9 +186,15 @@ export function AppearanceTab() {
         />
         <ToggleRow
           title="Notch Pet Companion"
-          description="Expressive blinking cat companion with playful dangling legs on the Compact pill."
+          description="Minimalist palette-tinted cursor-tracking pet face when paused and mini emblem while playing."
           checked={petEnabled}
           onChange={togglePetEnabled}
+        />
+        <ToggleRow
+          title="Auto-Hide Bottom Dock"
+          description="Keep the dock neatly tucked as a subtle indicator pill and glide it up smoothly on bottom hover."
+          checked={autoHideBottomDock}
+          onChange={setAutoHideBottomDock}
         />
       </section>
 

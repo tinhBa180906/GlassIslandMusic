@@ -25,6 +25,23 @@ export function eyedropperSampleCursor(): Promise<SampledColor> {
   return invokeCommand<SampledColor>("eyedropper_sample_cursor");
 }
 
+export interface OcrResult {
+  text: string;
+  source_path: string | null;
+}
+
+export function captureOcrFile(path: string): Promise<string> {
+  return invokeCommand<string, { path: string }>("capture_ocr_file", { path });
+}
+
+export function captureOcrPickImage(): Promise<OcrResult | null> {
+  return invokeCommand<OcrResult | null>("capture_ocr_pick_image");
+}
+
+export function captureOcrClipboard(): Promise<string> {
+  return invokeCommand<string>("capture_ocr_clipboard");
+}
+
 // File Shelf
 export function shelfInspectFiles(paths: string[]): Promise<ShelfFileItem[]> {
   return invokeCommand<ShelfFileItem[], { paths: string[] }>(

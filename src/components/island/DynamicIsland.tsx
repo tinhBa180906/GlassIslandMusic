@@ -37,7 +37,6 @@ import type {
   PointerState,
 } from "../glass/LiquidGlassRenderer";
 import { CompactView, type CompactLiveTimerBadge } from "./CompactView";
-import { NotchCompanionLegs } from "./NotchCompanion";
 import {
   AUTO_COLLAPSE_MS,
   IDLE_PEEK_MS,
@@ -73,6 +72,7 @@ export function DynamicIsland() {
   const ghostClickThrough = useUiStore((s) => s.ghostClickThrough);
   const syncedLyricsEnabled = useUiStore((s) => s.syncedLyricsEnabled);
   const visualizerEnabled = useUiStore((s) => s.visualizerEnabled);
+  const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
   const liquidFrameReady = useUiStore((s) => s.liquidFrameReady);
@@ -366,19 +366,23 @@ export function DynamicIsland() {
   ]);
 
   // Collapse back to COMPACT if the Island loses window focus while expanded/extended and not hovered
+  // (suspended completely while eyedropperActive === true so Pick Color stays rock-solid open!)
   useEffect(() => {
-    if (islandState !== "EXPANDED" && islandState !== "EXTENDED") {
+    if (
+      eyedropperActive ||
+      (islandState !== "EXPANDED" && islandState !== "EXTENDED")
+    ) {
       return;
     }
     const handleWindowBlur = () => {
-      if (!isHovered) {
+      if (!isHovered && !useUiStore.getState().eyedropperActive) {
         setSearchFocused(false);
         setIslandState("COMPACT");
       }
     };
     window.addEventListener("blur", handleWindowBlur);
     return () => window.removeEventListener("blur", handleWindowBlur);
-  }, [islandState, isHovered, setIslandState, setSearchFocused]);
+  }, [eyedropperActive, islandState, isHovered, setIslandState, setSearchFocused]);
 
   const clearCollapseTimer = useCallback(() => {
     if (collapseTimerRef.current !== null) {
@@ -522,12 +526,15 @@ export function DynamicIsland() {
     pointerRef.current.active = false;
     clearPeekWakeTimer();
     clearHoverIntentTimer();
-    if (isSearchFocused) {
+    if (isSearchFocused || eyedropperActive) {
       return;
     }
     if (islandState === "EXPANDED" || islandState === "EXTENDED") {
       clearCollapseTimer();
       collapseTimerRef.current = window.setTimeout(() => {
+        if (useUiStore.getState().eyedropperActive) {
+          return;
+        }
         setSearchFocused(false);
         setIslandState("COMPACT");
       }, AUTO_COLLAPSE_MS);
@@ -779,17 +786,6 @@ export function DynamicIsland() {
             bandsRef={fftBandsRef}
             pointerRef={pointerRef}
             pillGeometryRef={pillGeometryRef}
-          />
-
-          <NotchCompanionLegs
-            visible={
-              petEnabled &&
-              islandState === "COMPACT" &&
-              !isTucked &&
-              (isPlaying || isHovered)
-            }
-            accentColor={palette.primary}
-            themeMode={themeMode}
           />
         </motion.div>
       </div>

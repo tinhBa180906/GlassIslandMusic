@@ -10,6 +10,9 @@ use crate::platform::windows::capture::{
     capture_screen_and_save, open_folder_in_explorer, sample_cursor_pixel, screenshots_folder_path,
     SampledColor, ScreenshotResult,
 };
+use crate::platform::windows::ocr::{
+    ocr_extract_from_clipboard, ocr_extract_from_file, ocr_pick_and_extract_image, OcrResult,
+};
 use crate::platform::windows::pc_telemetry::{
     get_pc_telemetry, set_screen_brightness, PcTelemetry,
 };
@@ -69,6 +72,38 @@ pub fn open_screenshot_folder() -> AppResult<()> {
 #[tauri::command(rename_all = "snake_case")]
 pub fn eyedropper_sample_cursor() -> AppResult<SampledColor> {
     sample_cursor_pixel().map_err(AppError::from)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn capture_ocr_file(path: String) -> AppResult<String> {
+    tokio::task::spawn_blocking(move || ocr_extract_from_file(&path))
+        .await
+        .map_err(|err| AppError::from(CoreError::Internal(format!("OCR task join failed: {err}"))))?
+        .map_err(AppError::from)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn capture_ocr_pick_image() -> AppResult<Option<OcrResult>> {
+    tokio::task::spawn_blocking(ocr_pick_and_extract_image)
+        .await
+        .map_err(|err| {
+            AppError::from(CoreError::Internal(format!(
+                "OCR picker join failed: {err}"
+            )))
+        })?
+        .map_err(AppError::from)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn capture_ocr_clipboard() -> AppResult<String> {
+    tokio::task::spawn_blocking(ocr_extract_from_clipboard)
+        .await
+        .map_err(|err| {
+            AppError::from(CoreError::Internal(format!(
+                "OCR clipboard join failed: {err}"
+            )))
+        })?
+        .map_err(AppError::from)
 }
 
 // ============================================================================

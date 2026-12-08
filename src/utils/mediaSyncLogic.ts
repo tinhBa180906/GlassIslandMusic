@@ -118,3 +118,18 @@ export function getSourceAccentColor(sourceName: string): string {
   }
   return "#A78BFA";
 }
+
+/**
+ * Filters `DOCK_TABS` by `hiddenTabs`, guaranteeing `"MUSIC"` is always kept visible
+ * so the user can never lock themselves out of the primary view.
+ */
+export function getVisibleDockTabs(
+  hiddenTabs: readonly string[],
+): readonly DockTabSpec[] {
+  if (!hiddenTabs || hiddenTabs.length === 0) {
+    return DOCK_TABS;
+  }
+  const hiddenSet = new Set(hiddenTabs);
+  hiddenSet.delete("MUSIC");
+  return DOCK_TABS.filter((tab) => !hiddenSet.has(tab.id));
+}

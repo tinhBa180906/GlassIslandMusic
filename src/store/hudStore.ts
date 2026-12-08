@@ -1,5 +1,10 @@
 import { create } from "zustand";
-import { getHudBehaviorSpec, type NotchHudKind } from "../utils/hudLogic";
+import {
+  getHudBehaviorSpec,
+  shouldDisplayHudEvent,
+  type NotchHudKind,
+} from "../utils/hudLogic";
+import { useUiStore } from "./uiStore";
 
 export const EVENT_NOTCH_HUD = "notch:hud-event";
 
@@ -31,6 +36,10 @@ export const useHudStore = create<HudStoreState>((set) => ({
   activeHud: null,
 
   pushHudEvent: (payload) => {
+    const prefs = useUiStore.getState().hudPrefs;
+    if (!shouldDisplayHudEvent(payload.kind, prefs)) {
+      return;
+    }
     hudSeq += 1;
     const nextId = hudSeq;
     const spec = getHudBehaviorSpec(payload.kind);

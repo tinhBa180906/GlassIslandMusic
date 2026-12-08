@@ -1,0 +1,202 @@
+import { BellRing, LayoutGrid, Lock } from "lucide-react";
+import { useUiStore } from "../../store";
+import { DOCK_TABS } from "../../utils/mediaSyncLogic";
+
+/**
+ * Notch Behavior, Contextual Micro-HUD Preferences & Bottom Dock Tab Customizer.
+ * Every toggle persists in `uiStore` and syncs live to the Island window without restart.
+ */
+export function NotchHudTab() {
+  const smartAutoTuck = useUiStore((s) => s.smartAutoTuck);
+  const ghostClickThrough = useUiStore((s) => s.ghostClickThrough);
+  const showHeaderBatteryPill = useUiStore((s) => s.showHeaderBatteryPill);
+  const hudPrefs = useUiStore((s) => s.hudPrefs);
+  const hiddenDockTabs = useUiStore((s) => s.hiddenDockTabs);
+
+  const setSmartAutoTuck = useUiStore((s) => s.setSmartAutoTuck);
+  const setGhostClickThrough = useUiStore((s) => s.setGhostClickThrough);
+  const setShowHeaderBatteryPill = useUiStore(
+    (s) => s.setShowHeaderBatteryPill,
+  );
+  const updateHudPref = useUiStore((s) => s.updateHudPref);
+  const toggleDockTabVisibility = useUiStore((s) => s.toggleDockTabVisibility);
+
+  return (
+    <div className="flex flex-col gap-5 pb-8">
+      <div>
+        <h2 className="text-lg font-semibold tracking-tight text-white">
+          Notch &amp; HUD
+        </h2>
+        <p className="mt-0.5 text-xs text-slate-400">
+          Configure Smart Auto-Tuck, Ghost Click-Through, Circular OSDs,
+          contextual action micro-HUDs, and visible Bottom Dock tabs.
+        </p>
+      </div>
+
+      {/* Notch Ergonomics */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <HudToggleRow
+          title="Smart Auto-Tuck on Maximized Apps"
+          description="Tucks the Docked Notch into a slim 132×10 px top indicator above maximized apps."
+          checked={smartAutoTuck}
+          onChange={setSmartAutoTuck}
+        />
+        <HudToggleRow
+          title="Ghost Click-Through (Hold Alt / Drag)"
+          description="Fades the notch and passes clicks straight through while holding Alt (>=160 ms) or dragging (>=180 ms)."
+          checked={ghostClickThrough}
+          onChange={setGhostClickThrough}
+        />
+        <HudToggleRow
+          title="Header Battery Pill"
+          description="Display a compact live battery & charging indicator in the notch top status header."
+          checked={showHeaderBatteryPill}
+          onChange={setShowHeaderBatteryPill}
+        />
+      </section>
+
+      {/* Circular OSD & Action Micro-HUDs */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div className="flex items-center gap-2 px-4 pt-3.5 pb-2.5">
+          <BellRing className="h-4 w-4 text-sky-300" />
+          <h3 className="text-sm font-medium text-white">
+            Circular OSDs &amp; Action Micro-HUDs
+          </h3>
+        </div>
+        <HudToggleRow
+          title="Circular Volume & Brightness OSDs"
+          description="Show animated circular ring gauges when adjusting system volume or display brightness."
+          checked={hudPrefs.osdVolumeBrightnessEnabled}
+          onChange={(v) => updateHudPref("osdVolumeBrightnessEnabled", v)}
+        />
+        <HudToggleRow
+          title="Action Micro-HUDs (Master)"
+          description="Temporarily reveal contextual notch pills for OS actions and in-app tools."
+          checked={hudPrefs.hudActionsEnabled}
+          onChange={(v) => updateHudPref("hudActionsEnabled", v)}
+        />
+        {hudPrefs.hudActionsEnabled && (
+          <>
+            <HudToggleRow
+              title="Copy & OCR Notifications"
+              description="Show a sleek preview pill when copying text, images, files, or extracting OCR text."
+              checked={hudPrefs.hudCopyEnabled}
+              onChange={(v) => updateHudPref("hudCopyEnabled", v)}
+            />
+            <HudToggleRow
+              title="Caps Lock Indicator"
+              description="Show ON/OFF pill whenever Caps Lock toggles."
+              checked={hudPrefs.hudCapslockEnabled}
+              onChange={(v) => updateHudPref("hudCapslockEnabled", v)}
+            />
+            <HudToggleRow
+              title="Charger Plugged / Unplugged"
+              description="Show charging status and circular battery ring when connecting or disconnecting AC power."
+              checked={hudPrefs.hudPowerEnabled}
+              onChange={(v) => updateHudPref("hudPowerEnabled", v)}
+            />
+            <HudToggleRow
+              title="Capture & Color Eyedropper"
+              description="Show confirmation pills for screenshots and sampled #HEX colors."
+              checked={hudPrefs.hudCaptureEnabled}
+              onChange={(v) => updateHudPref("hudCaptureEnabled", v)}
+            />
+            <HudToggleRow
+              title="File Shelf & App Launch"
+              description="Show confirmation pills when staging files on Shelf or launching pinned apps."
+              checked={hudPrefs.hudShelfAppsEnabled}
+              onChange={(v) => updateHudPref("hudShelfAppsEnabled", v)}
+            />
+          </>
+        )}
+      </section>
+
+      {/* Customize Bottom Dock Tabs */}
+      <section className="studio-card rounded-2xl p-4">
+        <div className="flex items-center gap-2">
+          <LayoutGrid className="h-4 w-4 text-violet-300" />
+          <div>
+            <h3 className="text-sm font-medium text-white">
+              Customize Bottom Dock Tabs
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Show or hide tabs in the notch Bottom Dock. Music always stays
+              enabled.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3.5 flex flex-wrap gap-2">
+          {DOCK_TABS.map((tab) => {
+            const isLocked = tab.id === "MUSIC";
+            const visible = isLocked || !hiddenDockTabs.includes(tab.id);
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                disabled={isLocked}
+                onClick={() => toggleDockTabVisibility(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all ${
+                  isLocked
+                    ? "cursor-default border-sky-400/35 bg-sky-500/15 text-sky-100"
+                    : visible
+                      ? "cursor-pointer border-violet-300/40 bg-white/[0.1] text-white hover:bg-white/[0.15]"
+                      : "cursor-pointer border-white/[0.08] bg-white/[0.02] text-slate-400 line-through hover:bg-white/[0.06]"
+                }`}
+              >
+                {isLocked && <Lock className="h-3 w-3 text-sky-300" />}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function HudToggleRow({
+  title,
+  description,
+  checked,
+  onChange,
+}: {
+  title: string;
+  description: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 p-4">
+      <div>
+        <p className="text-xs font-medium text-white">{title}</p>
+        <p className="mt-0.5 text-[11px] text-slate-400">{description}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        style={
+          checked
+            ? {
+                background: "linear-gradient(135deg, #8B5CF6 0%, #38BDF8 100%)",
+                boxShadow: "0 0 14px -2px rgba(139, 92, 246, 0.55)",
+              }
+            : undefined
+        }
+        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 ${
+          checked
+            ? "border-white/25"
+            : "border-white/10 bg-white/[0.08] hover:bg-white/[0.12]"
+        }`}
+      >
+        <span
+          className={`inline-block h-4 w-4 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] transition-transform duration-200 ${
+            checked ? "translate-x-6" : "translate-x-1"
+          }`}
+        />
+      </button>
+    </div>
+  );
+}

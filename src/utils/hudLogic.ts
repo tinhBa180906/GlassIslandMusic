@@ -98,3 +98,93 @@ export function getHudBehaviorSpec(kind: NotchHudKind): HudBehaviorSpec {
       return { durationMs: 1900, priority: 2, compactWidthPx: 244 };
   }
 }
+
+export interface HudDisplayPreferences {
+  osdVolumeBrightnessEnabled: boolean;
+  hudActionsEnabled: boolean;
+  hudCopyEnabled: boolean;
+  hudCapslockEnabled: boolean;
+  hudPowerEnabled: boolean;
+  hudCaptureEnabled: boolean;
+  hudShelfAppsEnabled: boolean;
+}
+
+export const DEFAULT_HUD_PREFS: HudDisplayPreferences = {
+  osdVolumeBrightnessEnabled: true,
+  hudActionsEnabled: true,
+  hudCopyEnabled: true,
+  hudCapslockEnabled: true,
+  hudPowerEnabled: true,
+  hudCaptureEnabled: true,
+  hudShelfAppsEnabled: true,
+};
+
+/**
+ * Evaluates whether a given `NotchHudKind` event should display under the user's HUD preferences.
+ */
+export function shouldDisplayHudEvent(
+  kind: NotchHudKind,
+  prefs: HudDisplayPreferences,
+): boolean {
+  if (kind === "volume" || kind === "brightness") {
+    return prefs.osdVolumeBrightnessEnabled;
+  }
+  if (!prefs.hudActionsEnabled) {
+    return false;
+  }
+  switch (kind) {
+    case "copy":
+      return prefs.hudCopyEnabled;
+    case "capslock":
+      return prefs.hudCapslockEnabled;
+    case "power":
+      return prefs.hudPowerEnabled;
+    case "capture":
+    case "eyedropper":
+      return prefs.hudCaptureEnabled;
+    case "shelf":
+    case "app_launch":
+      return prefs.hudShelfAppsEnabled;
+  }
+}
+
+export interface SparklinePaths {
+  linePath: string;
+  areaPath: string;
+}
+
+/**
+ * Normalizes a rolling telemetry series into smooth SVG `<path>` line & filled area strings.
+ */
+export function buildSparklinePath(
+  values: readonly number[],
+  width: number,
+  height: number,
+  minScale = 10,
+): SparklinePaths {
+  const safeW = Math.max(4, Number.isFinite(width) ? width : 120);
+  const safeH = Math.max(4, Number.isFinite(height) ? height : 36);
+  if (values.length === 0) {
+    const baseline = `M 0 ${safeH} L ${safeW} ${safeH}`;
+    return { linePath: baseline, areaPath: `${baseline} Z` };
+  }
+  const clean = values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
+  const peak = Math.max(minScale, ...clean);
+  const count = clean.length;
+  const padTop = 3;
+  const usableH = Math.max(2, safeH - padTop - 1);
+
+  const pts = clean.map((v, idx) => {
+    const x = count === 1 ? safeW : (idx / (count - 1)) * safeW;
+    const y = padTop + usableH * (1 - v / peak);
+    return [Number(x.toFixed(1)), Number(y.toFixed(1))] as const;
+  });
+
+  const linePath = pts
+    .map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x} ${y}`)
+    .join(" ");
+  const lastX = pts[pts.length - 1]?.[0] ?? safeW;
+  const firstX = pts[0]?.[0] ?? 0;
+  const areaPath = `${linePath} L ${lastX} ${safeH} L ${firstX} ${safeH} Z`;
+  return { linePath, areaPath };
+}

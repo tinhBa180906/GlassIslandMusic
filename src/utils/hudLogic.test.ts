@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  DEFAULT_HUD_PREFS,
+  buildSparklinePath,
   computeRingStrokeDash,
   formatNetworkRate,
   getHudBehaviorSpec,
+  shouldDisplayHudEvent,
   truncateClipboardPreview,
   type NotchHudKind,
 } from "./hudLogic.ts";
@@ -72,4 +75,53 @@ test("getHudBehaviorSpec defines valid duration, priority, and width for every a
     assert.ok(spec.priority >= 1);
     assert.ok(spec.compactWidthPx >= 180 && spec.compactWidthPx <= 320);
   }
+});
+
+test("shouldDisplayHudEvent gates OSD and per-action HUD categories cleanly", () => {
+  assert.equal(shouldDisplayHudEvent("volume", DEFAULT_HUD_PREFS), true);
+  assert.equal(
+    shouldDisplayHudEvent("volume", {
+      ...DEFAULT_HUD_PREFS,
+      osdVolumeBrightnessEnabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldDisplayHudEvent("copy", {
+      ...DEFAULT_HUD_PREFS,
+      hudActionsEnabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldDisplayHudEvent("capslock", {
+      ...DEFAULT_HUD_PREFS,
+      hudCapslockEnabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldDisplayHudEvent("eyedropper", {
+      ...DEFAULT_HUD_PREFS,
+      hudCaptureEnabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldDisplayHudEvent("shelf", {
+      ...DEFAULT_HUD_PREFS,
+      hudShelfAppsEnabled: false,
+    }),
+    false,
+  );
+});
+
+test("buildSparklinePath normalizes values into valid SVG line and closed area paths", () => {
+  const { linePath, areaPath } = buildSparklinePath([0, 25, 100, 50], 120, 36);
+  assert.ok(linePath.startsWith("M 0 "));
+  assert.ok(linePath.includes("L 120 "));
+  assert.ok(areaPath.endsWith("L 120 36 L 0 36 Z"));
+
+  const empty = buildSparklinePath([], 100, 30);
+  assert.equal(empty.linePath, "M 0 30 L 100 30");
 });

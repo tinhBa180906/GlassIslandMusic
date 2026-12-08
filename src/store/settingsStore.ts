@@ -33,7 +33,13 @@ import type {
   UnifiedTrack,
 } from "../types";
 
-export type SettingsTabId = "ACCOUNTS" | "APPEARANCE" | "HOTKEYS" | "STORAGE";
+export type SettingsTabId =
+  | "ACCOUNTS"
+  | "APPEARANCE"
+  | "NOTCH_HUD"
+  | "SYSTEM"
+  | "HOTKEYS"
+  | "STORAGE";
 
 interface SettingsStoreState {
   activeTab: SettingsTabId;

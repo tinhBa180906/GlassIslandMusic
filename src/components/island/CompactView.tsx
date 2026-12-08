@@ -6,7 +6,7 @@ import { getSourceAccentColor } from "../../utils/mediaSyncLogic";
 import { FftVisualizer } from "../player/FftVisualizer";
 import { ActionNotchHud } from "./ActionNotchHud";
 import { IdlePetFace } from "./IdlePetFace";
-import { NotchCompanionFace } from "./NotchCompanion";
+import { MiniPetEmblem } from "./MiniPetEmblem";
 import { ScrollingLyricText } from "./ScrollingLyricText";
 import { VinylArtwork } from "./VinylArtwork";
 
@@ -209,14 +209,14 @@ export function CompactView({
         )}
       </div>
 
-      {/* Right: Optional Notch Pet + Live Background Timer Pill + 5-bar FFT visualizer */}
+      {/* Right: Minimalist Pet Emblem + Live Background Timer Pill + 5-bar FFT visualizer */}
       <div className="flex shrink-0 items-center gap-1.5">
         {petEnabled && !liveTimerBadge && (
-          <NotchCompanionFace
-            isPlaying={isPlaying}
-            isHovered={isHovered}
-            accentColor={primaryColor}
+          <MiniPetEmblem
+            primaryColor={primaryColor}
+            secondaryColor={secondaryColor}
             themeMode={themeMode}
+            active={isPlaying || isHovered}
           />
         )}
         {liveTimerBadge && (

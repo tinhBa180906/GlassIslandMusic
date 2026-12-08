@@ -41,6 +41,7 @@ pub struct SampledColor {
     pub x: i32,
     pub y: i32,
     pub left_button_down: bool,
+    pub escape_down: bool,
 }
 
 pub fn format_rgb_to_hex(r: u8, g: u8, b: u8) -> String {
@@ -570,7 +571,9 @@ pub fn sample_cursor_pixel() -> Result<SampledColor, CoreError> {
         let r = (colorref & 0xFF) as u8;
         let g = ((colorref >> 8) & 0xFF) as u8;
         let b = ((colorref >> 16) & 0xFF) as u8;
+        const VK_ESCAPE: i32 = 0x1B;
         let left_button_down = (GetAsyncKeyState(VK_LBUTTON) as u16 & 0x8000) != 0;
+        let escape_down = (GetAsyncKeyState(VK_ESCAPE) as u16 & 0x8000) != 0;
 
         Ok(SampledColor {
             r,
@@ -582,6 +585,7 @@ pub fn sample_cursor_pixel() -> Result<SampledColor, CoreError> {
             x: pt.x,
             y: pt.y,
             left_button_down,
+            escape_down,
         })
     }
 }

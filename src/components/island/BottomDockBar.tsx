@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   Calendar,
   Camera,
@@ -14,8 +15,8 @@ import {
   Timer,
   Wand2,
 } from "lucide-react";
-import type { IslandPanelTab } from "../../store";
-import { DOCK_TABS, type DockTabId } from "../../utils/mediaSyncLogic";
+import { useUiStore, type IslandPanelTab } from "../../store";
+import { getVisibleDockTabs, type DockTabId } from "../../utils/mediaSyncLogic";
 
 interface BottomDockBarProps {
   activeTab: IslandPanelTab;
@@ -61,8 +62,8 @@ function renderDockIcon(id: DockTabId) {
 }
 
 /**
- * Nusa-inspired frosted Bottom Icon Dock navigation rail (`36px`).
- * Displays crisp uniform stroke icons with luminous active pill capsule & palette indicator dot.
+ * Nusa-inspired frosted Bottom Icon Dock navigation rail with smooth Auto-Hide hover reveal
+ * (`autoHideBottomDock` default `true`, 260ms leave grace period) and Settings-customizable tabs.
  */
 export function BottomDockBar({
   activeTab,
@@ -72,12 +73,44 @@ export function BottomDockBar({
   stagedFilesCount,
   onSelectTab,
 }: BottomDockBarProps) {
-  return (
+  const autoHideBottomDock = useUiStore((s) => s.autoHideBottomDock);
+  const hiddenDockTabs = useUiStore((s) => s.hiddenDockTabs);
+
+  const [revealed, setRevealed] = useState(false);
+  const hideTimerRef = useRef<number | null>(null);
+
+  const visibleTabs = getVisibleDockTabs(hiddenDockTabs);
+
+  const clearHideTimer = () => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearHideTimer();
+  }, []);
+
+  const handleZoneEnter = () => {
+    clearHideTimer();
+    setRevealed(true);
+  };
+
+  const handleZoneLeave = () => {
+    clearHideTimer();
+    hideTimerRef.current = window.setTimeout(() => {
+      hideTimerRef.current = null;
+      setRevealed(false);
+    }, 260);
+  };
+
+  const dockButtons = (
     <nav
       aria-label="Notch dock navigation"
-      className="mt-auto flex h-[36px] shrink-0 items-center justify-between gap-0.5 border-t border-white/[0.08] bg-white/[0.025] px-2.5"
+      className="flex items-center justify-center gap-1"
     >
-      {DOCK_TABS.map((tab) => {
+      {visibleTabs.map((tab) => {
         const active = activeTab === tab.id;
         return (
           <button
@@ -95,7 +128,6 @@ export function BottomDockBar({
           >
             {renderDockIcon(tab.id)}
 
-            {/* Active palette accent dot */}
             {active && (
               <span
                 aria-hidden="true"
@@ -107,7 +139,6 @@ export function BottomDockBar({
               />
             )}
 
-            {/* Live status badges */}
             {!active && tab.id === "TODO" && hasIncompleteTodos && (
               <span
                 aria-hidden="true"
@@ -134,5 +165,50 @@ export function BottomDockBar({
         );
       })}
     </nav>
+  );
+
+  // Pinned mode: fixed 36px frosted bottom rail
+  if (!autoHideBottomDock) {
+    return (
+      <div className="mt-auto flex h-[36px] shrink-0 items-center justify-center border-t border-white/[0.08] bg-white/[0.025] px-2.5">
+        {dockButtons}
+      </div>
+    );
+  }
+
+  // Auto-Hide mode: subtle centered indicator pill + 28px bottom hover trigger revealing floating frosted dock
+  return (
+    <div
+      onPointerEnter={handleZoneEnter}
+      onPointerLeave={handleZoneLeave}
+      className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-[28px] items-end justify-center pb-1.5"
+    >
+      {/* Delicate centered indicator pill when dock is tucked */}
+      <span
+        aria-hidden="true"
+        style={{
+          backgroundColor: "rgba(255, 255, 255, 0.45)",
+          boxShadow: `0 0 8px ${primaryColor}55`,
+          opacity: revealed ? 0 : 0.45,
+          transition: "opacity 160ms ease",
+        }}
+        className="pointer-events-none h-[3px] w-[36px] rounded-full"
+      />
+
+      {/* Floating frosted dock overlay gliding smoothly up on hover */}
+      <div
+        style={{
+          transform: revealed ? "translateY(0px)" : "translateY(14px)",
+          opacity: revealed ? 1 : 0,
+          transition:
+            "transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 170ms ease",
+        }}
+        className={`absolute bottom-1.5 flex items-center justify-center rounded-full border border-white/15 bg-slate-950/88 px-2.5 py-1 shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-xl ${
+          revealed ? "pointer-events-auto" : "pointer-events-none"
+        }`}
+      >
+        {dockButtons}
+      </div>
+    </div>
   );
 }

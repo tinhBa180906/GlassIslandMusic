@@ -5,6 +5,7 @@ import {
   computeMediaTrackKey,
   getSourceAccentColor,
   getTriLineLyricWindow,
+  getVisibleDockTabs,
   hasTrackChanged,
 } from "./mediaSyncLogic.ts";
 
@@ -60,4 +61,13 @@ test("DOCK_TABS excludes removed SEARCH and QUEUE tabs and keeps expected order"
   assert.equal(DOCK_TABS.length, 14);
   assert.equal(getSourceAccentColor("Spotify"), "#1DB954");
   assert.equal(getSourceAccentColor("YouTube Music"), "#FF3B5C");
+});
+
+test("getVisibleDockTabs filters hidden tabs while keeping MUSIC locked visible", () => {
+  const visible = getVisibleDockTabs(["MUSIC", "WEATHER", "SHELF"]);
+  const ids = visible.map((t) => t.id);
+  assert.equal(ids.includes("MUSIC"), true);
+  assert.equal(ids.includes("WEATHER"), false);
+  assert.equal(ids.includes("SHELF"), false);
+  assert.equal(visible.length, DOCK_TABS.length - 2);
 });

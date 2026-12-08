@@ -1,5 +1,9 @@
 import { create } from "zustand";
 import {
+  DEFAULT_HUD_PREFS,
+  type HudDisplayPreferences,
+} from "../utils/hudLogic";
+import {
   SPLIT_PILL_HOLD_MS,
   type SplitActivityEvent,
   type SplitActivityPayload,
@@ -45,6 +49,43 @@ const AUTO_TUCK_STORAGE_KEY = "glassisland.ui.smart_auto_tuck.v1";
 const GHOST_CLICK_STORAGE_KEY = "glassisland.ui.ghost_click_through.v1";
 const SYNCED_LYRICS_STORAGE_KEY = "glassisland.ui.synced_lyrics.v1";
 const VISUALIZER_STORAGE_KEY = "glassisland.ui.visualizer.v1";
+const AUTO_HIDE_DOCK_STORAGE_KEY = "glassisland.ui.auto_hide_dock.v1";
+const HIDDEN_DOCK_TABS_STORAGE_KEY = "glassisland.ui.hidden_dock_tabs.v1";
+const HEADER_BATTERY_STORAGE_KEY = "glassisland.ui.header_battery.v1";
+const HUD_PREFS_STORAGE_KEY = "glassisland.ui.hud_prefs.v1";
+
+function loadStoredStringArray(key: string): IslandPanelTab[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter(
+        (x): x is IslandPanelTab => typeof x === "string" && x !== "MUSIC",
+      );
+    }
+  } catch {
+    // Ignore malformed JSON
+  }
+  return [];
+}
+
+function loadStoredHudPrefs(): HudDisplayPreferences {
+  try {
+    const raw = window.localStorage.getItem(HUD_PREFS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_HUD_PREFS };
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      return {
+        ...DEFAULT_HUD_PREFS,
+        ...(parsed as Partial<HudDisplayPreferences>),
+      };
+    }
+  } catch {
+    // Ignore malformed JSON
+  }
+  return { ...DEFAULT_HUD_PREFS };
+}
 
 function loadStoredTheme(): ThemeMode {
   try {
@@ -100,6 +141,11 @@ interface UiStoreState {
   ghostClickThrough: boolean;
   syncedLyricsEnabled: boolean;
   visualizerEnabled: boolean;
+  autoHideBottomDock: boolean;
+  hiddenDockTabs: IslandPanelTab[];
+  showHeaderBatteryPill: boolean;
+  hudPrefs: HudDisplayPreferences;
+  eyedropperActive: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
   liquidFrameReady: boolean;
@@ -121,6 +167,15 @@ interface UiStoreState {
   setGhostClickThrough: (enabled: boolean) => void;
   setSyncedLyricsEnabled: (enabled: boolean) => void;
   setVisualizerEnabled: (enabled: boolean) => void;
+  setAutoHideBottomDock: (enabled: boolean) => void;
+  toggleAutoHideBottomDock: () => void;
+  toggleDockTabVisibility: (tab: IslandPanelTab) => void;
+  setShowHeaderBatteryPill: (enabled: boolean) => void;
+  updateHudPref: <K extends keyof HudDisplayPreferences>(
+    key: K,
+    value: HudDisplayPreferences[K],
+  ) => void;
+  setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
   setLiquidFrameReady: (ready: boolean) => void;
@@ -141,6 +196,11 @@ export const useUiStore = create<UiStoreState>((set) => ({
   ghostClickThrough: loadStoredBool(GHOST_CLICK_STORAGE_KEY, true),
   syncedLyricsEnabled: loadStoredBool(SYNCED_LYRICS_STORAGE_KEY, true),
   visualizerEnabled: loadStoredBool(VISUALIZER_STORAGE_KEY, true),
+  autoHideBottomDock: loadStoredBool(AUTO_HIDE_DOCK_STORAGE_KEY, true),
+  hiddenDockTabs: loadStoredStringArray(HIDDEN_DOCK_TABS_STORAGE_KEY),
+  showHeaderBatteryPill: loadStoredBool(HEADER_BATTERY_STORAGE_KEY, true),
+  hudPrefs: loadStoredHudPrefs(),
+  eyedropperActive: false,
   isSearchFocused: false,
   ecoModeActive: false,
   liquidFrameReady: false,
@@ -232,6 +292,45 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ visualizerEnabled });
   },
 
+  setAutoHideBottomDock: (autoHideBottomDock) => {
+    persistStorage(AUTO_HIDE_DOCK_STORAGE_KEY, String(autoHideBottomDock));
+    set({ autoHideBottomDock });
+  },
+
+  toggleAutoHideBottomDock: () =>
+    set((state) => {
+      const next = !state.autoHideBottomDock;
+      persistStorage(AUTO_HIDE_DOCK_STORAGE_KEY, String(next));
+      return { autoHideBottomDock: next };
+    }),
+
+  toggleDockTabVisibility: (tab) =>
+    set((state) => {
+      if (tab === "MUSIC") {
+        return state;
+      }
+      const exists = state.hiddenDockTabs.includes(tab);
+      const next = exists
+        ? state.hiddenDockTabs.filter((t) => t !== tab)
+        : [...state.hiddenDockTabs, tab];
+      persistStorage(HIDDEN_DOCK_TABS_STORAGE_KEY, JSON.stringify(next));
+      return { hiddenDockTabs: next };
+    }),
+
+  setShowHeaderBatteryPill: (showHeaderBatteryPill) => {
+    persistStorage(HEADER_BATTERY_STORAGE_KEY, String(showHeaderBatteryPill));
+    set({ showHeaderBatteryPill });
+  },
+
+  updateHudPref: (key, value) =>
+    set((state) => {
+      const next: HudDisplayPreferences = { ...state.hudPrefs, [key]: value };
+      persistStorage(HUD_PREFS_STORAGE_KEY, JSON.stringify(next));
+      return { hudPrefs: next };
+    }),
+
+  setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
+
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
   setEcoModeActive: (ecoModeActive) =>
     set((state) => ({
@@ -317,6 +416,22 @@ if (typeof window !== "undefined") {
         break;
       case VISUALIZER_STORAGE_KEY:
         useUiStore.setState({ visualizerEnabled: event.newValue !== "false" });
+        break;
+      case AUTO_HIDE_DOCK_STORAGE_KEY:
+        useUiStore.setState({ autoHideBottomDock: event.newValue !== "false" });
+        break;
+      case HIDDEN_DOCK_TABS_STORAGE_KEY:
+        useUiStore.setState({
+          hiddenDockTabs: loadStoredStringArray(HIDDEN_DOCK_TABS_STORAGE_KEY),
+        });
+        break;
+      case HEADER_BATTERY_STORAGE_KEY:
+        useUiStore.setState({
+          showHeaderBatteryPill: event.newValue !== "false",
+        });
+        break;
+      case HUD_PREFS_STORAGE_KEY:
+        useUiStore.setState({ hudPrefs: loadStoredHudPrefs() });
         break;
     }
   });

@@ -93,7 +93,7 @@ export function ExpandedView({
         : "Repeat Off";
 
   return (
-    <div className="flex h-full w-full flex-col">
+    <div className="relative flex h-full w-full flex-col">
       {/* Top Status Header Strip */}
       <TopStatusHeader
         activeTab="MUSIC"
