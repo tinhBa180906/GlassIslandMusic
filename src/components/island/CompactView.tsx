@@ -71,7 +71,7 @@ export function CompactView({
   onOpenTimer,
 }: CompactViewProps) {
   const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
-  const hasTrack = media.has_session && Boolean(media.title.trim());
+  const hasTrack = media.has_active_session && Boolean(media.title.trim());
   const sourceColor = getSourceAccentColor(media.source_name);
   const showingLyricTicker = Boolean(
     liveLyricLine && isPlaying && !systemNotice,

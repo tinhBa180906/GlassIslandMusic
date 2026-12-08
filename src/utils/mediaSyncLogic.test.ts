@@ -73,19 +73,22 @@ test("getVisibleDockTabs filters hidden tabs while keeping MUSIC locked visible"
   assert.equal(visible.length, DOCK_TABS.length - 2);
 });
 
-test("mergeMediaStatePreservingArtwork preserves valid artwork on same-track partial updates and clears on track change", () => {
+test("mergeMediaStatePreservingArtwork preserves valid artwork on same-track partial updates and clears on track change or source close", () => {
   const prev: {
+    has_active_session: boolean;
     track_key: string;
     title: string;
     artwork_data_url: string | null;
   } = {
+    has_active_session: true,
     track_key: "blinding lights|the weeknd|after hours",
     title: "Blinding Lights",
     artwork_data_url: "data:image/jpeg;base64,VALID_ART",
   };
 
-  // Same track with null/empty artwork preserves previous valid artwork
+  // Same active track with null/empty artwork preserves previous valid artwork
   const partialSameTrack = mergeMediaStatePreservingArtwork(prev, {
+    has_active_session: true,
     track_key: "blinding lights|the weeknd|after hours",
     title: "Blinding Lights",
     artwork_data_url: null,
@@ -95,8 +98,29 @@ test("mergeMediaStatePreservingArtwork preserves valid artwork on same-track par
     "data:image/jpeg;base64,VALID_ART",
   );
 
+  // Source closed (`has_active_session === false`) strictly CLEARS artwork & track metadata
+  const sourceClosed = mergeMediaStatePreservingArtwork(prev, {
+    has_active_session: false,
+    track_key: "",
+    title: "",
+    artwork_data_url: null,
+  });
+  assert.equal(sourceClosed.has_active_session, false);
+  assert.equal(sourceClosed.title, "");
+  assert.equal(sourceClosed.artwork_data_url, null);
+
+  // Even if a closed event carries a same track_key, `has_active_session === false` still clears artwork
+  const closedWithStaleKey = mergeMediaStatePreservingArtwork(prev, {
+    has_active_session: false,
+    track_key: "blinding lights|the weeknd|after hours",
+    title: "Blinding Lights",
+    artwork_data_url: "data:image/jpeg;base64,STALE_ART",
+  });
+  assert.equal(closedWithStaleKey.artwork_data_url, null);
+
   // Same track with fresh artwork replaces cleanly
   const refreshedSameTrack = mergeMediaStatePreservingArtwork(prev, {
+    has_active_session: true,
     track_key: "blinding lights|the weeknd|after hours",
     title: "Blinding Lights",
     artwork_data_url: "data:image/png;base64,FRESH_ART",
@@ -108,6 +132,7 @@ test("mergeMediaStatePreservingArtwork preserves valid artwork on same-track par
 
   // Track change with null artwork clears stale artwork cleanly
   const nextTrackNoArt = mergeMediaStatePreservingArtwork(prev, {
+    has_active_session: true,
     track_key: "starboy|the weeknd|starboy",
     title: "Starboy",
     artwork_data_url: null,
@@ -116,6 +141,7 @@ test("mergeMediaStatePreservingArtwork preserves valid artwork on same-track par
 
   // Track change with new artwork applies new artwork
   const nextTrackWithArt = mergeMediaStatePreservingArtwork(prev, {
+    has_active_session: true,
     track_key: "starboy|the weeknd|starboy",
     title: "Starboy",
     artwork_data_url: "data:image/webp;base64,STARBOY_ART",

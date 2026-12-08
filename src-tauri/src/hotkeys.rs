@@ -14,9 +14,10 @@ use tracing::{debug, info, warn};
 
 use crate::commands::window::toggle_user_island_visibility;
 use crate::core::{
-    CoreError, EventSeverity, HotkeyBinding, IslandSystemEvent, PlaybackAction, SystemEventType,
+    CoreError, EventSeverity, HotkeyBinding, IslandSystemEvent, SystemEventType,
     EVENT_ISLAND_SYSTEM,
 };
+use crate::platform::windows::media_session::MediaCommand;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{hwnd_from_raw, set_window_visible_no_activate};
 use crate::storage::repositories::settings::SettingsRepository;
@@ -397,16 +398,10 @@ pub fn handle_global_shortcut_event(app: &AppHandle, shortcut: &Shortcut, state:
             );
         }
         "NEXT" => {
-            let orch = std::sync::Arc::clone(&app_state.orchestrator);
-            tauri::async_runtime::spawn(async move {
-                let _ = orch.control(PlaybackAction::Next, None, None).await;
-            });
+            app_state.system_media.send_command(MediaCommand::Next);
         }
         "PREV" => {
-            let orch = std::sync::Arc::clone(&app_state.orchestrator);
-            tauri::async_runtime::spawn(async move {
-                let _ = orch.control(PlaybackAction::Prev, None, None).await;
-            });
+            app_state.system_media.send_command(MediaCommand::Prev);
         }
         "TOGGLE_ISLAND" => {
             let should_be_visible = toggle_user_island_visibility(&app_state.runtime_flags);

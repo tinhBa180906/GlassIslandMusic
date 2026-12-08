@@ -97,6 +97,7 @@ export function DynamicIsland() {
   const prevTrack = useMediaStore((s) => s.prevTrack);
   const nextTrack = useMediaStore((s) => s.nextTrack);
   const seekMedia = useMediaStore((s) => s.seek);
+  const seekRelativeMedia = useMediaStore((s) => s.seekRelative);
   const toggleShuffle = useMediaStore((s) => s.toggleShuffle);
   const cycleRepeat = useMediaStore((s) => s.cycleRepeat);
 
@@ -182,20 +183,23 @@ export function DynamicIsland() {
           }
         : null;
 
-  const isPlaying = media.is_playing;
-  const palette = useDynamicTrackPalette(media.artwork_data_url);
+  const hasActiveMedia = media.has_active_session && Boolean(media.title.trim());
+  const isPlaying = hasActiveMedia && media.is_playing;
+  const palette = useDynamicTrackPalette(
+    hasActiveMedia ? media.artwork_data_url : null,
+  );
   const clock = useLiveClock();
   const liveLyrics = useLiveLyrics({
-    trackKey: media.track_key,
-    title: media.title,
-    artist: media.artist,
-    album: media.album,
+    trackKey: hasActiveMedia ? media.track_key : "",
+    title: hasActiveMedia ? media.title : "",
+    artist: hasActiveMedia ? media.artist : "",
+    album: hasActiveMedia ? media.album : "",
     positionMs: media.position_ms,
     durationMs: media.duration_ms,
     isPlaying,
     enabled:
       syncedLyricsEnabled &&
-      media.has_session &&
+      hasActiveMedia &&
       (islandState === "COMPACT" || islandState === "EXPANDED"),
   });
 
@@ -578,6 +582,10 @@ export function DynamicIsland() {
     void seekMedia(positionMs);
   };
 
+  const handleSeekRelativeMs = (deltaMs: number) => {
+    void seekRelativeMedia(deltaMs);
+  };
+
   const handleToggleShuffle = () => {
     void toggleShuffle();
   };
@@ -739,6 +747,7 @@ export function DynamicIsland() {
                 onPrev={handlePrev}
                 onNext={handleNext}
                 onSeekMs={handleSeekMs}
+                onSeekRelativeMs={handleSeekRelativeMs}
                 onToggleShuffle={handleToggleShuffle}
                 onCycleRepeat={handleCycleRepeat}
                 onSelectTab={handleSelectDockTab}

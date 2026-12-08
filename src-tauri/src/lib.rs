@@ -37,8 +37,6 @@ use crate::platform::windows::media_session::SystemMediaService;
 use crate::platform::windows::power::spawn_power_session_watcher;
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
-use crate::platform::windows::smtc::spawn_smtc_bridge;
-#[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
     configure_island_window_for_monitor, configure_settings_window_chrome, hwnd_from_raw,
 };
@@ -106,24 +104,13 @@ pub fn run() {
             }
 
             let shutdown_token = CancellationToken::new();
-            let (audio_evt_tx, audio_evt_rx) = std::sync::mpsc::channel();
-            let audio_engine = match AudioEngine::new(
+            // Strictly display-only & OS GSMTC remote controller: keep internal audio engine headless
+            // with zero hardware playback streams or background internal playback loops.
+            let audio_engine = Arc::new(AudioEngine::new_headless(
+                48_000,
                 shutdown_token.clone(),
-                Some(audio_evt_tx.clone()),
-            ) {
-                Ok(engine) => Arc::new(engine),
-                Err(err) => {
-                    warn!(
-                        error = %err,
-                        "Hardware audio output unavailable; falling back to headless AudioEngine"
-                    );
-                    Arc::new(AudioEngine::new_headless(
-                        48_000,
-                        shutdown_token.clone(),
-                        Some(audio_evt_tx),
-                    )?)
-                }
-            };
+                None,
+            )?);
 
             let fft_analyzer = Arc::new(FftAnalyzer::default());
             if let Err(err) = audio_engine
@@ -152,10 +139,7 @@ pub fn run() {
                 Arc::clone(&vault),
             ));
             let sc_provider = Arc::new(SoundCloudProvider::new(http_client.clone(), ytdlp));
-            let cross_matcher = Arc::new(CrossMatcher::new(
-                Arc::clone(&db),
-                ytm_provider.clone(),
-            ));
+            let cross_matcher = Arc::new(CrossMatcher::new(Arc::clone(&db), ytm_provider.clone()));
             let spotify_api = Arc::new(SpotifyApiClient::new(
                 http_client.clone(),
                 Arc::clone(&accounts),
@@ -187,17 +171,15 @@ pub fn run() {
             )?;
             orchestrator.set_cross_matcher(cross_matcher);
 
-            let tokio_handle = tauri::async_runtime::handle().inner().clone();
-            orchestrator.start_background_loops(audio_evt_rx, tokio_handle.clone());
-
             let island_bounds = Arc::new(AtomicIslandBounds::default());
             let runtime_flags = Arc::new(PlatformRuntimeFlags::new());
-            let fullscreen_hide = crate::storage::repositories::settings::SettingsRepository::new(&db)
-                .get_by_key("fullscreen_hide")
-                .ok()
-                .flatten()
-                .map(|s| !s.value.trim().eq_ignore_ascii_case("false"))
-                .unwrap_or(true);
+            let fullscreen_hide =
+                crate::storage::repositories::settings::SettingsRepository::new(&db)
+                    .get_by_key("fullscreen_hide")
+                    .ok()
+                    .flatten()
+                    .map(|s| !s.value.trim().eq_ignore_ascii_case("false"))
+                    .unwrap_or(true);
             runtime_flags.set_fullscreen_hide_enabled(fullscreen_hide);
             let glass_mode = Arc::new(RwLock::new(prefs.glass_mode));
             let hotkeys = Arc::new(HotkeyManager::new());
@@ -313,17 +295,6 @@ pub fn run() {
                         ) {
                             error!(error = %err, "Failed to start power/session watcher");
                         }
-                        if let Err(err) = spawn_smtc_bridge(
-                            hwnd_raw,
-                            Arc::clone(&state.orchestrator),
-                            tokio_handle.clone(),
-                            state.shutdown_token.clone(),
-                        ) {
-                            warn!(
-                                error = %err,
-                                "Windows SMTC unavailable; continuing without hardware media key bridge"
-                            );
-                        }
                     }
                     Err(err) => {
                         error!(error = %err, "Failed to acquire island HWND during setup");
@@ -371,6 +342,7 @@ pub fn run() {
             commands::media::media_next_track,
             commands::media::media_prev_track,
             commands::media::media_seek,
+            commands::media::media_seek_relative,
             commands::media::media_toggle_shuffle,
             commands::media::media_cycle_repeat,
             commands::auth::auth_connect_provider,

@@ -6,6 +6,7 @@ import {
   mediaNextTrack,
   mediaPrevTrack,
   mediaSeek,
+  mediaSeekRelative,
   mediaTogglePlayPause,
   mediaToggleShuffle,
   type SystemMediaState,
@@ -20,6 +21,7 @@ interface MediaStoreState {
   nextTrack: () => Promise<void>;
   prevTrack: () => Promise<void>;
   seek: (positionMs: number) => Promise<void>;
+  seekRelative: (deltaMs: number) => Promise<void>;
   toggleShuffle: () => Promise<void>;
   cycleRepeat: () => Promise<void>;
 }
@@ -44,9 +46,13 @@ export const useMediaStore = create<MediaStoreState>((set) => ({
     })),
 
   togglePlayPause: async () => {
-    set((state) => ({
-      media: { ...state.media, is_playing: !state.media.is_playing },
-    }));
+    set((state) =>
+      state.media.has_active_session
+        ? {
+            media: { ...state.media, is_playing: !state.media.is_playing },
+          }
+        : state,
+    );
     try {
       await mediaTogglePlayPause();
     } catch {
@@ -80,6 +86,33 @@ export const useMediaStore = create<MediaStoreState>((set) => ({
     }));
     try {
       await mediaSeek(positionMs);
+    } catch {
+      // Ignore in browser preview
+    }
+  },
+
+  seekRelative: async (deltaMs) => {
+    set((state) => {
+      const min = state.media.min_seek_ms;
+      const max =
+        state.media.max_seek_ms > 0
+          ? state.media.max_seek_ms
+          : state.media.duration_ms;
+      const upper = Math.max(min, max);
+      const nextPos = Math.max(
+        min,
+        Math.min(upper, Math.round(state.media.position_ms + deltaMs)),
+      );
+      return {
+        media: {
+          ...state.media,
+          position_ms: nextPos,
+          last_updated_ms: Date.now(),
+        },
+      };
+    });
+    try {
+      await mediaSeekRelative(deltaMs);
     } catch {
       // Ignore in browser preview
     }

@@ -7,6 +7,8 @@ import {
   Play,
   Repeat,
   Repeat1,
+  RotateCcw,
+  RotateCw,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -45,6 +47,7 @@ interface ExpandedViewProps {
   onPrev: () => void;
   onNext: () => void;
   onSeekMs: (positionMs: number) => void;
+  onSeekRelativeMs: (deltaMs: number) => void;
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
   onSelectTab: (panel: IslandPanelTab) => void;
@@ -79,6 +82,7 @@ export function ExpandedView({
   onPrev,
   onNext,
   onSeekMs,
+  onSeekRelativeMs,
   onToggleShuffle,
   onCycleRepeat,
   onSelectTab,
@@ -86,18 +90,38 @@ export function ExpandedView({
   onCollapse,
 }: ExpandedViewProps) {
   const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
-  const isPlaying = media.is_playing;
-  const hasTrack = media.has_session && Boolean(media.title.trim());
+  const hasTrack = media.has_active_session && Boolean(media.title.trim());
+  const isPlaying = hasTrack && media.is_playing;
+  const normalizedRepeat = media.repeat_mode.toLowerCase();
+  const isShuffleActive = media.is_shuffle_active ?? media.shuffle_active;
+  const canSeek = hasTrack && media.can_seek;
+  const canPrev = hasTrack && media.can_prev;
+  const canNext = hasTrack && media.can_next;
+  const canShuffle = hasTrack && media.can_shuffle;
 
   const [lyricsTooltipOpen, setLyricsTooltipOpen] = useState(false);
+  const [hoveredControl, setHoveredControl] = useState<string | null>(null);
   const isLight = themeMode === "light";
 
+  const tooltipClass = `pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 rounded-full border px-2 py-0.5 text-[9.5px] font-medium whitespace-nowrap shadow-md backdrop-blur-md ${
+    isLight
+      ? "border-black/10 bg-white/92 text-slate-900"
+      : "border-white/14 bg-slate-950/90 text-white/92"
+  }`;
+
   const repeatLabel =
-    media.repeat_mode === "ONE"
-      ? "Repeat One"
-      : media.repeat_mode === "ALL"
+    normalizedRepeat === "one"
+      ? "Repeat Track"
+      : normalizedRepeat === "all"
         ? "Repeat All"
         : "Repeat Off";
+
+  const shuffleLabel =
+    hasTrack && !canShuffle
+      ? "Not supported by this app"
+      : isShuffleActive
+        ? "Shuffle On"
+        : "Shuffle Off";
 
   const lyricsToggleButton = (
     <div className="relative shrink-0">
@@ -144,34 +168,76 @@ export function ExpandedView({
   );
 
   const transportControls = (
-    <div className="flex items-center justify-between gap-1">
-      <button
-        type="button"
-        onClick={onToggleShuffle}
-        disabled={!hasTrack}
-        title={media.shuffle_active ? "Shuffle On" : "Shuffle Off"}
-        aria-label="Toggle shuffle"
-        className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/15 disabled:cursor-default disabled:opacity-35 ${
-          media.shuffle_active ? "text-sky-300" : "text-white/60"
-        }`}
+    <div className="flex items-center justify-between gap-0.5">
+      {/* Shuffle */}
+      <div
+        className="relative"
+        onPointerEnter={() => setHoveredControl("shuffle")}
+        onPointerLeave={() => setHoveredControl((p) => (p === "shuffle" ? null : p))}
       >
-        <Shuffle className="h-3 w-3" strokeWidth={1.85} />
-      </button>
+        <button
+          type="button"
+          onClick={onToggleShuffle}
+          disabled={!canShuffle}
+          aria-label={shuffleLabel}
+          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/15 disabled:cursor-default disabled:opacity-30 ${
+            isShuffleActive && canShuffle ? "text-sky-300" : "text-white/60"
+          }`}
+        >
+          <Shuffle className="h-3 w-3" strokeWidth={1.85} />
+        </button>
+        {hoveredControl === "shuffle" && hasTrack && (
+          <span role="tooltip" className={tooltipClass}>
+            {shuffleLabel}
+          </span>
+        )}
+      </div>
 
-      <div className="flex items-center gap-1.5">
+      {/* Center Transport Cluster: Prev · -10s · Play/Pause · +10s · Next */}
+      <div className="flex items-center gap-0.5">
         <button
           type="button"
           onClick={onPrev}
+          disabled={!canPrev}
           aria-label="Previous track"
-          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 active:scale-90"
+          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 active:scale-90 disabled:cursor-default disabled:opacity-30"
         >
           <SkipBack className="h-3.5 w-3.5 fill-current" strokeWidth={1.6} />
         </button>
+
+        <div
+          className="relative"
+          onPointerEnter={() => setHoveredControl("back10")}
+          onPointerLeave={() => setHoveredControl((p) => (p === "back10" ? null : p))}
+        >
+          <button
+            type="button"
+            onClick={() => onSeekRelativeMs(-10_000)}
+            disabled={!canSeek}
+            aria-label="Back 10s"
+            className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90 disabled:cursor-default disabled:opacity-30"
+          >
+            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute text-[6.5px] font-bold leading-none"
+            >
+              10
+            </span>
+          </button>
+          {hoveredControl === "back10" && canSeek && (
+            <span role="tooltip" className={tooltipClass}>
+              Back 10s
+            </span>
+          )}
+        </div>
+
         <button
           type="button"
           onClick={onTogglePlay}
+          disabled={!hasTrack}
           aria-label={isPlaying ? "Pause" : "Play"}
-          className="island-play-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)] transition-transform duration-150 hover:scale-105 active:scale-90"
+          className="island-play-btn mx-0.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)] transition-transform duration-150 hover:scale-105 active:scale-90 disabled:cursor-default disabled:opacity-35 disabled:hover:scale-100"
         >
           {isPlaying ? (
             <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={1.8} />
@@ -179,32 +245,72 @@ export function ExpandedView({
             <Play className="ml-0.5 h-3.5 w-3.5 fill-current" strokeWidth={1.8} />
           )}
         </button>
+
+        <div
+          className="relative"
+          onPointerEnter={() => setHoveredControl("fwd10")}
+          onPointerLeave={() => setHoveredControl((p) => (p === "fwd10" ? null : p))}
+        >
+          <button
+            type="button"
+            onClick={() => onSeekRelativeMs(10_000)}
+            disabled={!canSeek}
+            aria-label="Forward 10s"
+            className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90 disabled:cursor-default disabled:opacity-30"
+          >
+            <RotateCw className="h-3.5 w-3.5" strokeWidth={1.8} />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute text-[6.5px] font-bold leading-none"
+            >
+              10
+            </span>
+          </button>
+          {hoveredControl === "fwd10" && canSeek && (
+            <span role="tooltip" className={tooltipClass}>
+              Forward 10s
+            </span>
+          )}
+        </div>
+
         <button
           type="button"
           onClick={onNext}
+          disabled={!canNext}
           aria-label="Next track"
-          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 active:scale-90"
+          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 active:scale-90 disabled:cursor-default disabled:opacity-30"
         >
           <SkipForward className="h-3.5 w-3.5 fill-current" strokeWidth={1.6} />
         </button>
       </div>
 
-      <button
-        type="button"
-        onClick={onCycleRepeat}
-        disabled={!hasTrack}
-        title={repeatLabel}
-        aria-label={repeatLabel}
-        className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/15 disabled:cursor-default disabled:opacity-35 ${
-          media.repeat_mode !== "OFF" ? "text-sky-300" : "text-white/60"
-        }`}
+      {/* Repeat (Native GSMTC or Browser Repeat-One Assist) */}
+      <div
+        className="relative"
+        onPointerEnter={() => setHoveredControl("repeat")}
+        onPointerLeave={() => setHoveredControl((p) => (p === "repeat" ? null : p))}
       >
-        {media.repeat_mode === "ONE" ? (
-          <Repeat1 className="h-3 w-3" strokeWidth={1.85} />
-        ) : (
-          <Repeat className="h-3 w-3" strokeWidth={1.85} />
+        <button
+          type="button"
+          onClick={onCycleRepeat}
+          disabled={!hasTrack}
+          aria-label={repeatLabel}
+          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/15 disabled:cursor-default disabled:opacity-30 ${
+            normalizedRepeat !== "off" ? "text-sky-300" : "text-white/60"
+          }`}
+        >
+          {normalizedRepeat === "one" ? (
+            <Repeat1 className="h-3 w-3" strokeWidth={1.9} />
+          ) : (
+            <Repeat className="h-3 w-3" strokeWidth={1.85} />
+          )}
+        </button>
+        {hoveredControl === "repeat" && hasTrack && (
+          <span role="tooltip" className={tooltipClass}>
+            {repeatLabel}
+          </span>
         )}
-      </button>
+      </div>
     </div>
   );
 
@@ -245,14 +351,14 @@ export function ExpandedView({
               >
                 <div className="flex items-center gap-1.5">
                   <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight text-white">
-                    {hasTrack ? media.title : "Ready to Sync"}
+                    {hasTrack ? media.title : "No media playing"}
                   </h2>
                   {lyricsToggleButton}
                 </div>
                 <p className="mt-0.5 truncate text-[11px] text-slate-200/80">
                   {hasTrack
                     ? media.artist || media.source_name
-                    : "Play Spotify, YouTube Music, or any app"}
+                    : "Play music on Spotify, YouTube, or SoundCloud"}
                 </p>
                 {hasTrack && media.album && (
                   <p className="mt-0.5 truncate text-[9.5px] text-white/50">
@@ -270,7 +376,7 @@ export function ExpandedView({
               accentColor={primaryColor}
               secondaryColor={secondaryColor}
               showRemaining
-              disabled={!hasTrack}
+              disabled={!canSeek}
               onSeekMs={onSeekMs}
             />
 
@@ -367,7 +473,7 @@ export function ExpandedView({
             >
               <div className="flex items-center gap-2">
                 <h2 className="min-w-0 flex-1 truncate text-[14.5px] font-semibold tracking-tight text-white">
-                  {hasTrack ? media.title : "Ready to Sync"}
+                  {hasTrack ? media.title : "No media playing"}
                 </h2>
                 {visualizerEnabled && (
                   <div className="shrink-0 opacity-90">
@@ -386,7 +492,7 @@ export function ExpandedView({
               <p className="mt-0.5 truncate text-[11.5px] text-slate-200/85">
                 {hasTrack
                   ? media.artist || media.source_name
-                  : "Play Spotify, YouTube Music, or any app"}
+                  : "Play music on Spotify, YouTube, or SoundCloud"}
               </p>
               {hasTrack && media.album && (
                 <p className="mt-0.5 truncate text-[10px] text-white/50">
@@ -405,7 +511,7 @@ export function ExpandedView({
             accentColor={primaryColor}
             secondaryColor={secondaryColor}
             showRemaining
-            disabled={!hasTrack}
+            disabled={!canSeek}
             onSeekMs={onSeekMs}
           />
 

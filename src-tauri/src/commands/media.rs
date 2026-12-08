@@ -38,6 +38,14 @@ pub fn media_seek(position_ms: u64, state: State<'_, AppState>) -> AppResult<()>
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub fn media_seek_relative(delta_ms: i64, state: State<'_, AppState>) -> AppResult<()> {
+    state
+        .system_media
+        .send_command(MediaCommand::SeekRelative(delta_ms));
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub fn media_toggle_shuffle(state: State<'_, AppState>) -> AppResult<()> {
     state.system_media.send_command(MediaCommand::ToggleShuffle);
     Ok(())

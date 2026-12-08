@@ -13,9 +13,11 @@ use tracing::{debug, warn};
 
 pub const EVENT_MEDIA_STATE: &str = "media:state";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SystemMediaState {
     pub has_session: bool,
+    pub has_active_session: bool,
+    pub playback_status: String,
     pub track_key: String,
     pub title: String,
     pub artist: String,
@@ -23,12 +25,56 @@ pub struct SystemMediaState {
     pub is_playing: bool,
     pub position_ms: u64,
     pub duration_ms: u64,
+    pub min_seek_ms: u64,
+    pub max_seek_ms: u64,
     pub last_updated_ms: u64,
     pub source_app_id: String,
     pub source_name: String,
     pub artwork_data_url: Option<String>,
     pub shuffle_active: bool,
+    pub is_shuffle_active: bool,
     pub repeat_mode: String,
+    pub can_seek: bool,
+    pub can_next: bool,
+    pub can_prev: bool,
+    pub can_repeat: bool,
+    pub can_shuffle: bool,
+}
+
+impl Default for SystemMediaState {
+    fn default() -> Self {
+        cleared_media_state()
+    }
+}
+
+/// Returns a clean idle GSMTC snapshot used whenever no valid session exists or a source closes.
+pub fn cleared_media_state() -> SystemMediaState {
+    SystemMediaState {
+        has_session: false,
+        has_active_session: false,
+        playback_status: "STOPPED".to_owned(),
+        track_key: String::new(),
+        title: String::new(),
+        artist: String::new(),
+        album: String::new(),
+        is_playing: false,
+        position_ms: 0,
+        duration_ms: 0,
+        min_seek_ms: 0,
+        max_seek_ms: 0,
+        last_updated_ms: 0,
+        source_app_id: String::new(),
+        source_name: String::new(),
+        artwork_data_url: None,
+        shuffle_active: false,
+        is_shuffle_active: false,
+        repeat_mode: "off".to_owned(),
+        can_seek: false,
+        can_next: false,
+        can_prev: false,
+        can_repeat: false,
+        can_shuffle: false,
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -37,6 +83,7 @@ pub enum MediaCommand {
     Next,
     Prev,
     Seek(u64),
+    SeekRelative(i64),
     ToggleShuffle,
     CycleRepeat,
 }
@@ -184,6 +231,49 @@ pub fn project_timeline_position_ms(
     }
 }
 
+/// Clamps a relative seek (`current_ms + delta_ms`) cleanly into `[min_ms, max_ms]`
+/// with zero underflow or overflow.
+pub fn compute_relative_seek_target_ms(
+    current_ms: u64,
+    delta_ms: i64,
+    min_ms: u64,
+    max_ms: u64,
+) -> u64 {
+    let upper = max_ms.max(min_ms);
+    if delta_ms >= 0 {
+        current_ms
+            .saturating_add(delta_ms as u64)
+            .clamp(min_ms, upper)
+    } else {
+        current_ms
+            .saturating_sub(delta_ms.unsigned_abs())
+            .clamp(min_ms, upper)
+    }
+}
+
+/// Returns `true` when Browser Repeat-One Assist should jump back to `0ms` near track end.
+/// Requires assist ON, active playback, track duration >= 5s, within 1.1s of end, and >= 2.5s cooldown.
+pub fn should_trigger_browser_repeat_loop(
+    assist_repeat_one: bool,
+    is_playing: bool,
+    position_ms: u64,
+    duration_ms: u64,
+    ms_since_last_loop: u64,
+) -> bool {
+    assist_repeat_one
+        && is_playing
+        && duration_ms >= 5_000
+        && ms_since_last_loop >= 2_500
+        && position_ms >= duration_ms.saturating_sub(1_100)
+}
+
+/// Returns `true` when a GSMTC session is closed or stopped with no track metadata
+/// and should immediately clear the notch to its idle state.
+pub fn is_session_cleared_state(playback_status: &str, title: &str) -> bool {
+    playback_status.eq_ignore_ascii_case("CLOSED")
+        || (playback_status.eq_ignore_ascii_case("STOPPED") && title.trim().is_empty())
+}
+
 fn build_track_key(title: &str, artist: &str, album: &str) -> String {
     let t = title.trim().to_ascii_lowercase();
     let a = artist.trim().to_ascii_lowercase();
@@ -313,8 +403,47 @@ fn run_gsmtc_worker(
     let mut previous_track_art_hash: Option<u64> = None;
     let mut art_fetch_state = ArtworkFetchState::default();
     let mut prev_is_playing = false;
-    let mut last_emitted = SystemMediaState::default();
+    let mut browser_repeat_one_assist = false;
+    let mut last_browser_loop_at_ms: u64 = 0;
+    let mut last_emitted = cleared_media_state();
     let mut last_emit_at_ms: u64 = 0;
+
+    let read_projected_timeline = |session: &GlobalSystemMediaTransportControlsSession,
+                                   is_playing: bool,
+                                   now_ms: u64|
+     -> (u64, u64, u64, u64) {
+        match session.GetTimelineProperties() {
+            Ok(tl) => {
+                let raw_pos_ticks = tl.Position().map(|t| t.Duration).unwrap_or(0);
+                let end_ticks = tl.EndTime().map(|t| t.Duration).unwrap_or(0);
+                let min_seek_ticks = tl.MinSeekTime().map(|t| t.Duration).unwrap_or(0);
+                let max_seek_ticks = tl.MaxSeekTime().map(|t| t.Duration).unwrap_or(0);
+                let last_updated_ft = tl.LastUpdatedTime().map(|dt| dt.UniversalTime).unwrap_or(0);
+
+                let raw_pos_ms = (raw_pos_ticks / 10_000).max(0) as u64;
+                let dur_ms = (end_ticks / 10_000).max(0) as u64;
+                let min_seek_ms = (min_seek_ticks / 10_000).max(0) as u64;
+                let max_seek_raw = (max_seek_ticks / 10_000).max(0) as u64;
+                let max_seek_ms = if max_seek_raw > 0 {
+                    max_seek_raw
+                } else {
+                    dur_ms
+                };
+
+                // Windows FILETIME epoch offset (1601-01-01 to 1970-01-01 = 11_644_473_600s)
+                let elapsed_ms = if last_updated_ft > 0 {
+                    let now_ft = (now_ms as i64 + 11_644_473_600_000) * 10_000;
+                    ((now_ft - last_updated_ft) / 10_000).clamp(0, 600_000) as u64
+                } else {
+                    0
+                };
+
+                let proj = project_timeline_position_ms(raw_pos_ms, dur_ms, is_playing, elapsed_ms);
+                (proj, dur_ms, min_seek_ms, max_seek_ms)
+            }
+            Err(_) => (0, 0, 0, 0),
+        }
+    };
 
     let score_session = |sess: &GlobalSystemMediaTransportControlsSession| -> u8 {
         let is_playing = sess
@@ -400,9 +529,11 @@ fn run_gsmtc_worker(
                 .and_then(|op| op.join().ok());
         }
 
-        // Wait up to 350ms for a control command, then poll GSMTC state
-        match cmd_rx.recv_timeout(Duration::from_millis(350)) {
+        // Wait up to 250ms for a control command, then poll GSMTC state
+        let mut command_executed = false;
+        match cmd_rx.recv_timeout(Duration::from_millis(250)) {
             Ok(cmd) => {
+                command_executed = true;
                 if let Some(mgr) = &manager {
                     if let Some(session) = pick_active_session(mgr) {
                         match cmd {
@@ -421,30 +552,80 @@ fn run_gsmtc_worker(
                                     .TryChangePlaybackPositionAsync(ticks)
                                     .and_then(|op| op.join());
                             }
-                            MediaCommand::ToggleShuffle => {
-                                let current = session
+                            MediaCommand::SeekRelative(delta_ms) => {
+                                let is_playing_now = session
                                     .GetPlaybackInfo()
-                                    .and_then(|i| i.IsShuffleActive())
-                                    .and_then(|r| r.GetBoolean())
+                                    .and_then(|i| i.PlaybackStatus())
+                                    .map(|st| {
+                                        st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
+                                    })
                                     .unwrap_or(false);
-                                let _ = session
-                                    .TryChangeShuffleActiveAsync(!current)
-                                    .and_then(|op| op.join());
+                                let (cur_ms, dur_ms, min_ms, max_ms) = read_projected_timeline(
+                                    &session,
+                                    is_playing_now,
+                                    now_unix_ms(),
+                                );
+                                let upper_ms = if max_ms > 0 { max_ms } else { dur_ms };
+                                let target_ms = compute_relative_seek_target_ms(
+                                    cur_ms, delta_ms, min_ms, upper_ms,
+                                );
+                                let ticks = (target_ms as i64).saturating_mul(10_000);
+                                let seek_ok = session
+                                    .TryChangePlaybackPositionAsync(ticks)
+                                    .and_then(|op| op.join())
+                                    .unwrap_or(false);
+                                if !seek_ok {
+                                    if delta_ms < 0 {
+                                        let _ = session.TryRewindAsync().and_then(|op| op.join());
+                                    } else {
+                                        let _ =
+                                            session.TryFastForwardAsync().and_then(|op| op.join());
+                                    }
+                                }
+                            }
+                            MediaCommand::ToggleShuffle => {
+                                if let Ok(info) = session.GetPlaybackInfo() {
+                                    let can_shuffle = info
+                                        .Controls()
+                                        .and_then(|c| c.IsShuffleEnabled())
+                                        .unwrap_or(false);
+                                    if can_shuffle {
+                                        let current = info
+                                            .IsShuffleActive()
+                                            .and_then(|r| r.GetBoolean())
+                                            .unwrap_or(false);
+                                        let _ = session
+                                            .TryChangeShuffleActiveAsync(!current)
+                                            .and_then(|op| op.join());
+                                    }
+                                }
                             }
                             MediaCommand::CycleRepeat => {
-                                let current = session
-                                    .GetPlaybackInfo()
-                                    .and_then(|i| i.AutoRepeatMode())
-                                    .and_then(|r| r.GetInt32())
-                                    .unwrap_or(0);
-                                let next = match current {
-                                    0 => MediaPlaybackAutoRepeatMode::List,
-                                    2 => MediaPlaybackAutoRepeatMode::Track,
-                                    _ => MediaPlaybackAutoRepeatMode::None,
-                                };
-                                let _ = session
-                                    .TryChangeAutoRepeatModeAsync(next)
-                                    .and_then(|op| op.join());
+                                if let Ok(info) = session.GetPlaybackInfo() {
+                                    let can_repeat = info
+                                        .Controls()
+                                        .and_then(|c| c.IsRepeatEnabled())
+                                        .unwrap_or(false);
+                                    if can_repeat {
+                                        browser_repeat_one_assist = false;
+                                        let current = info
+                                            .AutoRepeatMode()
+                                            .and_then(|r| r.GetInt32())
+                                            .unwrap_or(0);
+                                        // Cycle None (0) -> List (2) -> Track (1) -> None (0)
+                                        let next = match current {
+                                            0 => MediaPlaybackAutoRepeatMode::List,
+                                            2 => MediaPlaybackAutoRepeatMode::Track,
+                                            _ => MediaPlaybackAutoRepeatMode::None,
+                                        };
+                                        let _ = session
+                                            .TryChangeAutoRepeatModeAsync(next)
+                                            .and_then(|op| op.join());
+                                    } else {
+                                        // Browser / web source without native GSMTC repeat: toggle Repeat-One Assist
+                                        browser_repeat_one_assist = !browser_repeat_one_assist;
+                                    }
+                                }
                             }
                         }
                     }
@@ -452,6 +633,10 @@ fn run_gsmtc_worker(
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
+        }
+
+        if command_executed {
+            std::thread::sleep(Duration::from_millis(60));
         }
 
         if cancel.is_cancelled() {
@@ -467,14 +652,36 @@ fn run_gsmtc_worker(
                     .unwrap_or_default();
                 let source_name = normalize_media_source_name(&source_app_id);
 
-                let (is_playing, shuffle_active, repeat_mode) = match session.GetPlaybackInfo() {
+                let (
+                    is_playing,
+                    playback_status,
+                    shuffle_active,
+                    native_repeat_mode,
+                    can_seek,
+                    can_next,
+                    can_prev,
+                    can_repeat,
+                    can_shuffle,
+                ) = match session.GetPlaybackInfo() {
                     Ok(info) => {
-                        let playing = info
-                            .PlaybackStatus()
-                            .map(|st| {
-                                st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
-                            })
-                            .unwrap_or(false);
+                        let status_enum = info.PlaybackStatus().ok();
+                        let playing = status_enum
+                            == Some(
+                                GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing,
+                            );
+                        let status_str = match status_enum {
+                            Some(
+                                GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing,
+                            ) => "PLAYING",
+                            Some(
+                                GlobalSystemMediaTransportControlsSessionPlaybackStatus::Paused,
+                            ) => "PAUSED",
+                            Some(
+                                GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed,
+                            ) => "CLOSED",
+                            _ => "STOPPED",
+                        }
+                        .to_owned();
                         let shuffle = info
                             .IsShuffleActive()
                             .and_then(|r| r.GetBoolean())
@@ -484,13 +691,36 @@ fn run_gsmtc_worker(
                             .and_then(|r| r.GetInt32())
                             .unwrap_or(0)
                         {
-                            1 => "ONE".to_owned(),
-                            2 => "ALL".to_owned(),
-                            _ => "OFF".to_owned(),
+                            1 => "one".to_owned(),
+                            2 => "all".to_owned(),
+                            _ => "off".to_owned(),
                         };
-                        (playing, shuffle, repeat)
+                        let (c_seek, c_next, c_prev, c_repeat, c_shuffle) = match info.Controls() {
+                            Ok(ctrl) => (
+                                ctrl.IsPlaybackPositionEnabled().unwrap_or(false),
+                                ctrl.IsNextEnabled().unwrap_or(false),
+                                ctrl.IsPreviousEnabled().unwrap_or(false),
+                                ctrl.IsRepeatEnabled().unwrap_or(false),
+                                ctrl.IsShuffleEnabled().unwrap_or(false),
+                            ),
+                            Err(_) => (false, false, false, false, false),
+                        };
+                        (
+                            playing, status_str, shuffle, repeat, c_seek, c_next, c_prev, c_repeat,
+                            c_shuffle,
+                        )
                     }
-                    Err(_) => (false, false, "OFF".to_owned()),
+                    Err(_) => (
+                        false,
+                        "STOPPED".to_owned(),
+                        false,
+                        "off".to_owned(),
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                    ),
                 };
 
                 let media_props = session
@@ -517,134 +747,166 @@ fn run_gsmtc_worker(
                     })
                     .unwrap_or_default();
 
-                let track_key = build_track_key(&title, &artist, &album);
-                let resumed_playback = !prev_is_playing && is_playing;
-                prev_is_playing = is_playing;
-
-                // Artwork cache with bounded async retries (never permanently caching `None`)
-                // and stale previous-track thumbnail verification.
-                if track_key.is_empty() {
+                // Strictly clear state & caches when session is closed or stopped with empty metadata
+                if is_session_cleared_state(&playback_status, &title) {
                     cached_art_key.clear();
                     cached_art_url = None;
                     cached_art_hash = None;
                     art_fetch_state = ArtworkFetchState::default();
-                } else if track_key != cached_art_key {
-                    previous_track_art_hash = cached_art_hash;
-                    cached_art_key = track_key.clone();
-                    cached_art_url = None;
-                    cached_art_hash = None;
-                    art_fetch_state = ArtworkFetchState {
-                        has_artwork: false,
-                        missing_retry_count: 0,
-                        last_attempt_ms: now_ms,
-                        track_changed_at_ms: now_ms,
-                        stale_matches_previous: false,
-                        stale_recheck_count: 0,
-                    };
+                    browser_repeat_one_assist = false;
+                    prev_is_playing = false;
+                    cleared_media_state()
+                } else {
+                    let track_key = build_track_key(&title, &artist, &album);
+                    let resumed_playback = !prev_is_playing && is_playing;
+                    prev_is_playing = is_playing;
 
-                    if let Some((url, hash)) =
-                        media_props.as_ref().and_then(read_thumbnail_from_props)
-                    {
-                        let matches_prev = previous_track_art_hash == Some(hash);
-                        cached_art_url = Some(url);
-                        cached_art_hash = Some(hash);
-                        art_fetch_state.has_artwork = true;
-                        art_fetch_state.stale_matches_previous = matches_prev;
-                    } else {
-                        art_fetch_state.missing_retry_count = 1;
-                    }
-                } else if should_retry_artwork_fetch(&art_fetch_state, now_ms, resumed_playback) {
-                    let was_stale_recheck = art_fetch_state.has_artwork;
-                    art_fetch_state.last_attempt_ms = now_ms;
-                    if was_stale_recheck {
-                        art_fetch_state.stale_recheck_count =
-                            art_fetch_state.stale_recheck_count.saturating_add(1);
-                    } else {
-                        art_fetch_state.missing_retry_count =
-                            art_fetch_state.missing_retry_count.saturating_add(1);
-                    }
-
-                    if let Some((url, hash)) =
-                        media_props.as_ref().and_then(read_thumbnail_from_props)
-                    {
-                        let matches_prev = previous_track_art_hash == Some(hash);
-                        if !was_stale_recheck || cached_art_hash != Some(hash) {
-                            cached_art_url = Some(url);
-                            cached_art_hash = Some(hash);
-                        }
-                        art_fetch_state.has_artwork = true;
-                        art_fetch_state.stale_matches_previous = matches_prev;
-                    }
-                    // Never overwrite existing valid `cached_art_url` with `None` on transient COM errors.
-                }
-
-                let (position_ms, duration_ms) = match session.GetTimelineProperties() {
-                    Ok(tl) => {
-                        let raw_pos_ticks = tl.Position().map(|t| t.Duration).unwrap_or(0);
-                        let end_ticks = tl.EndTime().map(|t| t.Duration).unwrap_or(0);
-                        let last_updated_ft =
-                            tl.LastUpdatedTime().map(|dt| dt.UniversalTime).unwrap_or(0);
-
-                        let raw_pos_ms = (raw_pos_ticks / 10_000).max(0) as u64;
-                        let dur_ms = (end_ticks / 10_000).max(0) as u64;
-
-                        // Windows FILETIME epoch offset (1601-01-01 to 1970-01-01 = 11_644_473_600s)
-                        let elapsed_ms = if last_updated_ft > 0 {
-                            let now_ft = (now_ms as i64 + 11_644_473_600_000) * 10_000;
-                            ((now_ft - last_updated_ft) / 10_000).clamp(0, 600_000) as u64
-                        } else {
-                            0
+                    // Artwork cache with bounded async retries (never permanently caching `None`)
+                    // and stale previous-track thumbnail verification.
+                    if track_key.is_empty() {
+                        cached_art_key.clear();
+                        cached_art_url = None;
+                        cached_art_hash = None;
+                        art_fetch_state = ArtworkFetchState::default();
+                    } else if track_key != cached_art_key {
+                        previous_track_art_hash = cached_art_hash;
+                        cached_art_key = track_key.clone();
+                        cached_art_url = None;
+                        cached_art_hash = None;
+                        art_fetch_state = ArtworkFetchState {
+                            has_artwork: false,
+                            missing_retry_count: 0,
+                            last_attempt_ms: now_ms,
+                            track_changed_at_ms: now_ms,
+                            stale_matches_previous: false,
+                            stale_recheck_count: 0,
                         };
 
-                        let proj = project_timeline_position_ms(
-                            raw_pos_ms, dur_ms, is_playing, elapsed_ms,
-                        );
-                        (proj, dur_ms)
-                    }
-                    Err(_) => (0, 0),
-                };
+                        if let Some((url, hash)) =
+                            media_props.as_ref().and_then(read_thumbnail_from_props)
+                        {
+                            let matches_prev = previous_track_art_hash == Some(hash);
+                            cached_art_url = Some(url);
+                            cached_art_hash = Some(hash);
+                            art_fetch_state.has_artwork = true;
+                            art_fetch_state.stale_matches_previous = matches_prev;
+                        } else {
+                            art_fetch_state.missing_retry_count = 1;
+                        }
+                    } else if should_retry_artwork_fetch(&art_fetch_state, now_ms, resumed_playback)
+                    {
+                        let was_stale_recheck = art_fetch_state.has_artwork;
+                        art_fetch_state.last_attempt_ms = now_ms;
+                        if was_stale_recheck {
+                            art_fetch_state.stale_recheck_count =
+                                art_fetch_state.stale_recheck_count.saturating_add(1);
+                        } else {
+                            art_fetch_state.missing_retry_count =
+                                art_fetch_state.missing_retry_count.saturating_add(1);
+                        }
 
-                SystemMediaState {
-                    has_session: !title.trim().is_empty() || is_playing,
-                    track_key,
-                    title,
-                    artist,
-                    album,
-                    is_playing,
-                    position_ms,
-                    duration_ms,
-                    last_updated_ms: now_ms,
-                    source_app_id,
-                    source_name,
-                    artwork_data_url: cached_art_url.clone(),
-                    shuffle_active,
-                    repeat_mode,
+                        if let Some((url, hash)) =
+                            media_props.as_ref().and_then(read_thumbnail_from_props)
+                        {
+                            let matches_prev = previous_track_art_hash == Some(hash);
+                            if !was_stale_recheck || cached_art_hash != Some(hash) {
+                                cached_art_url = Some(url);
+                                cached_art_hash = Some(hash);
+                            }
+                            art_fetch_state.has_artwork = true;
+                            art_fetch_state.stale_matches_previous = matches_prev;
+                        }
+                        // Never overwrite existing valid `cached_art_url` with `None` on transient COM errors.
+                    }
+
+                    let (position_ms, duration_ms, min_seek_ms, max_seek_ms) =
+                        read_projected_timeline(&session, is_playing, now_ms);
+
+                    if can_repeat {
+                        browser_repeat_one_assist = false;
+                    } else if should_trigger_browser_repeat_loop(
+                        browser_repeat_one_assist,
+                        is_playing,
+                        position_ms,
+                        duration_ms,
+                        now_ms.saturating_sub(last_browser_loop_at_ms),
+                    ) {
+                        let _ = session
+                            .TryChangePlaybackPositionAsync(0)
+                            .and_then(|op| op.join());
+                        last_browser_loop_at_ms = now_ms;
+                    }
+
+                    let effective_repeat_mode = if can_repeat {
+                        native_repeat_mode
+                    } else if browser_repeat_one_assist {
+                        "one".to_owned()
+                    } else {
+                        "off".to_owned()
+                    };
+
+                    let has_active = !title.trim().is_empty() || is_playing;
+
+                    SystemMediaState {
+                        has_session: has_active,
+                        has_active_session: has_active,
+                        playback_status,
+                        track_key,
+                        title,
+                        artist,
+                        album,
+                        is_playing,
+                        position_ms,
+                        duration_ms,
+                        min_seek_ms,
+                        max_seek_ms,
+                        last_updated_ms: now_ms,
+                        source_app_id,
+                        source_name,
+                        artwork_data_url: cached_art_url.clone(),
+                        shuffle_active,
+                        is_shuffle_active: shuffle_active,
+                        repeat_mode: effective_repeat_mode,
+                        can_seek: can_seek || duration_ms > 0,
+                        can_next,
+                        can_prev,
+                        can_repeat,
+                        can_shuffle,
+                    }
                 }
             } else {
                 cached_art_key.clear();
                 cached_art_url = None;
                 cached_art_hash = None;
                 art_fetch_state = ArtworkFetchState::default();
+                browser_repeat_one_assist = false;
                 prev_is_playing = false;
-                SystemMediaState::default()
+                cleared_media_state()
             }
         } else {
-            SystemMediaState::default()
+            browser_repeat_one_assist = false;
+            cleared_media_state()
         };
 
-        let metadata_changed = next_state.has_session != last_emitted.has_session
+        let metadata_changed = next_state.has_active_session != last_emitted.has_active_session
+            || next_state.playback_status != last_emitted.playback_status
             || next_state.track_key != last_emitted.track_key
             || next_state.is_playing != last_emitted.is_playing
             || next_state.source_name != last_emitted.source_name
             || next_state.artwork_data_url != last_emitted.artwork_data_url
             || next_state.duration_ms != last_emitted.duration_ms
-            || next_state.shuffle_active != last_emitted.shuffle_active
-            || next_state.repeat_mode != last_emitted.repeat_mode;
+            || next_state.is_shuffle_active != last_emitted.is_shuffle_active
+            || next_state.repeat_mode != last_emitted.repeat_mode
+            || next_state.can_seek != last_emitted.can_seek
+            || next_state.can_next != last_emitted.can_next
+            || next_state.can_prev != last_emitted.can_prev
+            || next_state.can_repeat != last_emitted.can_repeat
+            || next_state.can_shuffle != last_emitted.can_shuffle;
 
         let pos_jumped = next_state.position_ms.abs_diff(last_emitted.position_ms) >= 1200;
         let periodic_sync = next_state.is_playing && now_ms.saturating_sub(last_emit_at_ms) >= 1000;
 
-        if metadata_changed || pos_jumped || periodic_sync {
+        if command_executed || metadata_changed || pos_jumped || periodic_sync {
             if let Ok(mut guard) = latest.write() {
                 *guard = next_state.clone();
             }
@@ -806,5 +1068,80 @@ mod tests {
             ..stale0
         };
         assert!(!should_retry_artwork_fetch(&fresh, 9_000, true));
+    }
+
+    #[test]
+    fn compute_relative_seek_target_ms_clamps_safely_without_underflow_or_overflow() {
+        // Forward +10s
+        assert_eq!(
+            compute_relative_seek_target_ms(25_000, 10_000, 0, 180_000),
+            35_000
+        );
+        // Backward -10s
+        assert_eq!(
+            compute_relative_seek_target_ms(25_000, -10_000, 0, 180_000),
+            15_000
+        );
+        // Clamps at min_ms without underflow
+        assert_eq!(
+            compute_relative_seek_target_ms(4_000, -10_000, 0, 180_000),
+            0
+        );
+        assert_eq!(
+            compute_relative_seek_target_ms(12_000, -10_000, 5_000, 180_000),
+            5_000
+        );
+        // Clamps at max_ms without overflow
+        assert_eq!(
+            compute_relative_seek_target_ms(175_000, 10_000, 0, 180_000),
+            180_000
+        );
+        // Zero duration safety
+        assert_eq!(compute_relative_seek_target_ms(0, 10_000, 0, 0), 0);
+        assert_eq!(compute_relative_seek_target_ms(0, -10_000, 0, 0), 0);
+    }
+
+    #[test]
+    fn should_trigger_browser_repeat_loop_enforces_playing_end_window_and_cooldown() {
+        // Triggers near end of track when assist ON, playing, duration >= 5s, cooldown >= 2.5s
+        assert!(should_trigger_browser_repeat_loop(
+            true, true, 179_000, 180_000, 3_000
+        ));
+        // Does NOT trigger when assist OFF
+        assert!(!should_trigger_browser_repeat_loop(
+            false, true, 179_500, 180_000, 5_000
+        ));
+        // Does NOT trigger when paused
+        assert!(!should_trigger_browser_repeat_loop(
+            true, false, 179_500, 180_000, 5_000
+        ));
+        // Does NOT trigger for short tracks < 5s
+        assert!(!should_trigger_browser_repeat_loop(
+            true, true, 3_900, 4_000, 5_000
+        ));
+        // Does NOT trigger mid-track
+        assert!(!should_trigger_browser_repeat_loop(
+            true, true, 90_000, 180_000, 5_000
+        ));
+        // Does NOT trigger during 2.5s debounce cooldown
+        assert!(!should_trigger_browser_repeat_loop(
+            true, true, 179_500, 180_000, 1_200
+        ));
+    }
+
+    #[test]
+    fn is_session_cleared_state_clears_closed_or_empty_stopped_sessions() {
+        assert!(is_session_cleared_state("CLOSED", "Some Track"));
+        assert!(is_session_cleared_state("STOPPED", ""));
+        assert!(is_session_cleared_state("STOPPED", "   "));
+        assert!(!is_session_cleared_state("PAUSED", "Blinding Lights"));
+        assert!(!is_session_cleared_state("PLAYING", "Blinding Lights"));
+
+        let cleared = cleared_media_state();
+        assert!(!cleared.has_active_session);
+        assert!(!cleared.is_playing);
+        assert_eq!(cleared.playback_status, "STOPPED");
+        assert!(cleared.title.is_empty());
+        assert!(cleared.artwork_data_url.is_none());
     }
 }

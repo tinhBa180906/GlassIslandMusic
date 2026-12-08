@@ -109,17 +109,33 @@ export function hasTrackChanged(prevKey: string, nextKey: string): boolean {
 export interface MediaArtworkStateLike {
   track_key: string;
   artwork_data_url: string | null;
+  has_active_session?: boolean;
+  title?: string;
 }
 
 /**
  * Merges incoming GSMTC media state while preserving valid cached artwork
- * whenever a partial/transient update arrives for the **same** track without artwork.
- * On track changes, clears or replaces artwork cleanly without retaining stale art.
+ * whenever a partial/transient update arrives for the **same** active track without artwork.
+ * When `next.has_active_session === false` (source closed) or track changes, strictly
+ * clears/replaces artwork cleanly without retaining stale art.
  */
 export function mergeMediaStatePreservingArtwork<T extends MediaArtworkStateLike>(
   prev: T,
   next: T,
 ): T {
+  if (next.has_active_session === false) {
+    return {
+      ...next,
+      artwork_data_url: null,
+    };
+  }
+  if (typeof next.title === "string" && next.title.trim() === "") {
+    return {
+      ...next,
+      artwork_data_url: null,
+    };
+  }
+
   const prevKey = prev.track_key.trim();
   const nextKey = next.track_key.trim();
   const nextArt = next.artwork_data_url?.trim() ?? "";
