@@ -15,16 +15,18 @@ import {
   Timer,
   Wand2,
 } from "lucide-react";
-import { useUiStore, type IslandPanelTab } from "../../store";
+import { useUiStore, type IslandPanelTab, type ThemeMode } from "../../store";
 import { getVisibleDockTabs, type DockTabId } from "../../utils/mediaSyncLogic";
 
 interface BottomDockBarProps {
   activeTab: IslandPanelTab;
   primaryColor: string;
+  themeMode: ThemeMode;
   hasIncompleteTodos: boolean;
   hasRunningTimer: boolean;
   stagedFilesCount: number;
   onSelectTab: (tab: IslandPanelTab) => void;
+  onRevealedChange?: (revealed: boolean) => void;
 }
 
 function renderDockIcon(id: DockTabId) {
@@ -62,24 +64,33 @@ function renderDockIcon(id: DockTabId) {
 }
 
 /**
- * Nusa-inspired frosted Bottom Icon Dock navigation rail with smooth Auto-Hide hover reveal
- * (`autoHideBottomDock` default `true`, 260ms leave grace period) and Settings-customizable tabs.
+ * Non-overlapping expandable Bottom Icon Dock footer drawer (`shrink-0`, strictly below panel content).
+ * - Collapsed (`autoHideBottomDock === true`, not hovered): `14px` strip with centered `36×3px` pill.
+ * - Revealed (hovered or pinned): smoothly expands downward to `42px` (`190ms cubic-bezier(0.22, 1, 0.36, 1)`)
+ *   with `260ms` mouse-leave grace and frosted glass tooltips positioned cleanly above hovered icons.
  */
 export function BottomDockBar({
   activeTab,
   primaryColor,
+  themeMode,
   hasIncompleteTodos,
   hasRunningTimer,
   stagedFilesCount,
   onSelectTab,
+  onRevealedChange,
 }: BottomDockBarProps) {
   const autoHideBottomDock = useUiStore((s) => s.autoHideBottomDock);
   const hiddenDockTabs = useUiStore((s) => s.hiddenDockTabs);
 
   const [revealed, setRevealed] = useState(false);
+  const [hoveredTabId, setHoveredTabId] = useState<DockTabId | null>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const onRevealedChangeRef = useRef(onRevealedChange);
+  onRevealedChangeRef.current = onRevealedChange;
 
   const visibleTabs = getVisibleDockTabs(hiddenDockTabs);
+  const isOpen = !autoHideBottomDock || revealed;
+  const isLight = themeMode === "light";
 
   const clearHideTimer = () => {
     if (hideTimerRef.current !== null) {
@@ -89,7 +100,14 @@ export function BottomDockBar({
   };
 
   useEffect(() => {
-    return () => clearHideTimer();
+    onRevealedChangeRef.current?.(isOpen);
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      clearHideTimer();
+      onRevealedChangeRef.current?.(false);
+    };
   }, []);
 
   const handleZoneEnter = () => {
@@ -98,6 +116,10 @@ export function BottomDockBar({
   };
 
   const handleZoneLeave = () => {
+    setHoveredTabId(null);
+    if (!autoHideBottomDock) {
+      return;
+    }
     clearHideTimer();
     hideTimerRef.current = window.setTimeout(() => {
       hideTimerRef.current = null;
@@ -105,110 +127,126 @@ export function BottomDockBar({
     }, 260);
   };
 
-  const dockButtons = (
-    <nav
-      aria-label="Notch dock navigation"
-      className="flex items-center justify-center gap-1"
-    >
-      {visibleTabs.map((tab) => {
-        const active = activeTab === tab.id;
-        return (
-          <button
-            key={tab.id}
-            type="button"
-            title={tab.title}
-            aria-label={tab.title}
-            aria-current={active ? "page" : undefined}
-            onClick={() => onSelectTab(tab.id)}
-            className={`relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-90 ${
-              active
-                ? "bg-white/[0.16] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
-                : "text-white/60 hover:bg-white/[0.09] hover:text-white/95"
-            }`}
-          >
-            {renderDockIcon(tab.id)}
-
-            {active && (
-              <span
-                aria-hidden="true"
-                style={{
-                  backgroundColor: primaryColor,
-                  boxShadow: `0 0 6px ${primaryColor}`,
-                }}
-                className="absolute bottom-[2px] h-[3px] w-[3px] rounded-full"
-              />
-            )}
-
-            {!active && tab.id === "TODO" && hasIncompleteTodos && (
-              <span
-                aria-hidden="true"
-                style={{ backgroundColor: primaryColor }}
-                className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full"
-              />
-            )}
-            {!active && tab.id === "TIMER" && hasRunningTimer && (
-              <span
-                aria-hidden="true"
-                className="absolute top-1 right-1 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"
-              />
-            )}
-            {tab.id === "SHELF" && stagedFilesCount > 0 && (
-              <span
-                aria-hidden="true"
-                style={{ backgroundColor: primaryColor }}
-                className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 font-mono text-[8px] font-bold text-slate-950"
-              >
-                {stagedFilesCount}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </nav>
-  );
-
-  // Pinned mode: fixed 36px frosted bottom rail
-  if (!autoHideBottomDock) {
-    return (
-      <div className="mt-auto flex h-[36px] shrink-0 items-center justify-center border-t border-white/[0.08] bg-white/[0.025] px-2.5">
-        {dockButtons}
-      </div>
-    );
-  }
-
-  // Auto-Hide mode: subtle centered indicator pill + 28px bottom hover trigger revealing floating frosted dock
   return (
     <div
       onPointerEnter={handleZoneEnter}
       onPointerLeave={handleZoneLeave}
-      className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-[28px] items-end justify-center pb-1.5"
+      style={{
+        height: isOpen ? 42 : 14,
+        transition: "height 190ms cubic-bezier(0.22, 1, 0.36, 1)",
+      }}
+      className={`relative z-20 flex w-full shrink-0 flex-col items-center justify-center ${
+        isOpen
+          ? "overflow-visible border-t border-white/[0.07] bg-white/[0.025] px-2.5"
+          : "overflow-hidden pt-0.5 pb-1.5"
+      }`}
     >
-      {/* Delicate centered indicator pill when dock is tucked */}
-      <span
-        aria-hidden="true"
-        style={{
-          backgroundColor: "rgba(255, 255, 255, 0.45)",
-          boxShadow: `0 0 8px ${primaryColor}55`,
-          opacity: revealed ? 0 : 0.45,
-          transition: "opacity 160ms ease",
-        }}
-        className="pointer-events-none h-[3px] w-[36px] rounded-full"
-      />
+      {/* Subtle centered indicator pill strictly below content when tucked */}
+      {autoHideBottomDock && (
+        <span
+          aria-hidden="true"
+          style={{
+            backgroundColor: isLight
+              ? "rgba(15, 23, 42, 0.28)"
+              : "rgba(255, 255, 255, 0.36)",
+            boxShadow: `0 0 8px ${primaryColor}40`,
+            opacity: isOpen ? 0 : 1,
+            transition: "opacity 150ms ease",
+          }}
+          className="pointer-events-none h-[3px] w-[36px] rounded-full"
+        />
+      )}
 
-      {/* Floating frosted dock overlay gliding smoothly up on hover */}
-      <div
+      {/* Expandable frosted icon row fading in smoothly inside the 42px drawer */}
+      <nav
+        aria-label="Notch dock navigation"
+        aria-hidden={!isOpen}
         style={{
-          transform: revealed ? "translateY(0px)" : "translateY(14px)",
-          opacity: revealed ? 1 : 0,
+          opacity: isOpen ? 1 : 0,
+          transform: isOpen ? "translateY(0px)" : "translateY(-4px)",
           transition:
-            "transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 170ms ease",
+            "opacity 170ms ease, transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
-        className={`absolute bottom-1.5 flex items-center justify-center rounded-full border border-white/15 bg-slate-950/88 px-2.5 py-1 shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-xl ${
-          revealed ? "pointer-events-auto" : "pointer-events-none"
+        className={`absolute inset-0 flex items-center justify-center gap-1 px-2.5 ${
+          isOpen ? "pointer-events-auto" : "pointer-events-none"
         }`}
       >
-        {dockButtons}
-      </div>
+        {visibleTabs.map((tab) => {
+          const active = activeTab === tab.id;
+          const isTooltipVisible = hoveredTabId === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              aria-label={tab.title}
+              aria-current={active ? "page" : undefined}
+              onPointerEnter={() => setHoveredTabId(tab.id)}
+              onPointerLeave={() =>
+                setHoveredTabId((prev) => (prev === tab.id ? null : prev))
+              }
+              onFocus={() => setHoveredTabId(tab.id)}
+              onBlur={() =>
+                setHoveredTabId((prev) => (prev === tab.id ? null : prev))
+              }
+              onClick={() => onSelectTab(tab.id)}
+              className={`relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-90 ${
+                active
+                  ? "bg-white/[0.16] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                  : "text-white/60 hover:bg-white/[0.09] hover:text-white/95"
+              }`}
+            >
+              {isTooltipVisible && (
+                <span
+                  role="tooltip"
+                  className={`pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 rounded-full border px-2 py-0.5 text-[9.5px] font-medium whitespace-nowrap shadow-md backdrop-blur-md ${
+                    isLight
+                      ? "border-black/10 bg-white/92 text-slate-900"
+                      : "border-white/14 bg-slate-950/90 text-white/92"
+                  }`}
+                >
+                  {tab.label}
+                </span>
+              )}
+
+              {renderDockIcon(tab.id)}
+
+              {active && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    backgroundColor: primaryColor,
+                    boxShadow: `0 0 6px ${primaryColor}`,
+                  }}
+                  className="absolute bottom-[2px] h-[3px] w-[3px] rounded-full"
+                />
+              )}
+
+              {!active && tab.id === "TODO" && hasIncompleteTodos && (
+                <span
+                  aria-hidden="true"
+                  style={{ backgroundColor: primaryColor }}
+                  className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full"
+                />
+              )}
+              {!active && tab.id === "TIMER" && hasRunningTimer && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1 right-1 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"
+                />
+              )}
+              {tab.id === "SHELF" && stagedFilesCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  style={{ backgroundColor: primaryColor }}
+                  className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 font-mono text-[8px] font-bold text-slate-950"
+                >
+                  {stagedFilesCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

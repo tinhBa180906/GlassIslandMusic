@@ -47,6 +47,7 @@ interface ExpandedViewProps {
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
   onSelectTab: (panel: IslandPanelTab) => void;
+  onDockRevealedChange?: (revealed: boolean) => void;
   onCollapse: () => void;
 }
 
@@ -79,6 +80,7 @@ export function ExpandedView({
   onToggleShuffle,
   onCycleRepeat,
   onSelectTab,
+  onDockRevealedChange,
   onCollapse,
 }: ExpandedViewProps) {
   const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
@@ -292,14 +294,16 @@ export function ExpandedView({
         </div>
       </div>
 
-      {/* Frosted Bottom Icon Dock Switcher */}
+      {/* Non-overlapping Expandable Bottom Dock Footer Drawer */}
       <BottomDockBar
         activeTab="MUSIC"
         primaryColor={primaryColor}
+        themeMode={themeMode}
         hasIncompleteTodos={hasIncompleteTodos}
         hasRunningTimer={hasRunningTimer}
         stagedFilesCount={stagedFilesCount}
         onSelectTab={onSelectTab}
+        onRevealedChange={onDockRevealedChange}
       />
     </div>
   );

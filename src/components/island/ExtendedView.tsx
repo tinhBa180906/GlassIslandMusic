@@ -31,6 +31,7 @@ interface ExtendedViewProps {
   petEnabled: boolean;
   splitActivity?: SplitActivityEvent | null;
   onSelectPanel: (panel: IslandPanelTab) => void;
+  onDockRevealedChange?: (revealed: boolean) => void;
   onToggleThemeMode: () => void;
   onTogglePetEnabled: () => void;
   onCollapse: () => void;
@@ -56,6 +57,7 @@ export function ExtendedView({
   petEnabled,
   splitActivity = null,
   onSelectPanel,
+  onDockRevealedChange,
   onToggleThemeMode,
   onTogglePetEnabled,
   onCollapse,
@@ -158,14 +160,16 @@ export function ExtendedView({
         )}
       </div>
 
-      {/* Frosted Bottom Icon Dock Switcher */}
+      {/* Non-overlapping Expandable Bottom Dock Footer Drawer */}
       <BottomDockBar
         activeTab={activePanel}
         primaryColor={primaryColor}
+        themeMode={themeMode}
         hasIncompleteTodos={hasIncompleteTodos}
         hasRunningTimer={hasRunningTimer}
         stagedFilesCount={stagedFilesCount}
         onSelectTab={onSelectPanel}
+        onRevealedChange={onDockRevealedChange}
       />
     </div>
   );

@@ -72,6 +72,7 @@ export function DynamicIsland() {
   const ghostClickThrough = useUiStore((s) => s.ghostClickThrough);
   const syncedLyricsEnabled = useUiStore((s) => s.syncedLyricsEnabled);
   const visualizerEnabled = useUiStore((s) => s.visualizerEnabled);
+  const autoHideBottomDock = useUiStore((s) => s.autoHideBottomDock);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
@@ -115,8 +116,10 @@ export function DynamicIsland() {
   const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [pointerDownInsideIsland, setPointerDownInsideIsland] = useState(false);
+  const [dockRevealed, setDockRevealed] = useState(false);
 
   const isDocked = notchStyle === "docked";
+  const isDockDrawerOpen = !autoHideBottomDock || dockRevealed;
 
   // Sync Win32 Island HWND top anchor (`y = 0` when docked, restored `top_margin_px` when floating)
   useEffect(() => {
@@ -233,9 +236,17 @@ export function DynamicIsland() {
   const expandedRadius = isDocked ? 26 : 28;
   const dims =
     islandState === "EXPANDED"
-      ? { width: 544, height: 212, borderRadius: expandedRadius }
+      ? {
+          width: 544,
+          height: isDockDrawerOpen ? 238 : 210,
+          borderRadius: expandedRadius,
+        }
       : islandState === "EXTENDED"
-        ? { width: 544, height: 316, borderRadius: isDocked ? 26 : 30 }
+        ? {
+            width: 544,
+            height: isDockDrawerOpen ? 338 : 310,
+            borderRadius: isDocked ? 26 : 30,
+          }
         : isTucked
           ? { width: 132, height: 10, borderRadius: 9 }
           : islandState === "COMPACT" && activeHud
@@ -358,6 +369,7 @@ export function DynamicIsland() {
     islandState,
     isTucked,
     isPetIdleMode,
+    isDockDrawerOpen,
     notchStyle,
     showingCompactLyricTicker,
     hasActiveToast,
@@ -726,6 +738,7 @@ export function DynamicIsland() {
                 onToggleShuffle={handleToggleShuffle}
                 onCycleRepeat={handleCycleRepeat}
                 onSelectTab={handleSelectDockTab}
+                onDockRevealedChange={setDockRevealed}
                 onCollapse={() => {
                   setSearchFocused(false);
                   setIslandState("COMPACT");
@@ -747,6 +760,7 @@ export function DynamicIsland() {
                 petEnabled={petEnabled}
                 splitActivity={splitActivity}
                 onSelectPanel={handleSelectDockTab}
+                onDockRevealedChange={setDockRevealed}
                 onToggleThemeMode={toggleThemeMode}
                 onTogglePetEnabled={togglePetEnabled}
                 onCollapse={() => {

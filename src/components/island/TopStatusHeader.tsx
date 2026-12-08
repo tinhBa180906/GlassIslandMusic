@@ -85,13 +85,23 @@ export function TopStatusHeader({
     }));
   }, [activeHud]);
 
+  const isLight = themeMode === "light";
+  const batPercent = battery?.percent ?? 100;
   const batFillColor = battery?.is_charging
-    ? "#34D399"
-    : (battery?.percent ?? 100) <= 18
-      ? "#FB7185"
-      : (battery?.percent ?? 100) <= 35
-        ? "#FBBF24"
-        : "#34D399";
+    ? isLight
+      ? "rgba(16, 185, 129, 0.45)"
+      : "rgba(134, 239, 172, 0.42)"
+    : batPercent <= 15
+      ? "rgba(252, 165, 165, 0.55)"
+      : batPercent <= 30
+        ? "rgba(253, 224, 71, 0.45)"
+        : isLight
+          ? "rgba(15, 23, 42, 0.38)"
+          : "rgba(255, 255, 255, 0.42)";
+
+  const chromePillClass = isLight
+    ? "border border-black/[0.07] bg-black/[0.045]"
+    : "border border-white/[0.07] bg-white/[0.05]";
 
   return (
     <header className="flex h-7 shrink-0 items-center justify-between gap-2 px-3.5 pt-1.5">
@@ -126,26 +136,45 @@ export function TopStatusHeader({
                 ? `Charging (${battery.percent}%)`
                 : `Battery ${battery.percent}%`
             }
-            className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums text-white/85"
+            className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-medium tabular-nums ${chromePillClass} ${
+              isLight ? "text-slate-700/70" : "text-white/60"
+            }`}
           >
-            <span className="relative flex h-2.5 w-4 items-center rounded-[3px] border border-white/40 p-[1px]">
+            <span
+              className={`relative flex h-2.5 w-4 items-center rounded-[3px] border p-[1px] ${
+                isLight ? "border-slate-700/35" : "border-white/35"
+              }`}
+            >
               <span
                 style={{
                   width: `${Math.max(8, Math.min(100, battery.percent))}%`,
                   backgroundColor: batFillColor,
                 }}
-                className="h-full rounded-[1.5px]"
+                className="h-full rounded-[1.5px] transition-all duration-300"
               />
             </span>
             {battery.is_charging && (
-              <Zap className="h-2.5 w-2.5 fill-emerald-300 text-emerald-300" />
+              <Zap
+                className={`h-2.5 w-2.5 ${
+                  isLight ? "text-emerald-700/70" : "text-emerald-200/65"
+                }`}
+                strokeWidth={2}
+              />
             )}
             <span>{battery.percent}%</span>
           </span>
         )}
-        <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] font-medium text-white/80">
+        <span
+          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${chromePillClass} ${
+            isLight ? "text-slate-700/75" : "text-white/75"
+          }`}
+        >
           {clock.dateShort} ·{" "}
-          <span className="font-mono tabular-nums text-white/95">
+          <span
+            className={`font-mono tabular-nums ${
+              isLight ? "text-slate-900/85" : "text-white/90"
+            }`}
+          >
             {clock.time}
           </span>
         </span>
