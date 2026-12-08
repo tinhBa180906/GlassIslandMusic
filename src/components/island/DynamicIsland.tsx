@@ -88,6 +88,7 @@ export function DynamicIsland() {
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
   const setEcoModeActive = useUiStore((s) => s.setEcoModeActive);
   const setLiquidFrameReady = useUiStore((s) => s.setLiquidFrameReady);
+  const setSyncedLyricsEnabled = useUiStore((s) => s.setSyncedLyricsEnabled);
   const triggerSplitActivity = useUiStore((s) => s.triggerSplitActivity);
 
   const media = useMediaStore((s) => s.media);
@@ -731,6 +732,9 @@ export function DynamicIsland() {
                 hasLiveSignalRef={hasLiveFftRef}
                 onToggleThemeMode={toggleThemeMode}
                 onTogglePetEnabled={togglePetEnabled}
+                onToggleSyncedLyrics={() =>
+                  setSyncedLyricsEnabled(!syncedLyricsEnabled)
+                }
                 onTogglePlay={handleTogglePlay}
                 onPrev={handlePrev}
                 onNext={handleNext}

@@ -195,6 +195,88 @@ fn build_track_key(title: &str, artist: &str, album: &str) -> String {
     }
 }
 
+pub const ARTWORK_MAX_MISSING_RETRIES: u32 = 12;
+pub const ARTWORK_MISSING_RETRY_INTERVAL_MS: u64 = 400;
+pub const ARTWORK_STALE_RECHECK_DELAYS_MS: [u64; 3] = [600, 1400, 2600];
+
+/// Validates image magic bytes and returns the matching MIME type.
+/// Rejects empty, truncated (< 12 bytes), or unrecognized payloads as `None`.
+pub fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() < 12 {
+        return None;
+    }
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some("image/png");
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Some("image/jpeg");
+    }
+    if &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return Some("image/gif");
+    }
+    if bytes.starts_with(b"BM") {
+        return Some("image/bmp");
+    }
+    None
+}
+
+/// Computes a fast, deterministic 64-bit FNV-1a hash of artwork bytes for
+/// detecting transient stale previous-track thumbnails on track transitions.
+pub fn hash_artwork_bytes(bytes: &[u8]) -> u64 {
+    const FNV_OFFSET_BASIS: u64 = 0xcbf29ce484222325;
+    const FNV_PRIME: u64 = 0x100000001b3;
+    let mut hash = FNV_OFFSET_BASIS;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(FNV_PRIME);
+    }
+    hash
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ArtworkFetchState {
+    pub has_artwork: bool,
+    pub missing_retry_count: u32,
+    pub last_attempt_ms: u64,
+    pub track_changed_at_ms: u64,
+    pub stale_matches_previous: bool,
+    pub stale_recheck_count: u32,
+}
+
+/// Decides whether the GSMTC worker should retry reading `Thumbnail()` for the current track:
+/// - When `has_artwork == false`: retries every `400ms` (up to `12` attempts) or immediately on
+///   `paused -> playing` transition while under the cap.
+/// - When `stale_matches_previous == true`: performs up to 3 verification re-checks at
+///   `+600ms`, `+1400ms`, and `+2600ms` after the track change.
+/// - Stops immediately once fresh artwork is cached.
+pub fn should_retry_artwork_fetch(
+    state: &ArtworkFetchState,
+    now_ms: u64,
+    resumed_playback: bool,
+) -> bool {
+    if !state.has_artwork {
+        if state.missing_retry_count >= ARTWORK_MAX_MISSING_RETRIES {
+            return false;
+        }
+        if resumed_playback {
+            return true;
+        }
+        return now_ms.saturating_sub(state.last_attempt_ms) >= ARTWORK_MISSING_RETRY_INTERVAL_MS;
+    }
+
+    if state.stale_matches_previous {
+        let idx = state.stale_recheck_count as usize;
+        if let Some(&target_delay) = ARTWORK_STALE_RECHECK_DELAYS_MS.get(idx) {
+            return now_ms.saturating_sub(state.track_changed_at_ms) >= target_delay;
+        }
+    }
+
+    false
+}
+
 fn now_unix_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -227,72 +309,86 @@ fn run_gsmtc_worker(
     let mut manager: Option<GlobalSystemMediaTransportControlsSessionManager> = None;
     let mut cached_art_key = String::new();
     let mut cached_art_url: Option<String> = None;
+    let mut cached_art_hash: Option<u64> = None;
+    let mut previous_track_art_hash: Option<u64> = None;
+    let mut art_fetch_state = ArtworkFetchState::default();
+    let mut prev_is_playing = false;
     let mut last_emitted = SystemMediaState::default();
     let mut last_emit_at_ms: u64 = 0;
 
+    let score_session = |sess: &GlobalSystemMediaTransportControlsSession| -> u8 {
+        let is_playing = sess
+            .GetPlaybackInfo()
+            .and_then(|info| info.PlaybackStatus())
+            .map(|st| st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+            .unwrap_or(false);
+        let has_title = sess
+            .TryGetMediaPropertiesAsync()
+            .ok()
+            .and_then(|op| op.join().ok())
+            .and_then(|p| p.Title().ok())
+            .map(|s| !s.to_string_lossy().trim().is_empty())
+            .unwrap_or(false);
+        match (is_playing, has_title) {
+            (true, true) => 3,
+            (true, false) => 2,
+            (false, true) => 1,
+            (false, false) => 0,
+        }
+    };
+
     let pick_active_session = |mgr: &GlobalSystemMediaTransportControlsSessionManager| -> Option<GlobalSystemMediaTransportControlsSession> {
-        if let Ok(current) = mgr.GetCurrentSession() {
-            let playing = current
-                .GetPlaybackInfo()
-                .and_then(|info| info.PlaybackStatus())
-                .map(|st| st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
-                .unwrap_or(false);
-            if playing {
-                return Some(current);
-            }
-            // Prefer any other actively playing session if current session is paused/idle
-            if let Ok(sessions) = mgr.GetSessions() {
-                let count = sessions.Size().unwrap_or(0);
-                for idx in 0..count {
-                    if let Ok(sess) = sessions.GetAt(idx) {
-                        let is_sess_playing = sess
-                            .GetPlaybackInfo()
-                            .and_then(|info| info.PlaybackStatus())
-                            .map(|st| {
-                                st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
-                            })
-                            .unwrap_or(false);
-                        if is_sess_playing {
-                            return Some(sess);
+        let current = mgr.GetCurrentSession().ok();
+        let mut best_score = current.as_ref().map(score_session).unwrap_or(0);
+        if best_score == 3 {
+            return current;
+        }
+        let mut best_session = current;
+
+        if let Ok(sessions) = mgr.GetSessions() {
+            let count = sessions.Size().unwrap_or(0);
+            for idx in 0..count {
+                if let Ok(sess) = sessions.GetAt(idx) {
+                    let score = score_session(&sess);
+                    if score > best_score || best_session.is_none() {
+                        best_score = score;
+                        best_session = Some(sess);
+                        if best_score == 3 {
+                            break;
                         }
                     }
                 }
             }
-            return Some(current);
         }
-        if let Ok(sessions) = mgr.GetSessions() {
-            if sessions.Size().unwrap_or(0) > 0 {
-                return sessions.GetAt(0).ok();
-            }
-        }
-        None
+        best_session
     };
 
-    let read_thumbnail_data_url =
-        |session: &GlobalSystemMediaTransportControlsSession| -> Option<String> {
-            let props = session.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
+    const MAX_ARTWORK_BYTES: usize = 4 * 1024 * 1024;
+
+    let read_thumbnail_from_props =
+        |props: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties| -> Option<(String, u64)> {
             let thumb_ref = props.Thumbnail().ok()?;
             let stream = thumb_ref.OpenReadAsync().ok()?.join().ok()?;
-            let size = stream.Size().ok()? as usize;
-            if size == 0 || size > 4 * 1024 * 1024 {
+            let target_size = stream.Size().ok()? as usize;
+            if !(12..=MAX_ARTWORK_BYTES).contains(&target_size) {
                 return None;
             }
             let reader = DataReader::CreateDataReader(&stream).ok()?;
-            let loaded = reader.LoadAsync(size as u32).ok()?.join().ok()? as usize;
-            if loaded == 0 {
-                return None;
+            let mut bytes = Vec::with_capacity(target_size);
+            while bytes.len() < target_size {
+                let remaining = (target_size - bytes.len()).min(64 * 1024) as u32;
+                let loaded = reader.LoadAsync(remaining).ok()?.join().ok()? as usize;
+                if loaded == 0 {
+                    break;
+                }
+                let mut chunk = vec![0u8; loaded];
+                reader.ReadBytes(&mut chunk).ok()?;
+                bytes.extend_from_slice(&chunk);
             }
-            let mut bytes = vec![0u8; loaded];
-            reader.ReadBytes(&mut bytes).ok()?;
-            let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-                "image/png"
-            } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-                "image/webp"
-            } else {
-                "image/jpeg"
-            };
+            let mime = detect_image_mime(&bytes)?;
+            let hash = hash_artwork_bytes(&bytes);
             let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
-            Some(format!("data:{mime};base64,{encoded}"))
+            Some((format!("data:{mime};base64,{encoded}"), hash))
         };
 
     debug!("Windows GSMTC monitor worker started");
@@ -397,10 +493,13 @@ fn run_gsmtc_worker(
                     Err(_) => (false, false, "OFF".to_owned()),
                 };
 
-                let (title, artist, album) = session
+                let media_props = session
                     .TryGetMediaPropertiesAsync()
                     .ok()
-                    .and_then(|op| op.join().ok())
+                    .and_then(|op| op.join().ok());
+
+                let (title, artist, album) = media_props
+                    .as_ref()
                     .map(|props| {
                         let t = props
                             .Title()
@@ -419,14 +518,64 @@ fn run_gsmtc_worker(
                     .unwrap_or_default();
 
                 let track_key = build_track_key(&title, &artist, &album);
+                let resumed_playback = !prev_is_playing && is_playing;
+                prev_is_playing = is_playing;
 
-                // Cache artwork by track_key so thumbnail stream is never re-read on every tick
+                // Artwork cache with bounded async retries (never permanently caching `None`)
+                // and stale previous-track thumbnail verification.
                 if track_key.is_empty() {
                     cached_art_key.clear();
                     cached_art_url = None;
+                    cached_art_hash = None;
+                    art_fetch_state = ArtworkFetchState::default();
                 } else if track_key != cached_art_key {
-                    cached_art_url = read_thumbnail_data_url(&session);
+                    previous_track_art_hash = cached_art_hash;
                     cached_art_key = track_key.clone();
+                    cached_art_url = None;
+                    cached_art_hash = None;
+                    art_fetch_state = ArtworkFetchState {
+                        has_artwork: false,
+                        missing_retry_count: 0,
+                        last_attempt_ms: now_ms,
+                        track_changed_at_ms: now_ms,
+                        stale_matches_previous: false,
+                        stale_recheck_count: 0,
+                    };
+
+                    if let Some((url, hash)) =
+                        media_props.as_ref().and_then(read_thumbnail_from_props)
+                    {
+                        let matches_prev = previous_track_art_hash == Some(hash);
+                        cached_art_url = Some(url);
+                        cached_art_hash = Some(hash);
+                        art_fetch_state.has_artwork = true;
+                        art_fetch_state.stale_matches_previous = matches_prev;
+                    } else {
+                        art_fetch_state.missing_retry_count = 1;
+                    }
+                } else if should_retry_artwork_fetch(&art_fetch_state, now_ms, resumed_playback) {
+                    let was_stale_recheck = art_fetch_state.has_artwork;
+                    art_fetch_state.last_attempt_ms = now_ms;
+                    if was_stale_recheck {
+                        art_fetch_state.stale_recheck_count =
+                            art_fetch_state.stale_recheck_count.saturating_add(1);
+                    } else {
+                        art_fetch_state.missing_retry_count =
+                            art_fetch_state.missing_retry_count.saturating_add(1);
+                    }
+
+                    if let Some((url, hash)) =
+                        media_props.as_ref().and_then(read_thumbnail_from_props)
+                    {
+                        let matches_prev = previous_track_art_hash == Some(hash);
+                        if !was_stale_recheck || cached_art_hash != Some(hash) {
+                            cached_art_url = Some(url);
+                            cached_art_hash = Some(hash);
+                        }
+                        art_fetch_state.has_artwork = true;
+                        art_fetch_state.stale_matches_previous = matches_prev;
+                    }
+                    // Never overwrite existing valid `cached_art_url` with `None` on transient COM errors.
                 }
 
                 let (position_ms, duration_ms) = match session.GetTimelineProperties() {
@@ -474,6 +623,9 @@ fn run_gsmtc_worker(
             } else {
                 cached_art_key.clear();
                 cached_art_url = None;
+                cached_art_hash = None;
+                art_fetch_state = ArtworkFetchState::default();
+                prev_is_playing = false;
                 SystemMediaState::default()
             }
         } else {
@@ -561,5 +713,98 @@ mod tests {
         );
         // Unknown duration (0) still advances cleanly without clamping to 0
         assert_eq!(project_timeline_position_ms(5_000, 0, true, 1_500), 6_500);
+    }
+
+    #[test]
+    fn detects_valid_image_mimes_and_rejects_empty_or_garbage_bytes() {
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend_from_slice(&[0u8; 8]);
+        assert_eq!(detect_image_mime(&png), Some("image/png"));
+
+        let mut jpg = vec![0xFF, 0xD8, 0xFF, 0xE0];
+        jpg.extend_from_slice(&[0u8; 10]);
+        assert_eq!(detect_image_mime(&jpg), Some("image/jpeg"));
+
+        let webp = b"RIFF\x24\x00\x00\x00WEBPextra";
+        assert_eq!(detect_image_mime(webp), Some("image/webp"));
+
+        let gif87 = b"GIF87a0123456789";
+        let gif89 = b"GIF89a0123456789";
+        assert_eq!(detect_image_mime(gif87), Some("image/gif"));
+        assert_eq!(detect_image_mime(gif89), Some("image/gif"));
+
+        let bmp = b"BM\x36\x00\x00\x00\x00\x00\x00\x00\x36\x00\x00\x00";
+        assert_eq!(detect_image_mime(bmp), Some("image/bmp"));
+
+        // Reject empty, too short (< 12 bytes), and unrecognized payloads
+        assert_eq!(detect_image_mime(&[]), None);
+        assert_eq!(detect_image_mime(b"\x89PNG\r\n\x1a\n"), None);
+        assert_eq!(detect_image_mime(b"not an image payload at all"), None);
+    }
+
+    #[test]
+    fn hash_artwork_bytes_is_deterministic_and_sensitive_to_changes() {
+        let a = b"album-cover-bytes-v1";
+        let b = b"album-cover-bytes-v2";
+        assert_eq!(hash_artwork_bytes(a), hash_artwork_bytes(a));
+        assert_ne!(hash_artwork_bytes(a), hash_artwork_bytes(b));
+    }
+
+    #[test]
+    fn should_retry_artwork_fetch_handles_missing_cap_resume_and_stale_window() {
+        // Missing artwork retries every 400ms under cap
+        let missing = ArtworkFetchState {
+            has_artwork: false,
+            missing_retry_count: 1,
+            last_attempt_ms: 1_000,
+            track_changed_at_ms: 1_000,
+            stale_matches_previous: false,
+            stale_recheck_count: 0,
+        };
+        assert!(!should_retry_artwork_fetch(&missing, 1_200, false));
+        assert!(should_retry_artwork_fetch(&missing, 1_400, false));
+        // Resuming playback triggers an immediate retry even before 400ms
+        assert!(should_retry_artwork_fetch(&missing, 1_050, true));
+
+        // Stops once max retry cap is reached
+        let capped = ArtworkFetchState {
+            missing_retry_count: ARTWORK_MAX_MISSING_RETRIES,
+            ..missing
+        };
+        assert!(!should_retry_artwork_fetch(&capped, 10_000, true));
+
+        // Stale previous-track artwork rechecks at +600ms, +1400ms, +2600ms
+        let stale0 = ArtworkFetchState {
+            has_artwork: true,
+            missing_retry_count: 0,
+            last_attempt_ms: 1_000,
+            track_changed_at_ms: 1_000,
+            stale_matches_previous: true,
+            stale_recheck_count: 0,
+        };
+        assert!(!should_retry_artwork_fetch(&stale0, 1_500, false));
+        assert!(should_retry_artwork_fetch(&stale0, 1_600, false));
+
+        let stale2 = ArtworkFetchState {
+            stale_recheck_count: 2,
+            ..stale0
+        };
+        assert!(!should_retry_artwork_fetch(&stale2, 3_500, false));
+        assert!(should_retry_artwork_fetch(&stale2, 3_600, false));
+
+        // After 3 stale rechecks, stops retrying
+        let stale_done = ArtworkFetchState {
+            stale_recheck_count: 3,
+            ..stale0
+        };
+        assert!(!should_retry_artwork_fetch(&stale_done, 9_000, false));
+
+        // Fresh artwork stops retrying immediately
+        let fresh = ArtworkFetchState {
+            has_artwork: true,
+            stale_matches_previous: false,
+            ..stale0
+        };
+        assert!(!should_retry_artwork_fetch(&fresh, 9_000, true));
     }
 }

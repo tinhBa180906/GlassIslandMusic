@@ -70,6 +70,7 @@ export function useLiveLyrics({
 
   useEffect(() => {
     if (!enabled || !trackKey || !title.trim()) {
+      requestSeqRef.current += 1;
       setLyrics(null);
       setIsLoading(false);
       setActiveIndex(-1);

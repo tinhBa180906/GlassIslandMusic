@@ -10,6 +10,7 @@ import {
   mediaToggleShuffle,
   type SystemMediaState,
 } from "../ipc";
+import { mergeMediaStatePreservingArtwork } from "../utils/mediaSyncLogic";
 
 interface MediaStoreState {
   media: SystemMediaState;
@@ -29,13 +30,18 @@ export const useMediaStore = create<MediaStoreState>((set) => ({
   hydrate: async () => {
     try {
       const next = await mediaGetState();
-      set({ media: next });
+      set((state) => ({
+        media: mergeMediaStatePreservingArtwork(state.media, next),
+      }));
     } catch {
       // Non-Tauri browser preview
     }
   },
 
-  applyMediaState: (media) => set({ media }),
+  applyMediaState: (next) =>
+    set((state) => ({
+      media: mergeMediaStatePreservingArtwork(state.media, next),
+    })),
 
   togglePlayPause: async () => {
     set((state) => ({

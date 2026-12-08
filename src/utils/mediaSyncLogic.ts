@@ -106,6 +106,34 @@ export function hasTrackChanged(prevKey: string, nextKey: string): boolean {
   return prevKey.trim() !== nextKey.trim();
 }
 
+export interface MediaArtworkStateLike {
+  track_key: string;
+  artwork_data_url: string | null;
+}
+
+/**
+ * Merges incoming GSMTC media state while preserving valid cached artwork
+ * whenever a partial/transient update arrives for the **same** track without artwork.
+ * On track changes, clears or replaces artwork cleanly without retaining stale art.
+ */
+export function mergeMediaStatePreservingArtwork<T extends MediaArtworkStateLike>(
+  prev: T,
+  next: T,
+): T {
+  const prevKey = prev.track_key.trim();
+  const nextKey = next.track_key.trim();
+  const nextArt = next.artwork_data_url?.trim() ?? "";
+  const prevArt = prev.artwork_data_url?.trim() ?? "";
+
+  if (prevKey !== "" && prevKey === nextKey && nextArt === "" && prevArt !== "") {
+    return {
+      ...next,
+      artwork_data_url: prev.artwork_data_url,
+    };
+  }
+  return next;
+}
+
 export function getSourceAccentColor(sourceName: string): string {
   const lower = sourceName.trim().toLowerCase();
   if (lower.includes("spotify")) return "#1DB954";

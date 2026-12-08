@@ -68,6 +68,12 @@ export function VinylArtwork({
   const [displayedUrl, setDisplayedUrl] = useState<string | null>(normalizedUrl);
   const [previousUrl, setPreviousUrl] = useState<string | null>(null);
   const [incomingVisible, setIncomingVisible] = useState(true);
+  const [imgError, setImgError] = useState(false);
+
+  // Reset image error state automatically whenever a fresh artworkDataUrl arrives
+  useEffect(() => {
+    setImgError(false);
+  }, [normalizedUrl]);
 
   useEffect(() => {
     if (normalizedUrl === displayedUrl) {
@@ -75,13 +81,15 @@ export function VinylArtwork({
     }
 
     if (!normalizedUrl) {
-      setPreviousUrl(displayedUrl);
+      setPreviousUrl(null);
       setDisplayedUrl(null);
       setIncomingVisible(true);
+      setImgError(false);
       return;
     }
 
     let cancelled = false;
+    let cleanupPrevTimer: number | null = null;
     const preloader = new Image();
     preloader.onload = () => {
       if (cancelled) {
@@ -89,27 +97,39 @@ export function VinylArtwork({
       }
       setPreviousUrl(displayedUrl);
       setDisplayedUrl(normalizedUrl);
+      setImgError(false);
       setIncomingVisible(false);
       window.requestAnimationFrame(() => {
         if (!cancelled) {
           setIncomingVisible(true);
         }
       });
+      cleanupPrevTimer = window.setTimeout(() => {
+        if (!cancelled) {
+          setPreviousUrl(null);
+        }
+      }, 500);
     };
     preloader.onerror = () => {
       if (cancelled) {
         return;
       }
-      setPreviousUrl(displayedUrl);
+      setPreviousUrl(null);
       setDisplayedUrl(null);
+      setImgError(true);
       setIncomingVisible(true);
     };
     preloader.src = normalizedUrl;
 
     return () => {
       cancelled = true;
+      if (cleanupPrevTimer !== null) {
+        window.clearTimeout(cleanupPrevTimer);
+      }
     };
   }, [displayedUrl, normalizedUrl]);
+
+  const showArtworkImage = Boolean(displayedUrl && !imgError);
 
   return (
     <div className={`relative shrink-0 ${cfg.outerClass}`}>
@@ -160,7 +180,7 @@ export function VinylArtwork({
             className={`relative flex items-center justify-center overflow-hidden rounded-full ring-1 ring-white/25 ${cfg.labelClass}`}
             style={{ background: artGradient }}
           >
-            {previousUrl && (
+            {previousUrl && showArtworkImage && (
               <img
                 src={previousUrl}
                 alt=""
@@ -168,18 +188,27 @@ export function VinylArtwork({
                 className="absolute inset-0 h-full w-full object-cover"
               />
             )}
-            {displayedUrl ? (
+            {showArtworkImage && displayedUrl ? (
               <img
+                key={displayedUrl}
                 src={displayedUrl}
                 alt={title}
+                onError={() => setImgError(true)}
                 className="relative z-10 h-full w-full object-cover transition-opacity duration-450 ease-out"
                 style={{ opacity: incomingVisible ? 1 : 0 }}
               />
             ) : (
-              <Music
-                className={`relative z-10 text-white/95 ${cfg.iconClass}`}
-                strokeWidth={2}
-              />
+              <div
+                className="relative z-10 flex h-full w-full items-center justify-center rounded-full"
+                style={{
+                  background: `radial-gradient(circle at 35% 30%, rgba(255,255,255,0.28) 0%, transparent 55%), ${artGradient}`,
+                }}
+              >
+                <Music
+                  className={`text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] ${cfg.iconClass}`}
+                  strokeWidth={2}
+                />
+              </div>
             )}
 
             {/* Center metallic spindle dot/hole */}

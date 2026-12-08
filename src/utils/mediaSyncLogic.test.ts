@@ -7,6 +7,7 @@ import {
   getTriLineLyricWindow,
   getVisibleDockTabs,
   hasTrackChanged,
+  mergeMediaStatePreservingArtwork,
 } from "./mediaSyncLogic.ts";
 
 test("getTriLineLyricWindow slices previous, active, next lines and duration cleanly", () => {
@@ -70,4 +71,57 @@ test("getVisibleDockTabs filters hidden tabs while keeping MUSIC locked visible"
   assert.equal(ids.includes("WEATHER"), false);
   assert.equal(ids.includes("SHELF"), false);
   assert.equal(visible.length, DOCK_TABS.length - 2);
+});
+
+test("mergeMediaStatePreservingArtwork preserves valid artwork on same-track partial updates and clears on track change", () => {
+  const prev: {
+    track_key: string;
+    title: string;
+    artwork_data_url: string | null;
+  } = {
+    track_key: "blinding lights|the weeknd|after hours",
+    title: "Blinding Lights",
+    artwork_data_url: "data:image/jpeg;base64,VALID_ART",
+  };
+
+  // Same track with null/empty artwork preserves previous valid artwork
+  const partialSameTrack = mergeMediaStatePreservingArtwork(prev, {
+    track_key: "blinding lights|the weeknd|after hours",
+    title: "Blinding Lights",
+    artwork_data_url: null,
+  });
+  assert.equal(
+    partialSameTrack.artwork_data_url,
+    "data:image/jpeg;base64,VALID_ART",
+  );
+
+  // Same track with fresh artwork replaces cleanly
+  const refreshedSameTrack = mergeMediaStatePreservingArtwork(prev, {
+    track_key: "blinding lights|the weeknd|after hours",
+    title: "Blinding Lights",
+    artwork_data_url: "data:image/png;base64,FRESH_ART",
+  });
+  assert.equal(
+    refreshedSameTrack.artwork_data_url,
+    "data:image/png;base64,FRESH_ART",
+  );
+
+  // Track change with null artwork clears stale artwork cleanly
+  const nextTrackNoArt = mergeMediaStatePreservingArtwork(prev, {
+    track_key: "starboy|the weeknd|starboy",
+    title: "Starboy",
+    artwork_data_url: null,
+  });
+  assert.equal(nextTrackNoArt.artwork_data_url, null);
+
+  // Track change with new artwork applies new artwork
+  const nextTrackWithArt = mergeMediaStatePreservingArtwork(prev, {
+    track_key: "starboy|the weeknd|starboy",
+    title: "Starboy",
+    artwork_data_url: "data:image/webp;base64,STARBOY_ART",
+  });
+  assert.equal(
+    nextTrackWithArt.artwork_data_url,
+    "data:image/webp;base64,STARBOY_ART",
+  );
 });
