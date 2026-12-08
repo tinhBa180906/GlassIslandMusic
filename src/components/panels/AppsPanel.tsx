@@ -170,29 +170,44 @@ export function AppsPanel({
                 No matching Start Menu apps found.
               </p>
             ) : (
-              <ul className="grid grid-cols-2 gap-1">
+              <ul className="grid w-full grid-cols-5 gap-2.5">
                 {filteredInstalled.map((app) => {
                   const alreadyPinned = pinnedPathSet.has(
                     app.path.trim().toLowerCase(),
                   );
                   return (
-                    <li key={app.path}>
+                    <li key={app.path} className="min-w-0">
                       <button
                         type="button"
                         disabled={alreadyPinned}
                         onClick={() => void pinDiscoveredApp(app)}
-                        className={`flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-left text-[10.5px] transition-colors ${
+                        className={`relative flex w-full min-w-0 cursor-pointer flex-col items-center justify-center rounded-xl border px-2 py-2.5 text-center transition-colors ${
                           alreadyPinned
-                            ? "bg-emerald-500/15 text-emerald-200"
-                            : "bg-white/[0.04] text-white/90 hover:bg-white/14"
+                            ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
+                            : "border-white/10 bg-white/[0.04] text-white/90 hover:border-white/25 hover:bg-white/12"
                         }`}
                       >
-                        <span className="truncate font-medium">{app.name}</span>
-                        {alreadyPinned ? (
-                          <Check className="h-3 w-3 shrink-0 text-emerald-400" />
-                        ) : (
-                          <Plus className="h-3 w-3 shrink-0 text-white/55" />
-                        )}
+                        <div className="mx-auto flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.06]">
+                          <span
+                            style={{
+                              background: alreadyPinned
+                                ? "rgba(52, 211, 153, 0.25)"
+                                : `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
+                            }}
+                            className={`flex h-6 w-6 items-center justify-center rounded-md text-xs leading-none font-semibold ${
+                              alreadyPinned ? "text-emerald-200" : "text-slate-950"
+                            }`}
+                          >
+                            {alreadyPinned ? (
+                              <Check className="h-3.5 w-3.5" />
+                            ) : (
+                              getAppMonogram(app.name)
+                            )}
+                          </span>
+                        </div>
+                        <span className="mt-1.5 w-full truncate px-0.5 text-center text-[11px] leading-tight font-medium">
+                          {app.name}
+                        </span>
                       </button>
                     </li>
                   );
@@ -202,7 +217,7 @@ export function AppsPanel({
           </div>
         </div>
       ) : (
-        /* Frosted Glass App Grid — pixel-aligned with top search bar */
+        /* Frosted Glass App Grid — symmetrical 5-column cards aligned edge-to-edge with search bar */
         <div className="flex-1 overflow-y-auto px-0">
           {filteredPinned.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/15 bg-white/[0.02] text-center text-white/55">
@@ -216,14 +231,14 @@ export function AppsPanel({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-5 auto-rows-[74px] gap-2.5">
+            <div className="grid w-full grid-cols-5 gap-2.5">
               {filteredPinned.map((app, idx) => (
                 <div
                   key={app.id}
-                  className="group relative flex h-full flex-col items-center justify-center rounded-xl border border-white/10 bg-white/[0.045] p-2 transition-all hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.11]"
+                  className="group relative flex min-w-0 flex-col items-center justify-center rounded-xl border border-white/10 bg-white/[0.045] px-2 py-2.5 text-center transition-all hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.11]"
                 >
                   {/* Hover Controls: Move Left / Right / Remove */}
-                  <div className="absolute top-1 right-1 left-1 flex items-center justify-between opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="absolute top-1 right-1 left-1 z-10 flex items-center justify-between opacity-0 transition-opacity group-hover:opacity-100">
                     <div className="flex items-center gap-0.5">
                       {idx > 0 && (
                         <button
@@ -282,27 +297,27 @@ export function AppsPanel({
                         }
                       });
                     }}
-                    className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1.5"
+                    className="flex w-full min-w-0 cursor-pointer flex-col items-center justify-center text-center"
                   >
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center">
+                    <div className="mx-auto flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.06]">
                       {app.iconDataUrl ? (
                         <img
                           src={app.iconDataUrl}
                           alt={app.name}
-                          className="h-8 w-8 rounded-lg object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
+                          className="pointer-events-none m-0 block h-6 w-6 object-contain p-0 select-none"
                         />
                       ) : (
                         <span
                           style={{
                             background: `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
                           }}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[11px] font-bold text-slate-950 shadow-sm"
+                          className="flex h-6 w-6 items-center justify-center rounded-md text-xs leading-none font-semibold text-slate-950"
                         >
                           {getAppMonogram(app.name)}
                         </span>
                       )}
                     </div>
-                    <span className="w-full truncate text-center text-[11px] font-medium text-white/90">
+                    <span className="mt-1.5 w-full truncate px-0.5 text-center text-[11px] leading-tight font-medium text-white/90">
                       {app.name}
                     </span>
                   </button>
@@ -312,10 +327,14 @@ export function AppsPanel({
                 <button
                   type="button"
                   onClick={() => void browseAndPinApp()}
-                  className="flex h-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/16 bg-white/[0.02] p-2 text-white/60 transition-colors hover:border-white/30 hover:bg-white/[0.06] hover:text-white"
+                  className="flex min-w-0 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-white/16 bg-white/[0.02] px-2 py-2.5 text-center text-white/60 transition-colors hover:border-white/30 hover:bg-white/[0.06] hover:text-white"
                 >
-                  <Plus className="h-4 w-4" strokeWidth={2} />
-                  <span className="text-[10.5px] font-medium">Pin App</span>
+                  <div className="mx-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/[0.03]">
+                    <Plus className="h-4 w-4" strokeWidth={2} />
+                  </div>
+                  <span className="mt-1.5 w-full truncate px-0.5 text-center text-[11px] leading-tight font-medium">
+                    Pin App
+                  </span>
                 </button>
               )}
             </div>

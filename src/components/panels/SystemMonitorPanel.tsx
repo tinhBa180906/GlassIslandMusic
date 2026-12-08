@@ -22,6 +22,7 @@ import {
 } from "../../ipc";
 import { buildSparklinePath, formatNetworkRate } from "../../utils/hudLogic";
 import { CircularRingGauge } from "../island/CircularRingGauge";
+import { PrecisionGlassSlider } from "../ui/PrecisionGlassSlider";
 
 const TELEMETRY_POLL_MS = 1500;
 const SPARKLINE_POINTS = 20;
@@ -349,21 +350,24 @@ export function SystemMonitorPanel() {
               <Volume2 className="h-3 w-3 text-sky-300" />
             )}
           </button>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="flex items-center justify-between text-[9.5px]">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex items-center justify-between text-[9.5px] leading-tight">
               <span className="font-medium text-white/90">Volume</span>
               <span className="font-mono text-white/70">
                 {data?.muted ? "Muted" : `${volPct}%`}
               </span>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
+            <PrecisionGlassSlider
               value={volPct}
-              aria-label="System Volume"
-              onChange={(e) => handleVolumeChange(Number(e.target.value))}
-              className="island-slider h-1.5 w-full cursor-pointer accent-sky-300"
+              thumbSizePx={10}
+              trackHeightPx={4}
+              ariaLabel="System Volume"
+              fillBackground={
+                data?.muted
+                  ? "rgba(251, 113, 133, 0.75)"
+                  : "linear-gradient(90deg, #8B5CF6 0%, #38BDF8 100%)"
+              }
+              onChange={handleVolumeChange}
             />
           </div>
           <CircularRingGauge
@@ -378,25 +382,24 @@ export function SystemMonitorPanel() {
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-amber-300">
             <Sun className="h-3 w-3" />
           </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="flex items-center justify-between text-[9.5px]">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex items-center justify-between text-[9.5px] leading-tight">
               <span className="font-medium text-white/90">Brightness</span>
               <span className="font-mono text-white/70">
                 {data?.brightness_supported ? `${brightPct}%` : "N/A"}
               </span>
             </div>
             {data?.brightness_supported ? (
-              <input
-                type="range"
-                min={0}
-                max={100}
+              <PrecisionGlassSlider
                 value={brightPct}
-                aria-label="Screen Brightness"
-                onChange={(e) => handleBrightnessChange(Number(e.target.value))}
-                className="island-slider h-1.5 w-full cursor-pointer accent-amber-300"
+                thumbSizePx={10}
+                trackHeightPx={4}
+                ariaLabel="Screen Brightness"
+                fillBackground="linear-gradient(90deg, #F59E0B 0%, #FBBF24 100%)"
+                onChange={handleBrightnessChange}
               />
             ) : (
-              <span className="truncate text-[9px] text-white/45">
+              <span className="mt-0.5 truncate text-[9px] text-white/45">
                 External / Unsupported
               </span>
             )}

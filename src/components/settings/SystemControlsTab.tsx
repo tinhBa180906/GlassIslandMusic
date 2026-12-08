@@ -22,6 +22,7 @@ import {
   systemVolumeToggleMute,
 } from "../../ipc";
 import { useSettingsStore } from "../../store";
+import { PrecisionGlassSlider } from "../ui/PrecisionGlassSlider";
 
 const WINDOWS_SHORTCUTS = [
   { label: "Wi-Fi", uri: "ms-settings:network-wifi", icon: Wifi },
@@ -110,23 +111,20 @@ export function SystemControlsTab() {
               {muted ? "Muted" : `${volumePct}%`}
             </span>
           </div>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={effectiveVol}
-            aria-label="System Volume"
-            onChange={(e) => {
-              const next = Number(e.target.value);
-              setVolumePct(next);
-              setMuted(false);
-              void systemVolumeSet(next).catch(() => {});
-            }}
-            style={{
-              background: `linear-gradient(90deg, #8B5CF6 0%, #38BDF8 ${effectiveVol}%, rgba(255,255,255,0.12) ${effectiveVol}%, rgba(255,255,255,0.12) 100%)`,
-            }}
-            className="studio-range mt-3 w-full cursor-pointer"
-          />
+          <div className="mt-2.5">
+            <PrecisionGlassSlider
+              value={effectiveVol}
+              thumbSizePx={14}
+              trackHeightPx={6}
+              ariaLabel="System Volume"
+              fillBackground="linear-gradient(90deg, #8B5CF6 0%, #38BDF8 100%)"
+              onChange={(next) => {
+                setVolumePct(next);
+                setMuted(false);
+                void systemVolumeSet(next).catch(() => {});
+              }}
+            />
+          </div>
         </div>
 
         <div className="border-t border-white/[0.07] pt-4">
@@ -144,22 +142,19 @@ export function SystemControlsTab() {
             </span>
           </div>
           {brightness !== null ? (
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={brightness}
-              aria-label="Screen Brightness"
-              onChange={(e) => {
-                const next = Number(e.target.value);
-                setBrightness(next);
-                void systemSetBrightness(next).catch(() => {});
-              }}
-              style={{
-                background: `linear-gradient(90deg, #F59E0B 0%, #FBBF24 ${brightness}%, rgba(255,255,255,0.12) ${brightness}%, rgba(255,255,255,0.12) 100%)`,
-              }}
-              className="studio-range mt-3 w-full cursor-pointer"
-            />
+            <div className="mt-2.5">
+              <PrecisionGlassSlider
+                value={brightness}
+                thumbSizePx={14}
+                trackHeightPx={6}
+                ariaLabel="Screen Brightness"
+                fillBackground="linear-gradient(90deg, #F59E0B 0%, #FBBF24 100%)"
+                onChange={(next) => {
+                  setBrightness(next);
+                  void systemSetBrightness(next).catch(() => {});
+                }}
+              />
+            </div>
           ) : (
             <p className="mt-2 text-[11px] text-slate-400">
               External monitor or GPU driver does not expose LCD IOCTL / DDC-CI

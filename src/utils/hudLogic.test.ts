@@ -3,9 +3,11 @@ import test from "node:test";
 import {
   DEFAULT_HUD_PREFS,
   buildSparklinePath,
+  computeAlignedSliderFillWidth,
   computeRingStrokeDash,
   formatNetworkRate,
   getHudBehaviorSpec,
+  isHeadphoneAudioDevice,
   shouldDisplayHudEvent,
   truncateClipboardPreview,
   type NotchHudKind,
@@ -63,7 +65,12 @@ test("getHudBehaviorSpec defines valid duration, priority, and width for every a
     "brightness",
     "copy",
     "capslock",
+    "numlock",
     "power",
+    "airplane",
+    "battery_saver",
+    "audio_device",
+    "network",
     "capture",
     "eyedropper",
     "shelf",
@@ -101,6 +108,41 @@ test("shouldDisplayHudEvent gates OSD and per-action HUD categories cleanly", ()
     false,
   );
   assert.equal(
+    shouldDisplayHudEvent("numlock", {
+      ...DEFAULT_HUD_PREFS,
+      hudCapslockEnabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldDisplayHudEvent("airplane", {
+      ...DEFAULT_HUD_PREFS,
+      hudAirplaneEnabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldDisplayHudEvent("audio_device", {
+      ...DEFAULT_HUD_PREFS,
+      hudAudioDeviceEnabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldDisplayHudEvent("network", {
+      ...DEFAULT_HUD_PREFS,
+      hudNetworkBatterySaverEnabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldDisplayHudEvent("battery_saver", {
+      ...DEFAULT_HUD_PREFS,
+      hudNetworkBatterySaverEnabled: false,
+    }),
+    false,
+  );
+  assert.equal(
     shouldDisplayHudEvent("eyedropper", {
       ...DEFAULT_HUD_PREFS,
       hudCaptureEnabled: false,
@@ -114,6 +156,17 @@ test("shouldDisplayHudEvent gates OSD and per-action HUD categories cleanly", ()
     }),
     false,
   );
+});
+
+test("computeAlignedSliderFillWidth centers fill edge under slider thumb at 0%, 50%, and 100%", () => {
+  assert.equal(computeAlignedSliderFillWidth(0, 14), "calc(0% + 7px)");
+  assert.equal(computeAlignedSliderFillWidth(50, 14), "calc(50% + 0px)");
+  assert.equal(computeAlignedSliderFillWidth(100, 14), "calc(100% - 7px)");
+  // Clamps out-of-range values cleanly
+  assert.equal(computeAlignedSliderFillWidth(-20, 12), "calc(0% + 6px)");
+  assert.equal(computeAlignedSliderFillWidth(140, 12), "calc(100% - 6px)");
+  assert.equal(isHeadphoneAudioDevice("AirPods Pro Stereo"), true);
+  assert.equal(isHeadphoneAudioDevice("Speakers"), false);
 });
 
 test("buildSparklinePath normalizes values into valid SVG line and closed area paths", () => {

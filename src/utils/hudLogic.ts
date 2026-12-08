@@ -9,7 +9,12 @@ export type NotchHudKind =
   | "brightness"
   | "copy"
   | "capslock"
+  | "numlock"
   | "power"
+  | "airplane"
+  | "battery_saver"
+  | "audio_device"
+  | "network"
   | "capture"
   | "eyedropper"
   | "shelf"
@@ -87,8 +92,17 @@ export function getHudBehaviorSpec(kind: NotchHudKind): HudBehaviorSpec {
       return { durationMs: 1900, priority: 3, compactWidthPx: 228 };
     case "power":
       return { durationMs: 2200, priority: 3, compactWidthPx: 236 };
+    case "airplane":
+      return { durationMs: 2200, priority: 3, compactWidthPx: 226 };
+    case "battery_saver":
+      return { durationMs: 2100, priority: 2, compactWidthPx: 230 };
     case "capslock":
+    case "numlock":
       return { durationMs: 1650, priority: 2, compactWidthPx: 204 };
+    case "audio_device":
+      return { durationMs: 2300, priority: 3, compactWidthPx: 274 };
+    case "network":
+      return { durationMs: 2200, priority: 2, compactWidthPx: 248 };
     case "copy":
       return { durationMs: 1900, priority: 2, compactWidthPx: 264 };
     case "capture":
@@ -105,6 +119,9 @@ export interface HudDisplayPreferences {
   hudCopyEnabled: boolean;
   hudCapslockEnabled: boolean;
   hudPowerEnabled: boolean;
+  hudAirplaneEnabled: boolean;
+  hudAudioDeviceEnabled: boolean;
+  hudNetworkBatterySaverEnabled: boolean;
   hudCaptureEnabled: boolean;
   hudShelfAppsEnabled: boolean;
 }
@@ -115,6 +132,9 @@ export const DEFAULT_HUD_PREFS: HudDisplayPreferences = {
   hudCopyEnabled: true,
   hudCapslockEnabled: true,
   hudPowerEnabled: true,
+  hudAirplaneEnabled: true,
+  hudAudioDeviceEnabled: true,
+  hudNetworkBatterySaverEnabled: true,
   hudCaptureEnabled: true,
   hudShelfAppsEnabled: true,
 };
@@ -136,9 +156,17 @@ export function shouldDisplayHudEvent(
     case "copy":
       return prefs.hudCopyEnabled;
     case "capslock":
+    case "numlock":
       return prefs.hudCapslockEnabled;
     case "power":
       return prefs.hudPowerEnabled;
+    case "airplane":
+      return prefs.hudAirplaneEnabled;
+    case "audio_device":
+      return prefs.hudAudioDeviceEnabled;
+    case "network":
+    case "battery_saver":
+      return prefs.hudNetworkBatterySaverEnabled;
     case "capture":
     case "eyedropper":
       return prefs.hudCaptureEnabled;
@@ -146,6 +174,41 @@ export function shouldDisplayHudEvent(
     case "app_launch":
       return prefs.hudShelfAppsEnabled;
   }
+}
+
+/**
+ * Returns `true` when an audio output device label indicates headphones/earbuds/headset.
+ */
+export function isHeadphoneAudioDevice(label: string): boolean {
+  const lower = label.toLowerCase();
+  return (
+    lower.includes("headphone") ||
+    lower.includes("earbud") ||
+    lower.includes("airpods") ||
+    lower.includes("buds") ||
+    lower.includes("headset")
+  );
+}
+
+/**
+ * Computes the exact CSS width expression so a slider's filled bar lands dead-center
+ * beneath a circular thumb of `thumbSizePx` across the entire `0..=100%` range.
+ * Formula: `calc(P% + (0.5 - P / 100) * thumbSizePx)`.
+ */
+export function computeAlignedSliderFillWidth(
+  percent: number,
+  thumbSizePx: number,
+): string {
+  const clamped = Number.isFinite(percent)
+    ? Math.max(0, Math.min(100, percent))
+    : 0;
+  const safeThumb =
+    Number.isFinite(thumbSizePx) && thumbSizePx > 0 ? thumbSizePx : 0;
+  const offsetPx = Number(((0.5 - clamped / 100) * safeThumb).toFixed(2));
+  if (offsetPx < 0) {
+    return `calc(${clamped}% - ${Math.abs(offsetPx)}px)`;
+  }
+  return `calc(${clamped}% + ${offsetPx}px)`;
 }
 
 export interface SparklinePaths {

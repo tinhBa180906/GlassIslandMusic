@@ -77,15 +77,32 @@ export function NotchHudTab() {
         />
         {hudPrefs.hudActionsEnabled && (
           <>
+            <div className="bg-white/[0.02] px-4 py-2 text-[10px] font-semibold tracking-wider uppercase text-sky-300/80">
+              Laptop &amp; Hardware
+            </div>
             <HudToggleRow
-              title="Copy & OCR Notifications"
-              description="Show a sleek preview pill when copying text, images, files, or extracting OCR text."
-              checked={hudPrefs.hudCopyEnabled}
-              onChange={(v) => updateHudPref("hudCopyEnabled", v)}
+              title="Airplane Mode"
+              description="Show ON/OFF pill whenever Windows Airplane Mode toggles."
+              checked={hudPrefs.hudAirplaneEnabled}
+              onChange={(v) => updateHudPref("hudAirplaneEnabled", v)}
             />
             <HudToggleRow
-              title="Caps Lock Indicator"
-              description="Show ON/OFF pill whenever Caps Lock toggles."
+              title="Audio Output Device"
+              description="Show Headphones, Bluetooth Earbuds, or Speakers when default audio output switches."
+              checked={hudPrefs.hudAudioDeviceEnabled}
+              onChange={(v) => updateHudPref("hudAudioDeviceEnabled", v)}
+            />
+            <HudToggleRow
+              title="Network & Battery Saver"
+              description="Show Wi-Fi / Ethernet connection updates and Windows Battery Saver ON/OFF."
+              checked={hudPrefs.hudNetworkBatterySaverEnabled}
+              onChange={(v) =>
+                updateHudPref("hudNetworkBatterySaverEnabled", v)
+              }
+            />
+            <HudToggleRow
+              title="Caps Lock & Num Lock"
+              description="Show ON/OFF pill whenever Caps Lock or Num Lock toggles."
               checked={hudPrefs.hudCapslockEnabled}
               onChange={(v) => updateHudPref("hudCapslockEnabled", v)}
             />
@@ -94,6 +111,15 @@ export function NotchHudTab() {
               description="Show charging status and circular battery ring when connecting or disconnecting AC power."
               checked={hudPrefs.hudPowerEnabled}
               onChange={(v) => updateHudPref("hudPowerEnabled", v)}
+            />
+            <div className="bg-white/[0.02] px-4 py-2 text-[10px] font-semibold tracking-wider uppercase text-violet-300/80">
+              Tools &amp; Productivity
+            </div>
+            <HudToggleRow
+              title="Copy & OCR Notifications"
+              description="Show a sleek preview pill when copying text, images, files, or extracting OCR text."
+              checked={hudPrefs.hudCopyEnabled}
+              onChange={(v) => updateHudPref("hudCopyEnabled", v)}
             />
             <HudToggleRow
               title="Capture & Color Eyedropper"
