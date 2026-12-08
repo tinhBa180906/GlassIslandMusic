@@ -1,6 +1,6 @@
 [package]
 name = "glassisland-music"
-version = "1.0.0"
+version = "3.3.0"
 description = "GlassIsland Music — Windows Dynamic Island & Liquid Glass Music Overlay"
 authors = ["GlassIsland Music Team"]
 edition = "2021"
