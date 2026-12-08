@@ -4,18 +4,28 @@ import {
   Camera,
   ClipboardCheck,
   FolderInput,
+  Hash,
+  Headphones,
+  Leaf,
   Pipette,
+  Plane,
   Rocket,
+  Speaker,
   Sun,
   SunDim,
   SunMedium,
   Volume1,
   Volume2,
   VolumeX,
+  Wifi,
+  WifiOff,
   Zap,
 } from "lucide-react";
 import type { ActiveNotchHud } from "../../store";
-import { truncateClipboardPreview } from "../../utils/hudLogic";
+import {
+  isHeadphoneAudioDevice,
+  truncateClipboardPreview,
+} from "../../utils/hudLogic";
 import { CircularRingGauge } from "./CircularRingGauge";
 
 interface ActionNotchHudProps {
@@ -181,18 +191,27 @@ export function ActionNotchHud({ hud, onExpand }: ActionNotchHudProps) {
     );
   }
 
-  if (hud.kind === "capslock") {
+  if (hud.kind === "capslock" || hud.kind === "numlock") {
     const isOn = Boolean(hud.active);
+    const isNumLock = hud.kind === "numlock";
     return (
       <div
         onClick={onExpand}
         className="track-meta-enter flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
       >
         <div className="flex items-center gap-1.5">
-          <ArrowBigUpDash
-            className={`h-3.5 w-3.5 ${isOn ? "text-sky-300" : "text-white/50"}`}
-          />
-          <span className="text-[11px] font-semibold text-white">Caps Lock</span>
+          {isNumLock ? (
+            <Hash
+              className={`h-3.5 w-3.5 ${isOn ? "text-sky-300" : "text-white/50"}`}
+            />
+          ) : (
+            <ArrowBigUpDash
+              className={`h-3.5 w-3.5 ${isOn ? "text-sky-300" : "text-white/50"}`}
+            />
+          )}
+          <span className="text-[11px] font-semibold text-white">
+            {isNumLock ? "Num Lock" : "Caps Lock"}
+          </span>
         </div>
         <span
           className={`rounded-full px-2 py-0.5 font-mono text-[9.5px] font-bold tracking-wider ${
@@ -202,6 +221,120 @@ export function ActionNotchHud({ hud, onExpand }: ActionNotchHudProps) {
           }`}
         >
           {isOn ? "ON" : "OFF"}
+        </span>
+      </div>
+    );
+  }
+
+  if (hud.kind === "airplane") {
+    const isOn = Boolean(hud.active);
+    return (
+      <div
+        onClick={onExpand}
+        className="track-meta-enter flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
+      >
+        <div className="flex items-center gap-1.5">
+          <Plane
+            className="h-3.5 w-3.5 shrink-0"
+            style={{ color: isOn ? "#38BDF8" : "rgba(226, 232, 240, 0.55)" }}
+          />
+          <span className="text-[11px] font-semibold text-white">
+            Airplane Mode
+          </span>
+        </div>
+        <span
+          className={`rounded-full px-2 py-0.5 font-mono text-[9.5px] font-bold tracking-wider ${
+            isOn
+              ? "bg-sky-400/25 text-sky-200 ring-1 ring-sky-400/45"
+              : "bg-white/10 text-white/55"
+          }`}
+        >
+          {isOn ? "ON" : "OFF"}
+        </span>
+      </div>
+    );
+  }
+
+  if (hud.kind === "battery_saver") {
+    const isOn = Boolean(hud.active);
+    return (
+      <div
+        onClick={onExpand}
+        className="track-meta-enter flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
+      >
+        <div className="flex items-center gap-1.5">
+          <Leaf
+            className={`h-3.5 w-3.5 shrink-0 ${
+              isOn ? "text-emerald-300" : "text-amber-200/70"
+            }`}
+          />
+          <span className="text-[11px] font-semibold text-white">
+            Battery Saver
+          </span>
+        </div>
+        <span
+          className={`rounded-full px-2 py-0.5 font-mono text-[9.5px] font-bold tracking-wider ${
+            isOn
+              ? "bg-emerald-400/25 text-emerald-200 ring-1 ring-emerald-400/40"
+              : "bg-white/10 text-white/55"
+          }`}
+        >
+          {isOn ? "ON" : "OFF"}
+        </span>
+      </div>
+    );
+  }
+
+  if (hud.kind === "audio_device") {
+    const deviceLabel = hud.detail?.trim() || "Audio Output";
+    const isHeadphone = isHeadphoneAudioDevice(deviceLabel);
+    return (
+      <div
+        onClick={onExpand}
+        className="track-meta-enter flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
+      >
+        <div className="flex shrink-0 items-center gap-1.5">
+          {isHeadphone ? (
+            <Headphones className="h-3.5 w-3.5 text-sky-300" />
+          ) : (
+            <Speaker className="h-3.5 w-3.5 text-sky-300" />
+          )}
+          <span className="text-[11px] font-semibold text-white">
+            Audio Output
+          </span>
+        </div>
+        <span className="min-w-0 truncate rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/85">
+          {deviceLabel}
+        </span>
+      </div>
+    );
+  }
+
+  if (hud.kind === "network") {
+    const connected = Boolean(hud.active);
+    return (
+      <div
+        onClick={onExpand}
+        className="track-meta-enter flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
+      >
+        <div className="flex items-center gap-1.5">
+          {connected ? (
+            <Wifi className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+          ) : (
+            <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+          )}
+          <span className="truncate text-[11px] font-semibold text-white">
+            {hud.title}
+          </span>
+        </div>
+        <span
+          className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[9.5px] font-semibold ${
+            connected
+              ? "bg-emerald-400/20 text-emerald-200 ring-1 ring-emerald-400/35"
+              : "bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/35"
+          }`}
+        >
+          {hud.detail ?? (connected ? "Online" : "Offline")}
         </span>
       </div>
     );

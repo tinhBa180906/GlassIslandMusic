@@ -32,6 +32,7 @@ import {
 import { useUiStore } from "../../store";
 import type { SystemVolumeState } from "../../types";
 import { MiniPetEmblem } from "../island/MiniPetEmblem";
+import { PrecisionGlassSlider } from "../ui/PrecisionGlassSlider";
 
 interface ControlCenterPanelProps {
   primaryColor: string;
@@ -130,19 +131,9 @@ export function ControlCenterPanel({ primaryColor }: ControlCenterPanelProps) {
 
   return (
     <div className="flex h-full flex-col justify-between gap-2 pb-4">
-      {/* Top Tier: Dual Sculpted macOS-Style Pill Sliders */}
+      {/* Top Tier: Dual Precision-Aligned Glass Sliders (Volume + Brightness) */}
       <div className="grid grid-cols-2 gap-2">
-        <div className="relative flex h-11 items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.1] bg-white/[0.05] px-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]">
-          <div
-            aria-hidden="true"
-            style={{
-              width: `${displayVol}%`,
-              background: vol.muted
-                ? "rgba(251, 113, 133, 0.2)"
-                : `linear-gradient(90deg, ${primaryColor}38 0%, rgba(56,189,248,0.42) 100%)`,
-            }}
-            className="pointer-events-none absolute inset-y-0 left-0 transition-all duration-100"
-          />
+        <div className="relative flex h-11 items-center gap-2 rounded-2xl border border-white/[0.1] bg-white/[0.05] px-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]">
           <button
             type="button"
             onClick={handleToggleMute}
@@ -155,57 +146,50 @@ export function ControlCenterPanel({ primaryColor }: ControlCenterPanelProps) {
               <Volume2 className="h-3.5 w-3.5 text-sky-200" />
             )}
           </button>
-          <div className="relative z-10 flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="flex items-center justify-between text-[10px]">
+          <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+            <div className="flex items-center justify-between text-[10px] leading-tight">
               <span className="font-semibold text-white">Volume</span>
               <span className="font-mono tabular-nums text-white/85">
                 {vol.muted ? "Muted" : `${vol.volume_pct}%`}
               </span>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
+            <PrecisionGlassSlider
               value={displayVol}
-              aria-label="Master Windows Volume"
-              onChange={(e) => handleVolumeChange(Number(e.target.value))}
-              className="island-slider h-1 w-full cursor-pointer accent-white"
+              thumbSizePx={11}
+              trackHeightPx={4}
+              ariaLabel="Master Windows Volume"
+              fillBackground={
+                vol.muted
+                  ? "rgba(251, 113, 133, 0.75)"
+                  : `linear-gradient(90deg, ${primaryColor} 0%, #38BDF8 100%)`
+              }
+              onChange={handleVolumeChange}
             />
           </div>
         </div>
 
-        <div className="relative flex h-11 items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.1] bg-white/[0.05] px-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]">
-          <div
-            aria-hidden="true"
-            style={{
-              width: `${brightness ?? 0}%`,
-              background:
-                "linear-gradient(90deg, rgba(251,191,36,0.22) 0%, rgba(251,191,36,0.42) 100%)",
-            }}
-            className="pointer-events-none absolute inset-y-0 left-0 transition-all duration-100"
-          />
+        <div className="relative flex h-11 items-center gap-2 rounded-2xl border border-white/[0.1] bg-white/[0.05] px-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]">
           <div className="relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-amber-300">
             <Sun className="h-3.5 w-3.5" />
           </div>
-          <div className="relative z-10 flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="flex items-center justify-between text-[10px]">
+          <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+            <div className="flex items-center justify-between text-[10px] leading-tight">
               <span className="font-semibold text-white">Brightness</span>
               <span className="font-mono tabular-nums text-white/85">
                 {brightness !== null ? `${brightness}%` : "N/A"}
               </span>
             </div>
             {brightness !== null ? (
-              <input
-                type="range"
-                min={0}
-                max={100}
+              <PrecisionGlassSlider
                 value={brightness}
-                aria-label="Display Brightness"
-                onChange={(e) => handleBrightnessChange(Number(e.target.value))}
-                className="island-slider h-1 w-full cursor-pointer accent-amber-300"
+                thumbSizePx={11}
+                trackHeightPx={4}
+                ariaLabel="Display Brightness"
+                fillBackground="linear-gradient(90deg, #F59E0B 0%, #FBBF24 100%)"
+                onChange={handleBrightnessChange}
               />
             ) : (
-              <span className="truncate text-[9.5px] text-white/50">
+              <span className="mt-0.5 truncate text-[9.5px] text-white/50">
                 External monitor / unsupported
               </span>
             )}

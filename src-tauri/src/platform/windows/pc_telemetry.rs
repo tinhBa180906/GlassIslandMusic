@@ -859,6 +859,22 @@ pub fn get_battery_telemetry() -> BatteryTelemetry {
     }
 }
 
+pub fn get_network_telemetry() -> NetworkTelemetry {
+    #[cfg(target_os = "windows")]
+    {
+        win32_impl::read_network()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        NetworkTelemetry {
+            connected: false,
+            rx_kbps: 0.0,
+            tx_kbps: 0.0,
+            interface_kind: "Offline".to_owned(),
+        }
+    }
+}
+
 pub fn get_screen_brightness() -> Option<u8> {
     #[cfg(target_os = "windows")]
     {
