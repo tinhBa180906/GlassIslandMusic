@@ -19,6 +19,7 @@ interface UseNotchBehaviorOptions {
   islandState: VisibleIslandState;
   isHovered: boolean;
   hasActiveToast: boolean;
+  hasActiveCountdown?: boolean;
   pointerDownInsideIsland: boolean;
 }
 
@@ -50,6 +51,7 @@ export function useNotchBehavior({
   islandState,
   isHovered,
   hasActiveToast,
+  hasActiveCountdown = false,
   pointerDownInsideIsland,
 }: UseNotchBehaviorOptions): NotchBehaviorState {
   const [env, setEnv] = useState<NotchEnvironment>(DEFAULT_ENV);
@@ -138,6 +140,7 @@ export function useNotchBehavior({
     isHovered,
     cursorAtTopReveal: env.cursor_at_top_reveal,
     hasActiveToast,
+    hasActiveCountdown,
   });
 
   // Deduplicated Win32 ghost click-through sync

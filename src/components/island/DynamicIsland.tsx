@@ -9,6 +9,7 @@ import { usePetTelemetry } from "../../hooks/usePetTelemetry";
 import {
   FFT_BAND_COUNT,
   subscribeFftChannel,
+  systemGetPcTelemetry,
   windowSetDockedMode,
 } from "../../ipc";
 import {
@@ -24,6 +25,10 @@ import {
   type IslandPanelTab,
 } from "../../store";
 import { getHudBehaviorSpec } from "../../utils/hudLogic";
+import {
+  computeCompactShellDimensions,
+  resolveCompactDisplayMode,
+} from "../../utils/idleDisplayLogic";
 import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
 import {
   DOCKED_FILLET_RADIUS_PX,
@@ -32,7 +37,6 @@ import {
   getUnifiedPanelDimensions,
   shouldCollapseOnWindowBlur,
 } from "../../utils/notchBehavior";
-import { shouldEnterIdlePetMode } from "../../utils/petMoodLogic";
 import {
   resolveEffectiveAccentPalette,
   type AppearanceConfig,
@@ -47,7 +51,11 @@ import type {
   PointerState,
 } from "../glass/LiquidGlassRenderer";
 import { BottomDockBar } from "./BottomDockBar";
-import { CompactView, type CompactLiveTimerBadge } from "./CompactView";
+import {
+  CompactView,
+  type CompactIdleBatteryInfo,
+  type CompactLiveTimerBadge,
+} from "./CompactView";
 import {
   AUTO_COLLAPSE_MS,
   IDLE_PEEK_MS,
@@ -92,6 +100,9 @@ export function DynamicIsland() {
   const musicGlowIntensity = useUiStore((s) => s.musicGlowIntensity);
   const rimStyle = useUiStore((s) => s.rimStyle);
   const tintCompactWithMusic = useUiStore((s) => s.tintCompactWithMusic);
+  const idleWidgets = useUiStore((s) => s.idleWidgets);
+  const idleNoteText = useUiStore((s) => s.idleNoteText);
+  const idleShowSeconds = useUiStore((s) => s.idleShowSeconds);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
@@ -124,7 +135,9 @@ export function DynamicIsland() {
   const todosHydrated = useProductivityStore((s) => s.todosHydrated);
   const hydrateTodos = useProductivityStore((s) => s.hydrateTodos);
   const timerStatus = useProductivityStore((s) => s.timerStatus);
+  const timerDurationMs = useProductivityStore((s) => s.timerDurationMs);
   const timerRemainingMs = useProductivityStore((s) => s.timerRemainingMs);
+  const timerLabel = useProductivityStore((s) => s.timerLabel);
   const stopwatchStatus = useProductivityStore((s) => s.stopwatchStatus);
   const getLiveStopwatchMs = useProductivityStore((s) => s.getLiveStopwatchMs);
   const setTimerToolTab = useProductivityStore((s) => s.setTimerToolTab);
@@ -145,6 +158,9 @@ export function DynamicIsland() {
   }, []);
 
   const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
+  const [idleBattery, setIdleBattery] = useState<CompactIdleBatteryInfo | null>(
+    null,
+  );
   const [isHovered, setIsHovered] = useState(false);
   const [pointerDownInsideIsland, setPointerDownInsideIsland] = useState(false);
   const [dockRevealed, setDockRevealed] = useState(false);
@@ -246,7 +262,7 @@ export function DynamicIsland() {
     rimStyle,
     tintCompactWithMusic,
   };
-  const clock = useLiveClock();
+  const clock = useLiveClock(idleShowSeconds && islandState === "COMPACT");
   const liveLyrics = useLiveLyrics({
     trackKey: hasActiveMedia ? media.track_key : "",
     title: hasActiveMedia ? media.title : "",
@@ -263,6 +279,8 @@ export function DynamicIsland() {
 
   const isRecordingActive =
     recordingStatus === "recording" || recordingStatus === "paused";
+  const hasActiveCountdown =
+    timerStatus === "RUNNING" || timerStatus === "PAUSED";
   const hasActiveToast = Boolean(
     splitActivity ||
       systemNotice ||
@@ -277,87 +295,97 @@ export function DynamicIsland() {
     islandState,
     isHovered,
     hasActiveToast,
+    hasActiveCountdown,
     pointerDownInsideIsland,
   });
   const { isTucked, isGhostDodge } = notchBehavior;
 
-  const isPetIdleMode = shouldEnterIdlePetMode({
-    isPlaying,
-    islandState,
-    isHovered,
-    petEnabled,
-    hasActiveToast,
+  const compactMode = resolveCompactDisplayMode({
+    hasHudOverride: Boolean(activeHud),
+    isRecordingActive,
+    hasActiveDownload: Boolean(primaryActiveDownload),
+    hasActiveCountdown,
+    hasActiveMusicSession: isPlaying || Boolean(systemNotice),
+    idlePetEnabled: petEnabled,
+    enabledIdleWidgets: idleWidgets,
+    idleNoteText,
   });
+
+  const isPetIdleMode = islandState === "COMPACT" && compactMode === "pet";
   const petTelemetry = usePetTelemetry(
     isPetIdleMode && !isTucked && !isGhostDodge,
   );
 
-  const showingCompactLyricTicker =
+  // Lightly poll battery telemetry ONLY when the custom_idle system widget is actively displayed
+  const shouldPollIdleBattery =
     islandState === "COMPACT" &&
     !isTucked &&
-    !activeHud &&
+    compactMode === "custom_idle" &&
+    idleWidgets.includes("system");
+  useEffect(() => {
+    if (!shouldPollIdleBattery) {
+      return;
+    }
+    let cancelled = false;
+    const readBattery = () => {
+      void systemGetPcTelemetry()
+        .then((t) => {
+          if (!cancelled && t.battery.has_battery) {
+            setIdleBattery({
+              percent: t.battery.percent,
+              isCharging: t.battery.is_charging || t.battery.is_plugged_in,
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    readBattery();
+    const id = window.setInterval(readBattery, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [shouldPollIdleBattery]);
+
+  const showingCompactLyricTicker =
+    islandState === "COMPACT" &&
+    compactMode === "music" &&
+    !isTucked &&
     syncedLyricsEnabled &&
     isPlaying &&
     Boolean(liveLyrics.activeLine) &&
     !systemNotice;
 
   const baseDims = ISLAND_DIMENSIONS[islandState];
-  const compactHeight = isDocked ? 32 : 38;
-  const compactRadius = isDocked ? 20 : 19;
   const unifiedPanelDims = getUnifiedPanelDimensions(isDockDrawerOpen, isDocked);
+  const compactDims = computeCompactShellDimensions({
+    mode: compactMode,
+    notchStyle,
+    hudWidthPx: activeHud
+      ? getHudBehaviorSpec(activeHud.kind).compactWidthPx
+      : undefined,
+    hasTimerLabel: timerLabel.trim().length > 0,
+    isTimerPaused: timerStatus === "PAUSED",
+    showingLyricTicker: showingCompactLyricTicker,
+    hasStopwatchBadge: Boolean(compactTimerBadge),
+    enabledIdleWidgets: idleWidgets,
+    idleNoteText,
+    idleShowSeconds,
+    idlePetEnabled: petEnabled,
+  });
   const dims =
     islandState === "EXPANDED" || islandState === "EXTENDED"
       ? unifiedPanelDims
       : isTucked
-          ? { width: 132, height: 10, borderRadius: 9 }
-          : islandState === "COMPACT" && activeHud
-            ? {
-                width: getHudBehaviorSpec(activeHud.kind).compactWidthPx,
-                height: isDocked ? 34 : 38,
-                borderRadius: compactRadius,
-              }
-            : islandState === "COMPACT" && isRecordingActive
-              ? {
-                  width: 232,
-                  height: compactHeight,
-                  borderRadius: compactRadius,
-                }
-              : islandState === "COMPACT" && primaryActiveDownload
-                ? {
-                    width: 288,
-                    height: compactHeight,
-                    borderRadius: compactRadius,
-                  }
-                : isPetIdleMode
-              ? { width: 172, height: compactHeight, borderRadius: compactRadius }
-              : showingCompactLyricTicker
-              ? {
-                  width: 400,
-                  height: compactHeight,
-                  borderRadius: compactRadius,
-                }
-              : islandState === "COMPACT" && compactTimerBadge
-                ? {
-                    width: 326,
-                    height: compactHeight,
-                    borderRadius: compactRadius,
-                  }
-                : islandState === "COMPACT" && !isPlaying && !petEnabled
-                  ? {
-                      width: weatherCompactBadge ? 168 : 112,
-                      height: compactHeight,
-                      borderRadius: compactRadius,
-                    }
-                  : islandState === "COMPACT"
-                    ? {
-                        width: 280,
-                        height: compactHeight,
-                        borderRadius: compactRadius,
-                      }
-                    : baseDims;
+        ? { width: 132, height: 10, borderRadius: 9 }
+        : islandState === "COMPACT"
+          ? compactDims
+          : baseDims;
 
+  const isSlimCompactBar =
+    isTucked || (islandState === "COMPACT" && compactDims.isThinLine);
   const showDockedFillets =
-    isDocked && !isTucked && !isGhostDodge && islandState !== "PEEK";
+    isDocked && !isSlimCompactBar && !isGhostDodge && islandState !== "PEEK";
 
   // Zero-re-render refs synced at 60 FPS into WebGL2 LiquidGlassCanvas
   const pillGeometryRef = useRef<PillGeometry>({
@@ -585,13 +613,20 @@ export function DynamicIsland() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [islandState, isSearchFocused, setIslandState, setSearchFocused]);
 
-  // 10s idle-to-PEEK when paused/stopped in COMPACT state (FR-A01)
+  // 10s idle-to-PEEK disabled when displaying thin_line, custom_idle widgets, pet, or active countdown
   useEffect(() => {
     if (idlePeekTimerRef.current !== null) {
       window.clearTimeout(idlePeekTimerRef.current);
       idlePeekTimerRef.current = null;
     }
-    if (islandState === "COMPACT" && !isPlaying && !petEnabled) {
+    if (
+      islandState === "COMPACT" &&
+      !isPlaying &&
+      !petEnabled &&
+      compactMode !== "thin_line" &&
+      compactMode !== "custom_idle" &&
+      compactMode !== "timer"
+    ) {
       idlePeekTimerRef.current = window.setTimeout(() => {
         setIslandState("PEEK");
       }, IDLE_PEEK_MS);
@@ -602,7 +637,7 @@ export function DynamicIsland() {
         idlePeekTimerRef.current = null;
       }
     };
-  }, [islandState, isPlaying, petEnabled, setIslandState]);
+  }, [islandState, isPlaying, petEnabled, compactMode, setIslandState]);
 
   const handlePointerEnter = () => {
     setIsHovered(true);
@@ -753,7 +788,7 @@ export function DynamicIsland() {
             borderBottomRightRadius: dims.borderRadius,
           }}
           transition={
-            isTucked
+            isSlimCompactBar
               ? { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
               : ISLAND_SPRING
           }
@@ -788,6 +823,7 @@ export function DynamicIsland() {
 
             {islandState === "COMPACT" && (
               <CompactView
+                compactMode={compactMode}
                 media={media}
                 isPlaying={isPlaying}
                 visualizerEnabled={visualizerEnabled}
@@ -795,10 +831,9 @@ export function DynamicIsland() {
                 secondaryColor={compactSecondaryColor}
                 ringColor={effectivePalette.primary}
                 ringGlowRgba={effectivePalette.glowRgba}
-                clockTime={clock.time}
+                clock={clock}
                 weatherBadge={weatherCompactBadge}
                 petEnabled={petEnabled}
-                isPetIdleMode={isPetIdleMode}
                 isTucked={isTucked}
                 petTelemetry={petTelemetry}
                 isHovered={isHovered}
@@ -808,6 +843,14 @@ export function DynamicIsland() {
                   syncedLyricsEnabled ? liveLyrics.activeLineDurationMs : null
                 }
                 liveTimerBadge={compactTimerBadge}
+                timerDurationMs={timerDurationMs}
+                timerRemainingMs={timerRemainingMs}
+                timerStatus={timerStatus}
+                timerLabel={timerLabel}
+                idleWidgets={idleWidgets}
+                idleNoteText={idleNoteText}
+                idleShowSeconds={idleShowSeconds}
+                idleBattery={idleBattery}
                 recordingStatus={recordingStatus}
                 recordingKind={recordingKind}
                 recordingElapsedMs={recordingElapsedMs}
@@ -830,6 +873,8 @@ export function DynamicIsland() {
                 onOpenTimer={() => {
                   if (compactTimerBadge) {
                     setTimerToolTab(compactTimerBadge.kind);
+                  } else {
+                    setTimerToolTab("COUNTDOWN");
                   }
                   openPanel("TIMER");
                 }}
@@ -944,10 +989,10 @@ export function DynamicIsland() {
             enabled={
               liquidWaveEnabled &&
               islandState !== "PEEK" &&
-              !isTucked &&
+              !isSlimCompactBar &&
               !activeHud &&
               (islandState === "COMPACT"
-                ? hasActiveMedia && isPlaying
+                ? hasActiveMedia && isPlaying && compactMode === "music"
                 : islandState === "EXPANDED"
                   ? isPlaying
                   : false)
