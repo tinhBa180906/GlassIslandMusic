@@ -77,6 +77,7 @@ test("getHudBehaviorSpec defines valid duration, priority, and width for every a
     "eyedropper",
     "shelf",
     "app_launch",
+    "download_done",
   ];
   for (const kind of allKinds) {
     const spec = getHudBehaviorSpec(kind);
@@ -87,6 +88,9 @@ test("getHudBehaviorSpec defines valid duration, priority, and width for every a
   const notifSpec = getHudBehaviorSpec("notification");
   assert.equal(notifSpec.durationMs, 3800);
   assert.equal(notifSpec.compactWidthPx, 276);
+  const dlSpec = getHudBehaviorSpec("download_done");
+  assert.equal(dlSpec.durationMs, 3400);
+  assert.equal(dlSpec.priority, 3);
 });
 
 test("shouldDisplayHudEvent gates OSD and per-action HUD categories cleanly", () => {

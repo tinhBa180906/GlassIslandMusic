@@ -33,7 +33,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 #[cfg(target_os = "windows")]
 use crate::core::CoreError;
 #[cfg(target_os = "windows")]
-use crate::platform::windows::hit_test::install_frameless_nc_subclass;
+use crate::platform::windows::hit_test::{
+    install_frameless_nc_subclass, needs_click_through_reapply,
+};
 #[cfg(target_os = "windows")]
 use crate::platform::windows::monitors::{enumerate_physical_monitors, resolve_target_monitor};
 
@@ -328,17 +330,19 @@ pub fn configure_island_window_for_monitor(
 
 #[cfg(target_os = "windows")]
 pub fn set_click_through(hwnd: HWND, click_through: bool) -> Result<(), CoreError> {
+    let layered_flag = WS_EX_LAYERED.0 as isize;
     let transparent_flag = WS_EX_TRANSPARENT.0 as isize;
-    // SAFETY: `hwnd` is the live island window handle; toggling WS_EX_TRANSPARENT is a standard
-    // Win32 extended-style update with no pointer aliasing or lifetime hazards.
+    // SAFETY: `hwnd` is the live island window handle; verifying live `GWL_EXSTYLE` directly
+    // ensures `WS_EX_LAYERED | WS_EX_TRANSPARENT` are never left desynchronized after window
+    // show/hide or focus changes.
     unsafe {
         let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let updated = if click_through {
-            current | transparent_flag
-        } else {
-            current & !transparent_flag
-        };
-        if updated != current {
+        if needs_click_through_reapply(current, click_through, layered_flag, transparent_flag) {
+            let updated = if click_through {
+                current | layered_flag | transparent_flag
+            } else {
+                (current | layered_flag) & !transparent_flag
+            };
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, updated);
         }
     }
@@ -377,6 +381,7 @@ pub fn set_ghost_click_through(
 
 #[cfg(target_os = "windows")]
 pub fn set_focusable(hwnd: HWND, focusable: bool) -> Result<(), CoreError> {
+    let layered_flag = WS_EX_LAYERED.0 as isize;
     let no_activate_flag = WS_EX_NOACTIVATE.0 as isize;
     let transparent_flag = WS_EX_TRANSPARENT.0 as isize;
     // SAFETY: `hwnd` is the live island window handle. Toggling WS_EX_NOACTIVATE / WS_EX_TRANSPARENT
@@ -386,9 +391,9 @@ pub fn set_focusable(hwnd: HWND, focusable: bool) -> Result<(), CoreError> {
     unsafe {
         let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let updated = if focusable {
-            current & !(no_activate_flag | transparent_flag)
+            (current | layered_flag) & !(no_activate_flag | transparent_flag)
         } else {
-            current | no_activate_flag
+            current | layered_flag | no_activate_flag | transparent_flag
         };
         if updated != current {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, updated);

@@ -125,7 +125,11 @@ pub fn encode_bgra_to_png(bgra: &[u8], width: u32, height: u32) -> Result<Vec<u8
     Ok(out.into_inner())
 }
 
-fn build_thumbnail_data_url(bgra: &[u8], width: u32, height: u32) -> Result<String, CoreError> {
+pub(crate) fn build_thumbnail_data_url(
+    bgra: &[u8],
+    width: u32,
+    height: u32,
+) -> Result<String, CoreError> {
     let expected = (width as usize) * (height as usize) * 4;
     let mut rgba = Vec::with_capacity(expected);
     for chunk in bgra[..expected].as_chunks::<4>().0 {
@@ -242,7 +246,12 @@ fn resolve_capture_rect(active_window: bool) -> (i32, i32, i32, i32) {
 }
 
 #[cfg(target_os = "windows")]
-fn capture_region_bgra(x: i32, y: i32, width: i32, height: i32) -> Result<Vec<u8>, CoreError> {
+pub(crate) fn capture_region_bgra(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<Vec<u8>, CoreError> {
     if width <= 0 || height <= 0 {
         return Err(CoreError::Validation("Capture region is empty".to_owned()));
     }
@@ -383,7 +392,11 @@ fn capture_region_bgra(x: i32, y: i32, width: i32, height: i32) -> Result<Vec<u8
 }
 
 #[cfg(target_os = "windows")]
-fn write_bgra_to_clipboard_dib(bgra: &[u8], width: u32, height: u32) -> Result<(), CoreError> {
+pub(crate) fn write_bgra_to_clipboard_dib(
+    bgra: &[u8],
+    width: u32,
+    height: u32,
+) -> Result<(), CoreError> {
     type OpenClipboardFn = unsafe extern "system" fn(HWND) -> i32;
     type CloseClipboardFn = unsafe extern "system" fn() -> i32;
     type EmptyClipboardFn = unsafe extern "system" fn() -> i32;

@@ -19,7 +19,8 @@ export type NotchHudKind =
   | "capture"
   | "eyedropper"
   | "shelf"
-  | "app_launch";
+  | "app_launch"
+  | "download_done";
 
 export interface RingStrokeDash {
   circumference: number;
@@ -113,6 +114,8 @@ export function getHudBehaviorSpec(kind: NotchHudKind): HudBehaviorSpec {
     case "shelf":
     case "app_launch":
       return { durationMs: 1900, priority: 2, compactWidthPx: 244 };
+    case "download_done":
+      return { durationMs: 3400, priority: 3, compactWidthPx: 278 };
   }
 }
 
@@ -180,6 +183,7 @@ export function shouldDisplayHudEvent(
       return prefs.hudCaptureEnabled;
     case "shelf":
     case "app_launch":
+    case "download_done":
       return prefs.hudShelfAppsEnabled;
   }
 }

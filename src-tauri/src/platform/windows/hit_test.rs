@@ -45,6 +45,26 @@ pub fn compute_desired_click_through(ghost_mode: bool, cursor_inside_pill: bool)
     ghost_mode || !cursor_inside_pill
 }
 
+/// Pure Win32 `GWL_EXSTYLE` drift detector (`HOTFIX-3.6.1`):
+/// Compares the LIVE Win32 extended style bitmask against the desired click-through state.
+/// Returns `true` whenever `WS_EX_TRANSPARENT` does not match `desired_click_through` OR
+/// `WS_EX_LAYERED` was stripped (since `WS_EX_TRANSPARENT` requires `WS_EX_LAYERED` for
+/// click-through on layered WebView2 overlay windows).
+pub fn needs_click_through_reapply(
+    actual_ex_style: isize,
+    desired_click_through: bool,
+    layered_flag: isize,
+    transparent_flag: isize,
+) -> bool {
+    let has_layered = (actual_ex_style & layered_flag) == layered_flag;
+    let has_transparent = (actual_ex_style & transparent_flag) == transparent_flag;
+    if desired_click_through {
+        !has_layered || !has_transparent
+    } else {
+        !has_layered || has_transparent
+    }
+}
+
 /// Sign-extends Win32 `LPARAM` screen coordinates `(GET_X_LPARAM, GET_Y_LPARAM)` safely
 /// for multi-monitor negative coordinates.
 pub fn unpack_lparam_screen_point(lparam: isize) -> (i32, i32) {
@@ -465,5 +485,48 @@ mod tests {
         let neg_y = (-40i16 as u16) as isize;
         let packed = (neg_y << 16) | neg_x;
         assert_eq!(unpack_lparam_screen_point(packed), (-120, -40));
+    }
+
+    #[test]
+    fn stale_or_stripped_win32_ex_style_triggers_click_through_reapply() {
+        const LAYERED: isize = 0x0008_0000;
+        const TRANSPARENT: isize = 0x0000_0020;
+
+        // Desired click-through ON, but OS stripped WS_EX_TRANSPARENT (e.g. after show/focus) -> must reapply!
+        assert!(needs_click_through_reapply(
+            LAYERED,
+            true,
+            LAYERED,
+            TRANSPARENT
+        ));
+        // Desired click-through ON, but WS_EX_LAYERED was stripped -> must reapply!
+        assert!(needs_click_through_reapply(
+            TRANSPARENT,
+            true,
+            LAYERED,
+            TRANSPARENT
+        ));
+        // Desired click-through ON and both bits already set -> no-op
+        assert!(!needs_click_through_reapply(
+            LAYERED | TRANSPARENT,
+            true,
+            LAYERED,
+            TRANSPARENT
+        ));
+
+        // Desired click-through OFF, but WS_EX_TRANSPARENT is still set -> must reapply!
+        assert!(needs_click_through_reapply(
+            LAYERED | TRANSPARENT,
+            false,
+            LAYERED,
+            TRANSPARENT
+        ));
+        // Desired click-through OFF and only WS_EX_LAYERED is set -> no-op
+        assert!(!needs_click_through_reapply(
+            LAYERED,
+            false,
+            LAYERED,
+            TRANSPARENT
+        ));
     }
 }

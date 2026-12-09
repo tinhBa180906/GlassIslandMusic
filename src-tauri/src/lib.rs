@@ -27,6 +27,7 @@ use crate::platform::windows::action_hud_monitor::spawn_action_hud_monitor;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::clipboard::spawn_clipboard_watcher;
 use crate::platform::windows::clipboard::ClipboardSelfEchoGuard;
+use crate::platform::windows::download_monitor::spawn_download_monitor;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::fullscreen::spawn_fullscreen_watcher;
 #[cfg(target_os = "windows")]
@@ -211,6 +212,7 @@ pub fn run() {
             ));
             spawn_action_hud_monitor(app.handle().clone(), shutdown_token.clone());
             spawn_notification_monitor(app.handle().clone(), shutdown_token.clone());
+            spawn_download_monitor(app.handle().clone(), shutdown_token.clone());
 
             let app_state = AppState {
                 db: Arc::clone(&db),
@@ -392,6 +394,13 @@ pub fn run() {
             commands::capture_shelf_controls::capture_ocr_file,
             commands::capture_shelf_controls::capture_ocr_pick_image,
             commands::capture_shelf_controls::capture_ocr_clipboard,
+            commands::capture_shelf_controls::capture_region_screenshot,
+            commands::capture_shelf_controls::capture_region_ocr,
+            commands::capture_shelf_controls::recording_start_file,
+            commands::capture_shelf_controls::recording_append_chunk,
+            commands::capture_shelf_controls::recording_finish_file,
+            commands::capture_shelf_controls::system_open_path_in_explorer,
+            commands::capture_shelf_controls::downloads_get_state,
             commands::capture_shelf_controls::shelf_inspect_files,
             commands::capture_shelf_controls::shelf_pick_files,
             commands::capture_shelf_controls::shelf_copy_files_to_clipboard,
