@@ -12,6 +12,7 @@ import {
   getUnifiedPanelDimensions,
   shouldActivateGhostDodge,
   shouldAutoTuckNotch,
+  shouldCollapseOnWindowBlur,
 } from "./notchBehavior.ts";
 
 test("shouldAutoTuckNotch tucks only when docked, maximized, compact, and unhovered", () => {
@@ -176,4 +177,16 @@ test("getUnifiedPanelDimensions returns identical dimensions for EXPANDED and EX
   // Leaves >= 20px vertical margin inside the 360px window (even with 6px floating top offset) for liquid wave bleed
   assert.ok(dockedOpen.height + 16 <= 360);
   assert.ok(floatingOpen.height + 6 + 16 <= 360);
+});
+
+test("shouldCollapseOnWindowBlur blocks collapse during tab switch or when cursor is inside notch", () => {
+  // Active tab-switch grace window -> false
+  assert.equal(shouldCollapseOnWindowBlur(1000, 1450, false, false), false);
+  // Cursor still inside notch -> false
+  assert.equal(shouldCollapseOnWindowBlur(2000, 1450, true, false), false);
+  // Eyedropper active -> false
+  assert.equal(shouldCollapseOnWindowBlur(2000, 0, false, true), false);
+  // Genuine click on external window outside notch after grace window -> true
+  assert.equal(shouldCollapseOnWindowBlur(2000, 1450, false, false), true);
+  assert.equal(shouldCollapseOnWindowBlur(1450, 1450, false, false), true);
 });

@@ -65,6 +65,28 @@ pub fn needs_click_through_reapply(
     }
 }
 
+/// Pure `GWL_EXSTYLE` transition for `set_focusable` (`HOTFIX-3.6.2`):
+/// - `focusable == true`: clears `WS_EX_NOACTIVATE` and `WS_EX_TRANSPARENT` (keeping `WS_EX_LAYERED`).
+/// - `focusable == false`: restores `WS_EX_NOACTIVATE` + `WS_EX_LAYERED`, and sets `WS_EX_TRANSPARENT`
+///   ONLY when `!cursor_inside_pill` so switching tabs while the cursor is inside the notch NEVER
+///   slams click-through ON or fires a synthetic pointer-leave/blur collapse.
+pub fn compute_focusable_ex_style(
+    current_ex_style: isize,
+    focusable: bool,
+    cursor_inside_pill: bool,
+    layered_flag: isize,
+    no_activate_flag: isize,
+    transparent_flag: isize,
+) -> isize {
+    if focusable {
+        (current_ex_style | layered_flag) & !(no_activate_flag | transparent_flag)
+    } else if cursor_inside_pill {
+        ((current_ex_style | layered_flag) | no_activate_flag) & !transparent_flag
+    } else {
+        current_ex_style | layered_flag | no_activate_flag | transparent_flag
+    }
+}
+
 /// Sign-extends Win32 `LPARAM` screen coordinates `(GET_X_LPARAM, GET_Y_LPARAM)` safely
 /// for multi-monitor negative coordinates.
 pub fn unpack_lparam_screen_point(lparam: isize) -> (i32, i32) {
@@ -528,5 +550,41 @@ mod tests {
             LAYERED,
             TRANSPARENT
         ));
+    }
+
+    #[test]
+    fn focusable_false_preserves_interactivity_inside_pill_and_enables_click_through_outside() {
+        const LAYERED: isize = 0x0008_0000;
+        const NOACTIVATE: isize = 0x0800_0000;
+        const TRANSPARENT: isize = 0x0000_0020;
+
+        // Switching from focusable tab to non-focusable tab while cursor is INSIDE notch:
+        // must restore WS_EX_NOACTIVATE but keep WS_EX_TRANSPARENT OFF!
+        let inside_style =
+            compute_focusable_ex_style(LAYERED, false, true, LAYERED, NOACTIVATE, TRANSPARENT);
+        assert_eq!(inside_style & LAYERED, LAYERED);
+        assert_eq!(inside_style & NOACTIVATE, NOACTIVATE);
+        assert_eq!(inside_style & TRANSPARENT, 0);
+
+        // Leaving focusable tab while cursor is OUTSIDE notch:
+        // must immediately enable WS_EX_TRANSPARENT for 100% click-through around the Island!
+        let outside_style =
+            compute_focusable_ex_style(LAYERED, false, false, LAYERED, NOACTIVATE, TRANSPARENT);
+        assert_eq!(outside_style & LAYERED, LAYERED);
+        assert_eq!(outside_style & NOACTIVATE, NOACTIVATE);
+        assert_eq!(outside_style & TRANSPARENT, TRANSPARENT);
+
+        // Entering focusable tab clears both NOACTIVATE and TRANSPARENT while preserving LAYERED
+        let focused_style = compute_focusable_ex_style(
+            LAYERED | NOACTIVATE | TRANSPARENT,
+            true,
+            true,
+            LAYERED,
+            NOACTIVATE,
+            TRANSPARENT,
+        );
+        assert_eq!(focused_style & LAYERED, LAYERED);
+        assert_eq!(focused_style & NOACTIVATE, 0);
+        assert_eq!(focused_style & TRANSPARENT, 0);
     }
 }

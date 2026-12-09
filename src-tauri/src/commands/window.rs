@@ -216,7 +216,24 @@ pub fn update_island_bounds(
     if prev_needs_focus != needs_focus {
         if let Some(island) = app.get_webview_window("island") {
             if let Ok(hwnd) = island.hwnd() {
-                if let Err(err) = set_focusable(hwnd_from_raw(hwnd.0 as isize), needs_focus) {
+                let native_hwnd = hwnd_from_raw(hwnd.0 as isize);
+                let cursor_inside = if needs_focus {
+                    true
+                } else {
+                    match (get_cursor_pos(), get_window_rect_and_dpi(native_hwnd)) {
+                        (Ok((cx, cy)), Ok((win_x, win_y, dpi_scale))) => is_cursor_inside_pill(
+                            cx,
+                            cy,
+                            win_x,
+                            win_y,
+                            dpi_scale,
+                            &bounds,
+                            HIT_TEST_MARGIN_LOGICAL_PX,
+                        ),
+                        _ => false,
+                    }
+                };
+                if let Err(err) = set_focusable(native_hwnd, needs_focus, cursor_inside) {
                     warn!(error = %err, "Failed to update island focusable state");
                 }
             }
