@@ -177,3 +177,40 @@ export function getVisibleDockTabs(
   hiddenSet.delete("MUSIC");
   return DOCK_TABS.filter((tab) => !hiddenSet.has(tab.id));
 }
+
+export interface VinylProgressRingMetrics {
+  hasDuration: boolean;
+  progress: number;
+  circumference: number;
+  strokeDashoffset: number;
+}
+
+/**
+ * Computes concentric SVG progress ring geometry (`progress`, `circumference`,
+ * `strokeDashoffset`) for the Compact mini-vinyl playback ring with safe clamping.
+ */
+export function computeVinylProgressRingMetrics(
+  positionMs: number,
+  durationMs: number,
+  radius: number,
+): VinylProgressRingMetrics {
+  const safeRadius = Number.isFinite(radius) && radius > 0 ? radius : 0;
+  const circumference = 2 * Math.PI * safeRadius;
+  const hasDuration = Number.isFinite(durationMs) && durationMs > 0;
+  if (!hasDuration || !Number.isFinite(positionMs)) {
+    return {
+      hasDuration,
+      progress: 0,
+      circumference,
+      strokeDashoffset: circumference,
+    };
+  }
+  const progress = Math.max(0, Math.min(1, positionMs / durationMs));
+  const strokeDashoffset = circumference * (1 - progress);
+  return {
+    hasDuration: true,
+    progress,
+    circumference,
+    strokeDashoffset,
+  };
+}

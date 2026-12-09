@@ -81,6 +81,8 @@ export function BottomDockBar({
 }: BottomDockBarProps) {
   const autoHideBottomDock = useUiStore((s) => s.autoHideBottomDock);
   const hiddenDockTabs = useUiStore((s) => s.hiddenDockTabs);
+  const surfaceStyle = useUiStore((s) => s.surfaceStyle);
+  const isPitchBlack = surfaceStyle === "pitch_black";
 
   const [revealed, setRevealed] = useState(false);
   const [hoveredTabId, setHoveredTabId] = useState<DockTabId | null>(null);
@@ -137,7 +139,9 @@ export function BottomDockBar({
       }}
       className={`relative z-20 flex w-full shrink-0 flex-col items-center justify-center ${
         isOpen
-          ? "overflow-visible border-t border-white/[0.07] bg-white/[0.025] px-2.5"
+          ? isPitchBlack
+            ? "overflow-visible border-t border-white/[0.08] bg-[#0A0B0E] px-2.5"
+            : "overflow-visible border-t border-white/[0.07] bg-white/[0.025] px-2.5"
           : "overflow-hidden pt-0.5 pb-1.5"
       }`}
     >

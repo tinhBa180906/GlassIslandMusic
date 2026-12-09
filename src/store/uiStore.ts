@@ -4,6 +4,15 @@ import {
   type HudDisplayPreferences,
 } from "../utils/hudLogic";
 import {
+  DEFAULT_APPEARANCE_CONFIG,
+  clampGlowIntensity,
+  nextSurfaceStyle,
+  type AccentPresetId,
+  type AccentSource,
+  type RimStyle,
+  type SurfaceStyle,
+} from "../utils/themeSurfaceLogic";
+import {
   SPLIT_PILL_HOLD_MS,
   type SplitActivityEvent,
   type SplitActivityPayload,
@@ -54,6 +63,79 @@ const AUTO_HIDE_DOCK_STORAGE_KEY = "glassisland.ui.auto_hide_dock.v1";
 const HIDDEN_DOCK_TABS_STORAGE_KEY = "glassisland.ui.hidden_dock_tabs.v1";
 const HEADER_BATTERY_STORAGE_KEY = "glassisland.ui.header_battery.v1";
 const HUD_PREFS_STORAGE_KEY = "glassisland.ui.hud_prefs.v1";
+const SURFACE_STYLE_STORAGE_KEY = "glassisland.ui.surface_style.v2";
+const ACCENT_SOURCE_STORAGE_KEY = "glassisland.ui.accent_source.v1";
+const ACCENT_PRESET_STORAGE_KEY = "glassisland.ui.accent_preset.v1";
+const MUSIC_GLOW_STORAGE_KEY = "glassisland.ui.music_glow_intensity.v1";
+const RIM_STYLE_STORAGE_KEY = "glassisland.ui.rim_style.v1";
+const TINT_COMPACT_STORAGE_KEY = "glassisland.ui.tint_compact_music.v1";
+
+function loadStoredSurfaceStyle(): SurfaceStyle {
+  try {
+    const raw = window.localStorage.getItem(SURFACE_STYLE_STORAGE_KEY);
+    if (raw === "pitch_black" || raw === "frosted" || raw === "liquid") {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_APPEARANCE_CONFIG.surfaceStyle;
+}
+
+function loadStoredAccentSource(): AccentSource {
+  try {
+    return window.localStorage.getItem(ACCENT_SOURCE_STORAGE_KEY) === "preset"
+      ? "preset"
+      : "music";
+  } catch {
+    return "music";
+  }
+}
+
+function loadStoredAccentPreset(): AccentPresetId {
+  try {
+    const raw = window.localStorage.getItem(ACCENT_PRESET_STORAGE_KEY);
+    if (
+      raw === "crimson" ||
+      raw === "cobalt" ||
+      raw === "violet" ||
+      raw === "emerald" ||
+      raw === "amber" ||
+      raw === "monochrome"
+    ) {
+      return raw;
+    }
+    if (raw === "cyan") return "cobalt";
+    if (raw === "rose") return "crimson";
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_APPEARANCE_CONFIG.accentPreset;
+}
+
+function loadStoredRimStyle(): RimStyle {
+  try {
+    const raw = window.localStorage.getItem(RIM_STYLE_STORAGE_KEY);
+    if (raw === "none" || raw === "subtle" || raw === "music_glow") {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_APPEARANCE_CONFIG.rimStyle;
+}
+
+function loadStoredGlowIntensity(): number {
+  try {
+    const raw = window.localStorage.getItem(MUSIC_GLOW_STORAGE_KEY);
+    if (raw !== null) {
+      return clampGlowIntensity(Number.parseInt(raw, 10));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_APPEARANCE_CONFIG.musicGlowIntensity;
+}
 
 function loadStoredStringArray(key: string): IslandPanelTab[] {
   try {
@@ -146,6 +228,12 @@ interface UiStoreState {
   hiddenDockTabs: IslandPanelTab[];
   showHeaderBatteryPill: boolean;
   hudPrefs: HudDisplayPreferences;
+  surfaceStyle: SurfaceStyle;
+  accentSource: AccentSource;
+  accentPreset: AccentPresetId;
+  musicGlowIntensity: number;
+  rimStyle: RimStyle;
+  tintCompactWithMusic: boolean;
   eyedropperActive: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
@@ -176,6 +264,13 @@ interface UiStoreState {
     key: K,
     value: HudDisplayPreferences[K],
   ) => void;
+  setSurfaceStyle: (style: SurfaceStyle) => void;
+  cycleSurfaceStyle: () => void;
+  setAccentSource: (source: AccentSource) => void;
+  setAccentPreset: (preset: AccentPresetId) => void;
+  setMusicGlowIntensity: (intensity: number) => void;
+  setRimStyle: (rim: RimStyle) => void;
+  setTintCompactWithMusic: (enabled: boolean) => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
@@ -201,6 +296,12 @@ export const useUiStore = create<UiStoreState>((set) => ({
   hiddenDockTabs: loadStoredStringArray(HIDDEN_DOCK_TABS_STORAGE_KEY),
   showHeaderBatteryPill: loadStoredBool(HEADER_BATTERY_STORAGE_KEY, true),
   hudPrefs: loadStoredHudPrefs(),
+  surfaceStyle: loadStoredSurfaceStyle(),
+  accentSource: loadStoredAccentSource(),
+  accentPreset: loadStoredAccentPreset(),
+  musicGlowIntensity: loadStoredGlowIntensity(),
+  rimStyle: loadStoredRimStyle(),
+  tintCompactWithMusic: loadStoredBool(TINT_COMPACT_STORAGE_KEY, true),
   eyedropperActive: false,
   isSearchFocused: false,
   ecoModeActive: false,
@@ -330,6 +431,44 @@ export const useUiStore = create<UiStoreState>((set) => ({
       return { hudPrefs: next };
     }),
 
+  setSurfaceStyle: (surfaceStyle) => {
+    persistStorage(SURFACE_STYLE_STORAGE_KEY, surfaceStyle);
+    set({ surfaceStyle });
+  },
+
+  cycleSurfaceStyle: () =>
+    set((state) => {
+      const next = nextSurfaceStyle(state.surfaceStyle);
+      persistStorage(SURFACE_STYLE_STORAGE_KEY, next);
+      return { surfaceStyle: next };
+    }),
+
+  setAccentSource: (accentSource) => {
+    persistStorage(ACCENT_SOURCE_STORAGE_KEY, accentSource);
+    set({ accentSource });
+  },
+
+  setAccentPreset: (accentPreset) => {
+    persistStorage(ACCENT_PRESET_STORAGE_KEY, accentPreset);
+    set({ accentPreset });
+  },
+
+  setMusicGlowIntensity: (intensity) => {
+    const clamped = clampGlowIntensity(intensity);
+    persistStorage(MUSIC_GLOW_STORAGE_KEY, String(clamped));
+    set({ musicGlowIntensity: clamped });
+  },
+
+  setRimStyle: (rimStyle) => {
+    persistStorage(RIM_STYLE_STORAGE_KEY, rimStyle);
+    set({ rimStyle });
+  },
+
+  setTintCompactWithMusic: (tintCompactWithMusic) => {
+    persistStorage(TINT_COMPACT_STORAGE_KEY, String(tintCompactWithMusic));
+    set({ tintCompactWithMusic });
+  },
+
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
@@ -433,6 +572,26 @@ if (typeof window !== "undefined") {
         break;
       case HUD_PREFS_STORAGE_KEY:
         useUiStore.setState({ hudPrefs: loadStoredHudPrefs() });
+        break;
+      case SURFACE_STYLE_STORAGE_KEY:
+        useUiStore.setState({ surfaceStyle: loadStoredSurfaceStyle() });
+        break;
+      case ACCENT_SOURCE_STORAGE_KEY:
+        useUiStore.setState({ accentSource: loadStoredAccentSource() });
+        break;
+      case ACCENT_PRESET_STORAGE_KEY:
+        useUiStore.setState({ accentPreset: loadStoredAccentPreset() });
+        break;
+      case MUSIC_GLOW_STORAGE_KEY:
+        useUiStore.setState({ musicGlowIntensity: loadStoredGlowIntensity() });
+        break;
+      case RIM_STYLE_STORAGE_KEY:
+        useUiStore.setState({ rimStyle: loadStoredRimStyle() });
+        break;
+      case TINT_COMPACT_STORAGE_KEY:
+        useUiStore.setState({
+          tintCompactWithMusic: event.newValue !== "false",
+        });
         break;
     }
   });

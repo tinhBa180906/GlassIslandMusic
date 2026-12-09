@@ -27,6 +27,10 @@ import {
   computeNotchHoverIntentMs,
 } from "../../utils/notchBehavior";
 import { shouldEnterIdlePetMode } from "../../utils/petMoodLogic";
+import {
+  resolveEffectiveAccentPalette,
+  type AppearanceConfig,
+} from "../../utils/themeSurfaceLogic";
 import { wmoCodeToVisual } from "../../utils/weatherLogic";
 import { EcoGlassLayer } from "../glass/EcoGlassLayer";
 import { LiquidGlassCanvas } from "../glass/LiquidGlassCanvas";
@@ -73,6 +77,12 @@ export function DynamicIsland() {
   const syncedLyricsEnabled = useUiStore((s) => s.syncedLyricsEnabled);
   const visualizerEnabled = useUiStore((s) => s.visualizerEnabled);
   const autoHideBottomDock = useUiStore((s) => s.autoHideBottomDock);
+  const surfaceStyle = useUiStore((s) => s.surfaceStyle);
+  const accentSource = useUiStore((s) => s.accentSource);
+  const accentPreset = useUiStore((s) => s.accentPreset);
+  const musicGlowIntensity = useUiStore((s) => s.musicGlowIntensity);
+  const rimStyle = useUiStore((s) => s.rimStyle);
+  const tintCompactWithMusic = useUiStore((s) => s.tintCompactWithMusic);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
@@ -185,9 +195,38 @@ export function DynamicIsland() {
 
   const hasActiveMedia = media.has_active_session && Boolean(media.title.trim());
   const isPlaying = hasActiveMedia && media.is_playing;
-  const palette = useDynamicTrackPalette(
+  const rawTrackPalette = useDynamicTrackPalette(
     hasActiveMedia ? media.artwork_data_url : null,
   );
+  const effectivePalette = resolveEffectiveAccentPalette(
+    rawTrackPalette,
+    hasActiveMedia,
+    accentSource,
+    accentPreset,
+    surfaceStyle === "pitch_black",
+  );
+  const palette = {
+    primary: effectivePalette.primary,
+    secondary: effectivePalette.secondary,
+  };
+  const compactPrimaryColor =
+    tintCompactWithMusic || accentSource === "preset"
+      ? palette.primary
+      : "#94A3B8";
+  const compactSecondaryColor =
+    tintCompactWithMusic || accentSource === "preset"
+      ? palette.secondary
+      : "#CBD5E1";
+  const effectiveThemeMode =
+    surfaceStyle === "pitch_black" ? "dark" : themeMode;
+  const appearanceConfig: AppearanceConfig = {
+    surfaceStyle,
+    accentSource,
+    accentPreset,
+    musicGlowIntensity,
+    rimStyle,
+    tintCompactWithMusic,
+  };
   const clock = useLiveClock();
   const liveLyrics = useLiveLyrics({
     trackKey: hasActiveMedia ? media.track_key : "",
@@ -604,12 +643,13 @@ export function DynamicIsland() {
     }
   };
 
-  const showLiquidSurface = !ecoModeActive && liquidFrameReady;
+  const liquidCanvasEnabled = surfaceStyle === "liquid" && !ecoModeActive;
+  const showLiquidSurface = liquidCanvasEnabled && liquidFrameReady;
 
   return (
     <>
       <LiquidGlassCanvas
-        enabled={!ecoModeActive}
+        enabled={liquidCanvasEnabled}
         dimmed={isGhostDodge}
         geometryRef={pillGeometryRef}
         splitGeometryRef={splitGeometryRef}
@@ -677,8 +717,11 @@ export function DynamicIsland() {
             docked={isDocked}
             showDockedFillets={showDockedFillets}
             isPeek={islandState === "PEEK"}
+            isCompact={islandState === "COMPACT"}
             transparentSurface={showLiquidSurface}
-            themeMode={themeMode}
+            themeMode={effectiveThemeMode}
+            appearanceConfig={appearanceConfig}
+            effectivePalette={effectivePalette}
           >
             {islandState === "PEEK" && (
               <PeekView accentColor={palette.primary} />
@@ -689,8 +732,10 @@ export function DynamicIsland() {
                 media={media}
                 isPlaying={isPlaying}
                 visualizerEnabled={visualizerEnabled}
-                primaryColor={palette.primary}
-                secondaryColor={palette.secondary}
+                primaryColor={compactPrimaryColor}
+                secondaryColor={compactSecondaryColor}
+                ringColor={effectivePalette.primary}
+                ringGlowRgba={effectivePalette.glowRgba}
                 clockTime={clock.time}
                 weatherBadge={weatherCompactBadge}
                 petEnabled={petEnabled}
@@ -698,7 +743,7 @@ export function DynamicIsland() {
                 isTucked={isTucked}
                 petTelemetry={petTelemetry}
                 isHovered={isHovered}
-                themeMode={themeMode}
+                themeMode={effectiveThemeMode}
                 liveLyricLine={syncedLyricsEnabled ? liveLyrics.activeLine : null}
                 liveLyricDurationMs={
                   syncedLyricsEnabled ? liveLyrics.activeLineDurationMs : null
@@ -739,7 +784,7 @@ export function DynamicIsland() {
                 hasIncompleteTodos={hasIncompleteTodos}
                 hasRunningTimer={hasRunningTimer}
                 stagedFilesCount={stagedFilesCount}
-                themeMode={themeMode}
+                themeMode={effectiveThemeMode}
                 petEnabled={petEnabled}
                 splitActivity={splitActivity}
                 bandsRef={fftBandsRef}
@@ -775,7 +820,7 @@ export function DynamicIsland() {
                 hasIncompleteTodos={hasIncompleteTodos}
                 hasRunningTimer={hasRunningTimer}
                 stagedFilesCount={stagedFilesCount}
-                themeMode={themeMode}
+                themeMode={effectiveThemeMode}
                 petEnabled={petEnabled}
                 splitActivity={splitActivity}
                 onSelectPanel={handleSelectDockTab}
@@ -815,7 +860,7 @@ export function DynamicIsland() {
             borderRadius={dims.borderRadius}
             primaryColor={palette.primary}
             secondaryColor={palette.secondary}
-            themeMode={themeMode}
+            themeMode={effectiveThemeMode}
             bandsRef={fftBandsRef}
             pointerRef={pointerRef}
             pillGeometryRef={pillGeometryRef}
