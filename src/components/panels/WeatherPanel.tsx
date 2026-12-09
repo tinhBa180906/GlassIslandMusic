@@ -27,13 +27,12 @@ export function WeatherPanel({
   secondaryColor,
   onInputFocusChange,
 }: WeatherPanelProps) {
-  const surfaceStyle = useUiStore((s) => s.surfaceStyle);
   const themeMode = useUiStore((s) => s.themeMode);
-  const isLight = surfaceStyle !== "pitch_black" && themeMode === "light";
+  const isLight = themeMode === "light";
   const cardSurfaceClass = isLight
-    ? "border border-black/[0.08] bg-white/45"
+    ? "border border-slate-900/[0.09] bg-slate-900/[0.045]"
     : "border border-white/[0.08] bg-white/[0.045]";
-  const dividerClass = isLight ? "border-black/[0.08]" : "border-white/[0.08]";
+  const dividerClass = isLight ? "border-slate-900/[0.09]" : "border-white/[0.08]";
   const report = useWeatherStore((s) => s.report);
   const location = useWeatherStore((s) => s.location);
   const loading = useWeatherStore((s) => s.loading);
@@ -93,7 +92,11 @@ export function WeatherPanel({
               setCityQuery("");
               clearSearchResults();
             }}
-            className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10.5px] font-semibold text-white transition-colors hover:bg-white/15"
+            className={`inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition-colors ${
+              isLight
+                ? "bg-slate-900/[0.08] text-slate-900 hover:bg-slate-900/[0.14]"
+                : "bg-white/10 text-white hover:bg-white/15"
+            }`}
             title="Change city"
           >
             <MapPin className="h-3 w-3 shrink-0" style={{ color: primaryColor }} />
@@ -104,7 +107,11 @@ export function WeatherPanel({
             onClick={() => void refreshWeather()}
             disabled={loading}
             aria-label="Refresh weather"
-            className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/70 hover:bg-white/15 hover:text-white disabled:opacity-40"
+            className={`flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:opacity-40 ${
+              isLight
+                ? "text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-950"
+                : "text-white/70 hover:bg-white/15 hover:text-white"
+            }`}
           >
             <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
           </button>

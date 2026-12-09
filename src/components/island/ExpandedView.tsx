@@ -127,8 +127,12 @@ export function ExpandedView({
             aria-label={syncedLyricsEnabled ? "Hide Lyrics" : "Show Lyrics"}
             className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-90 ${
               syncedLyricsEnabled
-                ? "bg-white text-[#08080A] shadow-[0_2px_10px_rgba(255,255,255,0.22)]"
-                : "bg-white/[0.06] text-white/45 hover:bg-white/12 hover:text-white/85"
+                ? isLight
+                  ? "bg-slate-900 text-white shadow-[0_2px_10px_rgba(15,23,42,0.22)]"
+                  : "bg-white text-[#08080A] shadow-[0_2px_10px_rgba(255,255,255,0.22)]"
+                : isLight
+                  ? "bg-slate-900/[0.07] text-slate-600 hover:bg-slate-900/[0.12] hover:text-slate-900"
+                  : "bg-white/[0.06] text-white/45 hover:bg-white/12 hover:text-white/85"
             }`}
           >
             <MessageSquareQuote className="h-3 w-3" strokeWidth={2} />
@@ -153,8 +157,16 @@ export function ExpandedView({
             onClick={onToggleShuffle}
             disabled={!canShuffle}
             aria-label={shuffleLabel}
-            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/15 disabled:cursor-default disabled:opacity-30 ${
-              isShuffleActive && canShuffle ? "text-sky-300" : "text-white/60"
+            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-30 ${
+              isLight ? "hover:bg-slate-900/[0.08]" : "hover:bg-white/15"
+            } ${
+              isShuffleActive && canShuffle
+                ? isLight
+                  ? "text-sky-600"
+                  : "text-sky-300"
+                : isLight
+                  ? "text-slate-600"
+                  : "text-white/60"
             }`}
           >
             <Shuffle className="h-3 w-3" strokeWidth={1.85} />
@@ -174,7 +186,11 @@ export function ExpandedView({
           onClick={onPrev}
           disabled={!canPrev}
           aria-label="Previous track"
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 active:scale-90 disabled:cursor-default disabled:opacity-30"
+          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-90 disabled:cursor-default disabled:opacity-30 ${
+            isLight
+              ? "text-slate-800 hover:bg-slate-900/[0.08]"
+              : "text-white/90 hover:bg-white/15"
+          }`}
         >
           <SkipBack className="h-3.5 w-3.5 fill-current" strokeWidth={1.6} />
         </button>
@@ -191,7 +207,11 @@ export function ExpandedView({
             onClick={() => onSeekRelativeMs(-10_000)}
             disabled={!canSeek}
             aria-label="Back 10s"
-            className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90 disabled:cursor-default disabled:opacity-30"
+            className={`relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-90 disabled:cursor-default disabled:opacity-30 ${
+              isLight
+                ? "text-slate-700 hover:bg-slate-900/[0.08] hover:text-slate-950"
+                : "text-white/75 hover:bg-white/15 hover:text-white"
+            }`}
           >
             <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} />
             <span
@@ -213,7 +233,11 @@ export function ExpandedView({
           onClick={onTogglePlay}
           disabled={!hasTrack}
           aria-label={isPlaying ? "Pause" : "Play"}
-          className="island-play-btn mx-0.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)] transition-transform duration-150 hover:scale-105 active:scale-90 disabled:cursor-default disabled:opacity-35 disabled:hover:scale-100"
+          className={`island-play-btn mx-0.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-90 disabled:cursor-default disabled:opacity-35 disabled:hover:scale-100 ${
+            isLight
+              ? "bg-slate-900 text-white shadow-[0_4px_14px_rgba(15,23,42,0.22)]"
+              : "bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)]"
+          }`}
         >
           {isPlaying ? (
             <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={1.8} />
@@ -237,7 +261,11 @@ export function ExpandedView({
             onClick={() => onSeekRelativeMs(10_000)}
             disabled={!canSeek}
             aria-label="Forward 10s"
-            className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/75 transition-all hover:bg-white/15 hover:text-white active:scale-90 disabled:cursor-default disabled:opacity-30"
+            className={`relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-90 disabled:cursor-default disabled:opacity-30 ${
+              isLight
+                ? "text-slate-700 hover:bg-slate-900/[0.08] hover:text-slate-950"
+                : "text-white/75 hover:bg-white/15 hover:text-white"
+            }`}
           >
             <RotateCw className="h-3.5 w-3.5" strokeWidth={1.8} />
             <span
@@ -259,7 +287,11 @@ export function ExpandedView({
           onClick={onNext}
           disabled={!canNext}
           aria-label="Next track"
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 active:scale-90 disabled:cursor-default disabled:opacity-30"
+          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-90 disabled:cursor-default disabled:opacity-30 ${
+            isLight
+              ? "text-slate-800 hover:bg-slate-900/[0.08]"
+              : "text-white/90 hover:bg-white/15"
+          }`}
         >
           <SkipForward className="h-3.5 w-3.5 fill-current" strokeWidth={1.6} />
         </button>
@@ -278,8 +310,16 @@ export function ExpandedView({
           onClick={onCycleRepeat}
           disabled={!hasTrack}
           aria-label={repeatLabel}
-          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/15 disabled:cursor-default disabled:opacity-30 ${
-            normalizedRepeat !== "off" ? "text-sky-300" : "text-white/60"
+          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-30 ${
+            isLight ? "hover:bg-slate-900/[0.08]" : "hover:bg-white/15"
+          } ${
+            normalizedRepeat !== "off"
+              ? isLight
+                ? "text-sky-600"
+                : "text-sky-300"
+              : isLight
+                ? "text-slate-600"
+                : "text-white/60"
           }`}
         >
           {normalizedRepeat === "one" ? (
@@ -322,7 +362,11 @@ export function ExpandedView({
                 key={media.track_key || "idle-media"}
                 className="track-meta-enter min-w-0 flex-1"
               >
-                <h2 className="line-clamp-2 text-[15px] leading-snug font-semibold tracking-tight text-white">
+                <h2
+                  className={`line-clamp-2 text-[15px] leading-snug font-semibold tracking-tight ${
+                    isLight ? "text-slate-900" : "text-white"
+                  }`}
+                >
                   {hasTrack ? media.title : "No media playing"}
                 </h2>
               </div>
@@ -341,13 +385,21 @@ export function ExpandedView({
               )}
             </div>
 
-            <p className="mt-1.5 truncate text-[12.5px] font-medium text-slate-200/82">
+            <p
+              className={`mt-1.5 truncate text-[12.5px] font-medium ${
+                isLight ? "text-slate-600" : "text-slate-200/82"
+              }`}
+            >
               {hasTrack
                 ? media.artist || media.source_name
                 : "Spotify · YouTube · SoundCloud"}
             </p>
             {hasTrack && media.album && (
-              <p className="mt-0.5 truncate text-[11px] text-white/48">
+              <p
+                className={`mt-0.5 truncate text-[11px] ${
+                  isLight ? "text-slate-500" : "text-white/48"
+                }`}
+              >
                 {media.album}
               </p>
             )}
@@ -363,7 +415,7 @@ export function ExpandedView({
               aria-label={`Open Weather: ${Math.round(weatherReport.temp_c)}° ${weatherVisual.label} in ${weatherCity}`}
               className={`inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
                 isLight
-                  ? "border-black/[0.08] bg-black/[0.05] text-slate-800 hover:bg-black/[0.09]"
+                  ? "border-slate-900/[0.09] bg-slate-900/[0.045] text-slate-800 hover:bg-slate-900/[0.08]"
                   : "border-white/[0.08] bg-white/[0.05] text-white/82 hover:bg-white/[0.10]"
               }`}
             >
@@ -420,7 +472,9 @@ export function ExpandedView({
         <>
           <div
             aria-hidden="true"
-            className="my-1.5 w-[1px] shrink-0 bg-gradient-to-b from-transparent via-white/12 to-transparent"
+            className={`my-1.5 w-[1px] shrink-0 bg-gradient-to-b from-transparent to-transparent ${
+              isLight ? "via-slate-900/12" : "via-white/12"
+            }`}
           />
 
           <div className="relative flex min-w-0 flex-1 flex-col justify-center overflow-hidden pl-0.5">
@@ -429,7 +483,11 @@ export function ExpandedView({
                 type="button"
                 onClick={() => onSelectTab("LYRICS")}
                 aria-label="Open Full Synced Lyrics"
-                className="absolute top-0 right-0 z-20 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/45 transition-colors hover:bg-white/15 hover:text-white"
+                className={`absolute top-0 right-0 z-20 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                  isLight
+                    ? "text-slate-500 hover:bg-slate-900/[0.08] hover:text-slate-900"
+                    : "text-white/45 hover:bg-white/15 hover:text-white"
+                }`}
               >
                 <Maximize2 className="h-2.5 w-2.5" strokeWidth={2} />
               </button>
@@ -438,10 +496,18 @@ export function ExpandedView({
             {liveLyrics.isLoading ? (
               <div className="flex flex-col items-center justify-center gap-1.5 text-center">
                 <Mic2
-                  className="h-4 w-4 animate-pulse text-white/45"
+                  className={`h-4 w-4 animate-pulse ${
+                    isLight ? "text-slate-500" : "text-white/45"
+                  }`}
                   strokeWidth={1.7}
                 />
-                <p className="text-[11px] text-white/55">Syncing lyrics...</p>
+                <p
+                  className={`text-[11px] ${
+                    isLight ? "text-slate-600" : "text-white/55"
+                  }`}
+                >
+                  Syncing lyrics...
+                </p>
               </div>
             ) : liveLyrics.hasLyrics &&
               liveLyrics.activeLine &&
@@ -455,35 +521,61 @@ export function ExpandedView({
                     "linear-gradient(180deg, transparent 0%, black 18%, black 82%, transparent 100%)",
                 }}
               >
-                <p className="line-clamp-1 text-[11px] font-medium text-white/26 transition-all duration-300">
+                <p
+                  className={`line-clamp-1 text-[11px] font-medium transition-all duration-300 ${
+                    isLight ? "text-slate-400/75" : "text-white/26"
+                  }`}
+                >
                   {liveLyrics.prev2Line ?? "\u00A0"}
                 </p>
-                <p className="line-clamp-1 text-[12px] font-medium text-white/44 transition-all duration-300">
+                <p
+                  className={`line-clamp-1 text-[12px] font-medium transition-all duration-300 ${
+                    isLight ? "text-slate-500" : "text-white/44"
+                  }`}
+                >
                   {liveLyrics.prevLine ?? "\u00A0"}
                 </p>
                 <p
                   key={liveLyrics.activeLine}
-                  style={{
-                    textShadow: `0 0 18px ${primaryColor}70`,
-                  }}
-                  className="dock-panel-enter line-clamp-2 text-[15px] leading-snug font-bold tracking-tight text-white"
+                  style={
+                    isLight
+                      ? undefined
+                      : { textShadow: `0 0 18px ${primaryColor}70` }
+                  }
+                  className={`dock-panel-enter line-clamp-2 text-[15px] leading-snug font-bold tracking-tight ${
+                    isLight ? "text-slate-900" : "text-white"
+                  }`}
                 >
                   {liveLyrics.activeLine}
                 </p>
-                <p className="line-clamp-1 text-[12px] font-medium text-white/48 transition-all duration-300">
+                <p
+                  className={`line-clamp-1 text-[12px] font-medium transition-all duration-300 ${
+                    isLight ? "text-slate-500" : "text-white/48"
+                  }`}
+                >
                   {liveLyrics.nextLine ?? "\u00A0"}
                 </p>
-                <p className="line-clamp-1 text-[11px] font-medium text-white/28 transition-all duration-300">
+                <p
+                  className={`line-clamp-1 text-[11px] font-medium transition-all duration-300 ${
+                    isLight ? "text-slate-400/75" : "text-white/28"
+                  }`}
+                >
                   {liveLyrics.next2Line ?? "\u00A0"}
                 </p>
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center gap-2 px-4 text-center">
                 <Music2
-                  className="h-4 w-4 text-white/30"
+                  className={`h-4 w-4 ${
+                    isLight ? "text-slate-400" : "text-white/30"
+                  }`}
                   strokeWidth={1.7}
                 />
-                <p className="text-[11.5px] font-medium text-white/45">
+                <p
+                  className={`text-[11.5px] font-medium ${
+                    isLight ? "text-slate-500" : "text-white/45"
+                  }`}
+                >
                   {liveLyrics.isInstrumental
                     ? "Instrumental"
                     : "No synced lyrics available"}

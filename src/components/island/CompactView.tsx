@@ -148,24 +148,32 @@ export function CompactView({
     liveLyricLine && isPlaying && !systemNotice,
   );
 
+  const isLight = themeMode === "light";
+
   // Smart Auto-Tuck Micro-Notch (132x10px) OR Slim Idle Horizontal Line (132x8 / 120x6 when Pet & Widgets are OFF)
   if (isTucked || compactMode === "thin_line") {
     return (
       <div
         onClick={onExpand}
-        className="flex h-full w-full cursor-pointer items-center justify-center"
+        className={`flex h-full w-full cursor-pointer items-center justify-center ${
+          isLight ? "bg-slate-900/[0.06]" : ""
+        }`}
       >
         <span
           aria-hidden="true"
           style={{
             backgroundColor: isPlaying
               ? primaryColor
-              : themeMode === "light"
-                ? "rgba(15, 23, 42, 0.36)"
+              : isLight
+                ? "rgba(30, 41, 59, 0.72)"
                 : "rgba(241, 245, 249, 0.42)",
-            boxShadow: isPlaying ? `0 0 8px ${primaryColor}AA` : undefined,
+            boxShadow: isPlaying
+              ? `0 0 8px ${primaryColor}AA`
+              : isLight
+                ? "0 0 0 1px rgba(255, 255, 255, 0.65)"
+                : undefined,
           }}
-          className={`h-[2.5px] w-[38px] rounded-full transition-colors duration-300 ${
+          className={`h-[3px] w-[42px] rounded-full transition-colors duration-300 ${
             isPlaying ? "animate-pulse" : ""
           }`}
         />
@@ -200,14 +208,30 @@ export function CompactView({
             }`}
           />
           {recordingKind === "audio" ? (
-            <Mic className="h-3 w-3 shrink-0 text-rose-300" />
+            <Mic
+              className={`h-3 w-3 shrink-0 ${
+                isLight ? "text-rose-600" : "text-rose-300"
+              }`}
+            />
           ) : (
-            <Video className="h-3 w-3 shrink-0 text-rose-300" />
+            <Video
+              className={`h-3 w-3 shrink-0 ${
+                isLight ? "text-rose-600" : "text-rose-300"
+              }`}
+            />
           )}
-          <span className="font-mono text-[10.5px] font-bold tracking-wide text-rose-200">
+          <span
+            className={`font-mono text-[10.5px] font-bold tracking-wide ${
+              isLight ? "text-rose-600" : "text-rose-200"
+            }`}
+          >
             {isPaused ? "PAUSED" : "REC"}
           </span>
-          <span className="font-mono text-[11px] font-semibold tabular-nums text-white">
+          <span
+            className={`font-mono text-[11px] font-semibold tabular-nums ${
+              isLight ? "text-slate-900" : "text-white"
+            }`}
+          >
             {formatRecordingDuration(recordingElapsedMs)}
           </span>
         </div>
@@ -218,7 +242,11 @@ export function CompactView({
             onStopRecording?.();
           }}
           aria-label="Stop Recording"
-          className="inline-flex h-5 cursor-pointer items-center gap-1 rounded-full bg-rose-500/85 px-2 text-[9.5px] font-semibold text-white transition-colors hover:bg-rose-500 active:scale-95"
+          className={`inline-flex h-5 cursor-pointer items-center gap-1 rounded-full px-2 text-[9.5px] font-semibold text-white transition-colors active:scale-95 ${
+            isLight
+              ? "bg-rose-600 hover:bg-rose-700"
+              : "bg-rose-500/85 hover:bg-rose-500"
+          }`}
         >
           <Square className="h-2.5 w-2.5 fill-current" />
           <span>Stop</span>
@@ -235,24 +263,34 @@ export function CompactView({
         className="relative flex h-full w-full cursor-pointer items-center justify-between gap-2 overflow-hidden px-3"
       >
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <ArrowDown className="h-3 w-3 shrink-0 animate-bounce text-cyan-300" />
-          <span className="truncate text-[10.5px] font-semibold text-white">
+          <ArrowDown
+            className={`h-3 w-3 shrink-0 animate-bounce ${
+              isLight ? "text-sky-600" : "text-cyan-300"
+            }`}
+          />
+          <span
+            className={`truncate text-[10.5px] font-semibold ${
+              isLight ? "text-slate-900" : "text-white"
+            }`}
+          >
             {activeDownload.file_name}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 font-mono text-[9.5px] tabular-nums">
-          <span className="text-white/75">
+          <span className={isLight ? "text-slate-600" : "text-white/75"}>
             {formatFileSize(activeDownload.current_bytes)}
           </span>
           {activeDownload.speed_bps > 0 && (
-            <span className="text-emerald-300">
+            <span className={isLight ? "text-emerald-700" : "text-emerald-300"}>
               {formatDownloadSpeed(activeDownload.speed_bps)}
             </span>
           )}
         </div>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] overflow-hidden rounded-full bg-white/10"
+          className={`pointer-events-none absolute inset-x-3 bottom-0 h-[2px] overflow-hidden rounded-full ${
+            isLight ? "bg-slate-900/10" : "bg-white/10"
+          }`}
         >
           <div className="h-full w-1/2 animate-pulse rounded-full bg-gradient-to-r from-cyan-400 via-emerald-400 to-cyan-300" />
         </div>
@@ -272,7 +310,6 @@ export function CompactView({
     const circ = 2 * Math.PI * r;
     const dashOffset = circ * (1 - frac);
     const accent = formatted.isUrgent ? "#FB7185" : primaryColor;
-    const isLight = themeMode === "light";
 
     return (
       <div
@@ -296,7 +333,7 @@ export function CompactView({
                 cy="11"
                 r={r}
                 fill="none"
-                stroke={isLight ? "rgba(15,23,42,0.16)" : "rgba(255,255,255,0.16)"}
+                stroke={isLight ? "rgba(15,23,42,0.14)" : "rgba(255,255,255,0.16)"}
                 strokeWidth="2"
               />
               <circle
@@ -331,14 +368,22 @@ export function CompactView({
 
         <div className="flex shrink-0 items-center gap-1.5">
           {isPaused && (
-            <span className="rounded-full bg-amber-400/20 px-1.5 py-0.2 font-mono text-[8.5px] font-bold tracking-wider text-amber-300">
+            <span
+              className={`rounded-full px-1.5 py-0.2 font-mono text-[8.5px] font-bold tracking-wider ${
+                isLight
+                  ? "bg-slate-900/[0.08] text-slate-700"
+                  : "bg-amber-400/20 text-amber-300"
+              }`}
+            >
               PAUSED
             </span>
           )}
           <span
             className={`font-mono text-[12px] font-bold tracking-tight tabular-nums ${
               formatted.isUrgent
-                ? "animate-pulse text-rose-400"
+                ? isLight
+                  ? "animate-pulse text-rose-600"
+                  : "animate-pulse text-rose-400"
                 : isLight
                   ? "text-slate-900"
                   : "text-white"
@@ -354,8 +399,7 @@ export function CompactView({
   // Custom Idle Info Widgets Strip (Clock, Weather, Custom Note, Battery)
   if (compactMode === "custom_idle") {
     const activeWidgets = resolveActiveIdleWidgets(idleWidgets, idleNoteText);
-    const isLight = themeMode === "light";
-    const dividerClass = isLight ? "bg-black/15" : "bg-white/15";
+    const dividerClass = isLight ? "bg-slate-900/15" : "bg-white/15";
 
     return (
       <div
@@ -382,7 +426,7 @@ export function CompactView({
                   </span>
                   <span
                     className={`text-[9.5px] font-medium ${
-                      isLight ? "text-slate-500" : "text-white/55"
+                      isLight ? "text-slate-600" : "text-white/55"
                     }`}
                   >
                     {clock.dateCompact}
@@ -416,7 +460,11 @@ export function CompactView({
               {kind === "system" && (
                 <div className="flex shrink-0 items-center gap-1 font-mono text-[10px] font-semibold tabular-nums">
                   {idleBattery?.isCharging ? (
-                    <BatteryCharging className="h-3.5 w-3.5 text-emerald-400" />
+                    <BatteryCharging
+                      className={`h-3.5 w-3.5 ${
+                        isLight ? "text-emerald-600" : "text-emerald-400"
+                      }`}
+                    />
                   ) : (
                     <Battery
                       className={`h-3.5 w-3.5 ${
@@ -427,7 +475,9 @@ export function CompactView({
                   <span
                     className={
                       idleBattery?.isCharging
-                        ? "text-emerald-300"
+                        ? isLight
+                          ? "text-emerald-700"
+                          : "text-emerald-300"
                         : isLight
                           ? "text-slate-800"
                           : "text-white/85"
@@ -502,31 +552,50 @@ export function CompactView({
           <ScrollingLyricText
             text={liveLyricLine}
             lineDurationMs={liveLyricDurationMs}
-            className="text-[11px] font-medium tracking-tight text-white"
+            className={`text-[11px] font-medium tracking-tight ${
+              isLight ? "text-slate-900" : "text-white"
+            }`}
           />
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             {systemNotice ? (
-              <span className="truncate text-[11px] font-medium tracking-tight text-white/95">
+              <span
+                className={`truncate text-[11px] font-medium tracking-tight ${
+                  isLight ? "text-slate-900" : "text-white/95"
+                }`}
+              >
                 {systemNotice}
               </span>
             ) : hasTrack ? (
               <span
                 key={media.track_key || "idle"}
-                className="track-meta-enter truncate text-[11px] font-medium tracking-tight text-white/95"
+                className={`track-meta-enter truncate text-[11px] font-medium tracking-tight ${
+                  isLight ? "text-slate-900" : "text-white/95"
+                }`}
               >
                 {media.title}
                 {media.artist ? (
-                  <span className="text-white/60"> · {media.artist}</span>
+                  <span className={isLight ? "text-slate-600" : "text-white/60"}>
+                    {" "}
+                    · {media.artist}
+                  </span>
                 ) : null}
               </span>
             ) : (
               <>
-                <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-white/80">
+                <span
+                  className={`shrink-0 font-mono text-[10px] font-semibold tabular-nums ${
+                    isLight ? "text-slate-800" : "text-white/80"
+                  }`}
+                >
                   {clock.time}
                 </span>
                 {weatherBadge && (
-                  <span className="shrink-0 font-mono text-[10px] font-medium tabular-nums text-white/80">
+                  <span
+                    className={`shrink-0 font-mono text-[10px] font-medium tabular-nums ${
+                      isLight ? "text-slate-700" : "text-white/80"
+                    }`}
+                  >
                     {weatherBadge}
                   </span>
                 )}
@@ -558,7 +627,11 @@ export function CompactView({
                 ? "Open Countdown Timer"
                 : "Open Stopwatch"
             }
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/15 bg-white/12 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-white transition-colors hover:bg-white/22"
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums transition-colors ${
+              isLight
+                ? "border-slate-900/12 bg-slate-900/[0.07] text-slate-900 hover:bg-slate-900/[0.12]"
+                : "border-white/15 bg-white/12 text-white hover:bg-white/22"
+            }`}
           >
             <span aria-hidden="true">
               {liveTimerBadge.kind === "COUNTDOWN" ? "⏳" : "⏱"}

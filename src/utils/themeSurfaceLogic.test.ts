@@ -4,6 +4,7 @@ import {
   ACCENT_PRESETS,
   DEFAULT_APPEARANCE_CONFIG,
   DEFAULT_GLOW_INTENSITY,
+  LIGHT_PORCELAIN_HEX,
   PITCH_BLACK_HEX,
   clampGlowIntensity,
   computeNotchSurfaceAppearance,
@@ -77,7 +78,7 @@ test("computeNotchSurfaceAppearance emits solid #050507 body + matching fillet, 
     true,
   );
 
-  // Pitch Black mode overrides light themeMode to enforce high-contrast dark tokens
+  // Dark Pitch Black mode emits solid #050507 + top-50% vertical music gradient
   const pitchBlack = computeNotchSurfaceAppearance(
     {
       ...DEFAULT_APPEARANCE_CONFIG,
@@ -85,7 +86,7 @@ test("computeNotchSurfaceAppearance emits solid #050507 body + matching fillet, 
       musicGlowIntensity: 100,
       rimStyle: "music_glow",
     },
-    "light",
+    "dark",
     activePalette,
   );
   assert.equal(pitchBlack.bodyBackground, "#050507");
@@ -155,4 +156,58 @@ test("computeNotchSurfaceAppearance emits solid #050507 body + matching fillet, 
   assert.equal(nextSurfaceStyle("pitch_black"), "frosted");
   assert.equal(nextSurfaceStyle("frosted"), "liquid");
   assert.equal(nextSurfaceStyle("liquid"), "pitch_black");
+});
+
+test("computeNotchSurfaceAppearance emits luminous porcelain base, matching light fillet, dark ink tokens, and bottom-50% pastel music wash in light mode", () => {
+  assert.equal(LIGHT_PORCELAIN_HEX, "#F6F8FC");
+  const activePalette = resolveEffectiveAccentPalette(
+    { primary: "#1D4ED8", secondary: "#38BDF8" },
+    true,
+    "music",
+    "cobalt",
+    false,
+  );
+
+  // Light mode on pitch_black renders solid porcelain #F6F8FC + matching fillet + pastel bottom-50% gradient
+  const lightSolid = computeNotchSurfaceAppearance(
+    {
+      ...DEFAULT_APPEARANCE_CONFIG,
+      surfaceStyle: "pitch_black",
+      musicGlowIntensity: 75,
+      rimStyle: "subtle",
+    },
+    "light",
+    activePalette,
+  );
+  assert.equal(lightSolid.effectiveIsDark, false);
+  assert.equal(lightSolid.bodyBackground, "#F6F8FC");
+  assert.equal(lightSolid.filletFill, "#F6F8FC");
+  assert.equal(lightSolid.rimStroke, "rgba(15, 23, 42, 0.11)");
+  assert.equal(
+    lightSolid.cardSurfaceClass,
+    "bg-slate-900/[0.045] border-slate-900/[0.09]",
+  );
+  assert.ok(
+    lightSolid.primaryBloomGradient.startsWith(
+      "linear-gradient(180deg, #F6F8FC 0%, #F6F8FC 50%,",
+    ),
+  );
+  assert.equal(lightSolid.secondaryBloomGradient, "none");
+
+  // Light mode on frosted renders translucent porcelain rgba(246, 248, 252, 0.92) + matching fillet + blur
+  const lightFrosted = computeNotchSurfaceAppearance(
+    {
+      ...DEFAULT_APPEARANCE_CONFIG,
+      surfaceStyle: "frosted",
+      musicGlowIntensity: 100,
+      rimStyle: "subtle",
+    },
+    "light",
+    activePalette,
+  );
+  assert.equal(lightFrosted.effectiveIsDark, false);
+  assert.equal(lightFrosted.bodyBackground, "rgba(246, 248, 252, 0.92)");
+  assert.equal(lightFrosted.filletFill, "rgba(246, 248, 252, 0.92)");
+  assert.equal(lightFrosted.backdropFilter, "blur(20px) saturate(150%)");
+  assert.ok(lightFrosted.primaryBloomGradient.includes("50%"));
 });

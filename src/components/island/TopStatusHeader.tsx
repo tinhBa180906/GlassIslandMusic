@@ -54,9 +54,6 @@ export function TopStatusHeader({
   const activeHud = useHudStore((s) => s.activeHud);
   const unreadCount = useHudStore((s) => s.unreadCount);
   const showHeaderBatteryPill = useUiStore((s) => s.showHeaderBatteryPill);
-  const surfaceStyle = useUiStore((s) => s.surfaceStyle);
-  const setSurfaceStyle = useUiStore((s) => s.setSurfaceStyle);
-  const setThemeMode = useUiStore((s) => s.setThemeMode);
   const [battery, setBattery] = useState<BatteryTelemetry | null>(null);
 
   useEffect(() => {
@@ -105,22 +102,31 @@ export function TopStatusHeader({
           : "rgba(255, 255, 255, 0.42)";
 
   const chromePillClass = isLight
-    ? "border border-black/[0.07] bg-black/[0.045]"
+    ? "border border-slate-900/[0.09] bg-slate-900/[0.05]"
     : "border border-white/[0.07] bg-white/[0.05]";
+  const actionBtnClass = isLight
+    ? "text-slate-700 hover:bg-slate-900/[0.08] hover:text-slate-950"
+    : "text-white/70 hover:bg-white/15 hover:text-white";
 
   return (
     <header className="flex h-7 shrink-0 items-center justify-between gap-2 px-3.5 pt-1.5">
       <div className="flex min-w-0 items-center gap-2">
-        <span className="truncate text-[11px] font-semibold tracking-tight text-white/95">
+        <span
+          className={`truncate text-[11px] font-semibold tracking-tight ${
+            isLight ? "text-slate-900" : "text-white/95"
+          }`}
+        >
           {pageTitle}
         </span>
         {activeTab === "MUSIC" && hasMediaSession && (
           <span
             style={{
               borderColor: `${sourceColor}44`,
-              backgroundColor: `${sourceColor}1c`,
+              backgroundColor: isLight ? `${sourceColor}18` : `${sourceColor}1c`,
             }}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-medium text-white/90"
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-medium ${
+              isLight ? "text-slate-800" : "text-white/90"
+            }`}
           >
             <span
               aria-hidden="true"
@@ -195,10 +201,12 @@ export function TopStatusHeader({
               : "Notifications"
           }
           aria-label="Open Notifications"
-          className={`relative flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/15 active:scale-90 ${
+          className={`relative flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors active:scale-90 ${
             activeTab === "NOTIFICATIONS" || unreadCount > 0
-              ? "text-sky-300"
-              : "text-white/65 hover:text-white"
+              ? isLight
+                ? "text-sky-600 hover:bg-slate-900/[0.08]"
+                : "text-sky-300 hover:bg-white/15"
+              : actionBtnClass
           }`}
         >
           <Bell className="h-3 w-3" strokeWidth={1.9} />
@@ -213,23 +221,14 @@ export function TopStatusHeader({
         </button>
         <button
           type="button"
-          onClick={() => {
-            if (surfaceStyle === "pitch_black") {
-              setSurfaceStyle("frosted");
-              setThemeMode("light");
-            } else {
-              onToggleThemeMode();
-            }
-          }}
+          onClick={onToggleThemeMode}
           title={
-            surfaceStyle === "pitch_black"
-              ? "Pitch Black active · Switch to Frosted Light"
-              : themeMode === "dark"
-                ? "Switch to Light Glass"
-                : "Switch to Dark Glass"
+            themeMode === "dark"
+              ? "Switch to Light Mode"
+              : "Switch to Dark Mode"
           }
-          aria-label="Toggle Light or Dark Glass Theme"
-          className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/15 hover:text-white active:scale-90"
+          aria-label="Toggle Light or Dark Theme"
+          className={`flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors active:scale-90 ${actionBtnClass}`}
         >
           {themeMode === "dark" ? (
             <Sun className="h-3 w-3" strokeWidth={1.85} />
@@ -254,7 +253,7 @@ export function TopStatusHeader({
           onClick={onCollapse}
           title="Collapse (Esc)"
           aria-label="Collapse notch"
-          className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/15 hover:text-white active:scale-90"
+          className={`flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors active:scale-90 ${actionBtnClass}`}
         >
           <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.9} />
         </button>
@@ -265,7 +264,7 @@ export function TopStatusHeader({
           }}
           title="Settings"
           aria-label="Open Settings"
-          className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/15 hover:text-white active:scale-90"
+          className={`flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors active:scale-90 ${actionBtnClass}`}
         >
           <Settings className="h-3 w-3" strokeWidth={1.85} />
         </button>
