@@ -27,8 +27,10 @@ import { getHudBehaviorSpec } from "../../utils/hudLogic";
 import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
 import {
   DOCKED_FILLET_RADIUS_PX,
+  TAB_SWITCH_BLUR_GUARD_MS,
   computeNotchHoverIntentMs,
   getUnifiedPanelDimensions,
+  shouldCollapseOnWindowBlur,
 } from "../../utils/notchBehavior";
 import { shouldEnterIdlePetMode } from "../../utils/petMoodLogic";
 import {
@@ -69,6 +71,7 @@ export function DynamicIsland() {
   const peekWakeTimerRef = useRef<number | null>(null);
   const idlePeekTimerRef = useRef<number | null>(null);
   const hoverIntentTimerRef = useRef<number | null>(null);
+  const tabSwitchGuardUntilRef = useRef<number>(0);
   const fftBandsRef = useRef<Float32Array>(new Float32Array(FFT_BAND_COUNT));
   const hasLiveFftRef = useRef<boolean>(false);
 
@@ -452,10 +455,8 @@ export function DynamicIsland() {
     scheduleBoundsSync,
   ]);
 
-  // Collapse back to COMPACT whenever the Island loses window focus while expanded/extended
-  // (suspended completely while eyedropperActive === true so Pick Color stays rock-solid open!).
-  // Intentionally does NOT gate on `!isHovered`, because fast pointer exits into WS_EX_TRANSPARENT
-  // margins can cause WebView2 to skip DOM `pointerleave`, leaving `isHovered` stale.
+  // Collapse back to COMPACT when the user genuinely clicks an external window outside the notch
+  // (`HOTFIX-3.6.2`: guarded against transient `blur` fired during tab switches or while cursor is inside).
   useEffect(() => {
     if (
       eyedropperActive ||
@@ -464,12 +465,31 @@ export function DynamicIsland() {
       return;
     }
     const handleWindowBlur = () => {
-      if (!useUiStore.getState().eyedropperActive) {
-        setIsHovered(false);
-        pointerRef.current.active = false;
-        setSearchFocused(false);
-        setIslandState("COMPACT");
+      const el = pillRef.current;
+      const ptr = pointerRef.current;
+      let cursorInsideNotch = false;
+      if (el && ptr.active) {
+        const rect = el.getBoundingClientRect();
+        cursorInsideNotch =
+          ptr.x >= rect.left - 2 &&
+          ptr.x <= rect.right + 2 &&
+          ptr.y >= rect.top - 2 &&
+          ptr.y <= rect.bottom + 2;
       }
+      if (
+        !shouldCollapseOnWindowBlur(
+          Date.now(),
+          tabSwitchGuardUntilRef.current,
+          cursorInsideNotch,
+          useUiStore.getState().eyedropperActive,
+        )
+      ) {
+        return;
+      }
+      setIsHovered(false);
+      pointerRef.current.active = false;
+      setSearchFocused(false);
+      setIslandState("COMPACT");
     };
     window.addEventListener("blur", handleWindowBlur);
     return () => window.removeEventListener("blur", handleWindowBlur);
@@ -669,6 +689,10 @@ export function DynamicIsland() {
   };
 
   const handleSelectDockTab = (tab: IslandPanelTab) => {
+    tabSwitchGuardUntilRef.current = Date.now() + TAB_SWITCH_BLUR_GUARD_MS;
+    clearCollapseTimer();
+    setIsHovered(true);
+    pointerRef.current.active = true;
     if (tab === "MUSIC") {
       setSearchFocused(false);
       setActivePanel("MUSIC");

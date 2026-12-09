@@ -34,7 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::core::CoreError;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::hit_test::{
-    install_frameless_nc_subclass, needs_click_through_reapply,
+    compute_focusable_ex_style, install_frameless_nc_subclass, needs_click_through_reapply,
 };
 #[cfg(target_os = "windows")]
 use crate::platform::windows::monitors::{enumerate_physical_monitors, resolve_target_monitor};
@@ -380,7 +380,11 @@ pub fn set_ghost_click_through(
 }
 
 #[cfg(target_os = "windows")]
-pub fn set_focusable(hwnd: HWND, focusable: bool) -> Result<(), CoreError> {
+pub fn set_focusable(
+    hwnd: HWND,
+    focusable: bool,
+    cursor_inside_pill: bool,
+) -> Result<(), CoreError> {
     let layered_flag = WS_EX_LAYERED.0 as isize;
     let no_activate_flag = WS_EX_NOACTIVATE.0 as isize;
     let transparent_flag = WS_EX_TRANSPARENT.0 as isize;
@@ -390,11 +394,14 @@ pub fn set_focusable(hwnd: HWND, focusable: bool) -> Result<(), CoreError> {
     // keyboard focus without painting any non-client frame or violating FR-A03.
     unsafe {
         let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let updated = if focusable {
-            (current | layered_flag) & !(no_activate_flag | transparent_flag)
-        } else {
-            current | layered_flag | no_activate_flag | transparent_flag
-        };
+        let updated = compute_focusable_ex_style(
+            current,
+            focusable,
+            cursor_inside_pill,
+            layered_flag,
+            no_activate_flag,
+            transparent_flag,
+        );
         if updated != current {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, updated);
         }

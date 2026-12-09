@@ -203,7 +203,11 @@ export function BottomDockBar({
               onBlur={() =>
                 setHoveredTabId((prev) => (prev === tab.id ? null : prev))
               }
-              onClick={() => onSelectTab(tab.id)}
+              onClick={() => {
+                clearHideTimer();
+                setRevealed(true);
+                onSelectTab(tab.id);
+              }}
               className={`relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-90 ${
                 active
                   ? "bg-white/[0.18] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"

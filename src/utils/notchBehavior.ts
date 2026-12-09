@@ -15,6 +15,35 @@ export const GHOST_ALT_HOLD_MS = 160;
 export const GHOST_DRAG_HOLD_MS = 180;
 export const DOCKED_HOVER_INTENT_MS = 240;
 export const FLOATING_HOVER_INTENT_MS = 0;
+export const TAB_SWITCH_BLUR_GUARD_MS = 450;
+
+/**
+ * Pure guard deciding whether a `window.blur` event should collapse an open notch to `COMPACT`
+ * (`HOTFIX-3.6.2`). Returns `false` during an active tab switch grace window, while the cursor is
+ * still inside the notch bounds, or while the Eyedropper is active; returns `true` when the user
+ * genuinely clicks an external window outside the notch.
+ */
+export function shouldCollapseOnWindowBlur(
+  nowMs: number,
+  tabSwitchGuardUntilMs: number,
+  isCursorInsideNotch: boolean,
+  eyedropperActive: boolean,
+): boolean {
+  if (eyedropperActive) {
+    return false;
+  }
+  if (
+    Number.isFinite(tabSwitchGuardUntilMs) &&
+    Number.isFinite(nowMs) &&
+    nowMs < tabSwitchGuardUntilMs
+  ) {
+    return false;
+  }
+  if (isCursorInsideNotch) {
+    return false;
+  }
+  return true;
+}
 
 export interface UnifiedPanelDimensions {
   width: number;
