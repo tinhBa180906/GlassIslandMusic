@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DEFAULT_NOTCH_STYLE,
+  UNIFIED_PANEL_HEIGHT_COLLAPSED_PX,
+  UNIFIED_PANEL_HEIGHT_DOCK_OPEN_PX,
+  UNIFIED_PANEL_WIDTH_PX,
   buildDockedNotchClipPath,
   buildDockedNotchRimPath,
   computeGlassSurfaceTokens,
   computeNotchHoverIntentMs,
+  getUnifiedPanelDimensions,
   shouldActivateGhostDodge,
   shouldAutoTuckNotch,
 } from "./notchBehavior.ts";
@@ -156,4 +160,20 @@ test("buildDockedNotchClipPath and buildDockedNotchRimPath emit continuous conca
   assert.ok(clip.includes("A 12 12 0 0 1 196 0 Z"));
   assert.ok(!rim.endsWith(" Z"));
   assert.equal(`${rim} Z`, clip);
+});
+
+test("getUnifiedPanelDimensions returns identical dimensions for EXPANDED and EXTENDED inside 600x360 envelope", () => {
+  const dockedCollapsed = getUnifiedPanelDimensions(false, true);
+  const dockedOpen = getUnifiedPanelDimensions(true, true);
+  const floatingOpen = getUnifiedPanelDimensions(true, false);
+
+  assert.equal(dockedCollapsed.width, UNIFIED_PANEL_WIDTH_PX);
+  assert.equal(dockedCollapsed.height, UNIFIED_PANEL_HEIGHT_COLLAPSED_PX);
+  assert.equal(dockedOpen.width, UNIFIED_PANEL_WIDTH_PX);
+  assert.equal(dockedOpen.height, UNIFIED_PANEL_HEIGHT_DOCK_OPEN_PX);
+  assert.equal(dockedOpen.borderRadius, 26);
+  assert.equal(floatingOpen.borderRadius, 30);
+  // Leaves >= 20px vertical margin inside the 360px window (even with 6px floating top offset) for liquid wave bleed
+  assert.ok(dockedOpen.height + 16 <= 360);
+  assert.ok(floatingOpen.height + 6 + 16 <= 360);
 });

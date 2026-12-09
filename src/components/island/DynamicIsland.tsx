@@ -25,6 +25,7 @@ import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
 import {
   DOCKED_FILLET_RADIUS_PX,
   computeNotchHoverIntentMs,
+  getUnifiedPanelDimensions,
 } from "../../utils/notchBehavior";
 import { shouldEnterIdlePetMode } from "../../utils/petMoodLogic";
 import {
@@ -40,6 +41,7 @@ import type {
   PillGeometry,
   PointerState,
 } from "../glass/LiquidGlassRenderer";
+import { BottomDockBar } from "./BottomDockBar";
 import { CompactView, type CompactLiveTimerBadge } from "./CompactView";
 import {
   AUTO_COLLAPSE_MS,
@@ -52,6 +54,7 @@ import { ExpandedView } from "./ExpandedView";
 import { ExtendedView } from "./ExtendedView";
 import { PeekView } from "./PeekView";
 import { SplitPill } from "./SplitPill";
+import { TopStatusHeader } from "./TopStatusHeader";
 import {
   SPLIT_PILL_RADIUS,
   type SplitBlobUniforms,
@@ -70,7 +73,7 @@ export function DynamicIsland() {
   const activePanel = useUiStore((s) => s.activePanel);
   const themeMode = useUiStore((s) => s.themeMode);
   const petEnabled = useUiStore((s) => s.petEnabled);
-  const waveEnabled = useUiStore((s) => s.waveEnabled);
+  const liquidWaveEnabled = useUiStore((s) => s.liquidWaveEnabled);
   const notchStyle = useUiStore((s) => s.notchStyle);
   const smartAutoTuck = useUiStore((s) => s.smartAutoTuck);
   const ghostClickThrough = useUiStore((s) => s.ghostClickThrough);
@@ -277,21 +280,11 @@ export function DynamicIsland() {
   const baseDims = ISLAND_DIMENSIONS[islandState];
   const compactHeight = isDocked ? 32 : 38;
   const compactRadius = isDocked ? 20 : 19;
-  const expandedRadius = isDocked ? 26 : 28;
+  const unifiedPanelDims = getUnifiedPanelDimensions(isDockDrawerOpen, isDocked);
   const dims =
-    islandState === "EXPANDED"
-      ? {
-          width: 544,
-          height: isDockDrawerOpen ? 238 : 210,
-          borderRadius: expandedRadius,
-        }
-      : islandState === "EXTENDED"
-        ? {
-            width: 544,
-            height: isDockDrawerOpen ? 338 : 310,
-            borderRadius: isDocked ? 26 : 30,
-          }
-        : isTucked
+    islandState === "EXPANDED" || islandState === "EXTENDED"
+      ? unifiedPanelDims
+      : isTucked
           ? { width: 132, height: 10, borderRadius: 9 }
           : islandState === "COMPACT" && activeHud
             ? {
@@ -772,67 +765,84 @@ export function DynamicIsland() {
               />
             )}
 
-            {islandState === "EXPANDED" && (
-              <ExpandedView
-                media={media}
-                primaryColor={palette.primary}
-                secondaryColor={palette.secondary}
-                clock={clock}
-                liveLyrics={liveLyrics}
-                syncedLyricsEnabled={syncedLyricsEnabled}
-                visualizerEnabled={visualizerEnabled}
-                hasIncompleteTodos={hasIncompleteTodos}
-                hasRunningTimer={hasRunningTimer}
-                stagedFilesCount={stagedFilesCount}
-                themeMode={effectiveThemeMode}
-                petEnabled={petEnabled}
-                splitActivity={splitActivity}
-                bandsRef={fftBandsRef}
-                hasLiveSignalRef={hasLiveFftRef}
-                onToggleThemeMode={toggleThemeMode}
-                onTogglePetEnabled={togglePetEnabled}
-                onToggleSyncedLyrics={() =>
-                  setSyncedLyricsEnabled(!syncedLyricsEnabled)
-                }
-                onTogglePlay={handleTogglePlay}
-                onPrev={handlePrev}
-                onNext={handleNext}
-                onSeekMs={handleSeekMs}
-                onSeekRelativeMs={handleSeekRelativeMs}
-                onToggleShuffle={handleToggleShuffle}
-                onCycleRepeat={handleCycleRepeat}
-                onSelectTab={handleSelectDockTab}
-                onDockRevealedChange={setDockRevealed}
-                onCollapse={() => {
-                  setSearchFocused(false);
-                  setIslandState("COMPACT");
-                }}
-              />
-            )}
+            {/* Single Persistent Open Shell: TopStatusHeader & BottomDockBar NEVER unmount between MUSIC and utility tabs */}
+            {(islandState === "EXPANDED" || islandState === "EXTENDED") && (
+              <div className="relative flex h-full w-full flex-col">
+                <TopStatusHeader
+                  activeTab={islandState === "EXPANDED" ? "MUSIC" : activePanel}
+                  sourceName={media.source_name}
+                  hasMediaSession={hasActiveMedia}
+                  clock={clock}
+                  themeMode={effectiveThemeMode}
+                  petEnabled={petEnabled}
+                  splitActivity={splitActivity}
+                  onToggleThemeMode={toggleThemeMode}
+                  onTogglePetEnabled={togglePetEnabled}
+                  onCollapse={() => {
+                    setSearchFocused(false);
+                    setIslandState("COMPACT");
+                  }}
+                />
 
-            {islandState === "EXTENDED" && (
-              <ExtendedView
-                media={media}
-                activePanel={activePanel}
-                clock={clock}
-                primaryColor={palette.primary}
-                secondaryColor={palette.secondary}
-                hasIncompleteTodos={hasIncompleteTodos}
-                hasRunningTimer={hasRunningTimer}
-                stagedFilesCount={stagedFilesCount}
-                themeMode={effectiveThemeMode}
-                petEnabled={petEnabled}
-                splitActivity={splitActivity}
-                onSelectPanel={handleSelectDockTab}
-                onDockRevealedChange={setDockRevealed}
-                onToggleThemeMode={toggleThemeMode}
-                onTogglePetEnabled={togglePetEnabled}
-                onCollapse={() => {
-                  setSearchFocused(false);
-                  setIslandState("COMPACT");
-                }}
-                onSearchFocusChange={setSearchFocused}
-              />
+                <div className="relative min-h-0 flex-1 overflow-hidden">
+                  <motion.div
+                    key={islandState === "EXPANDED" ? "MUSIC" : activePanel}
+                    initial={{ opacity: 0, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                    className="h-full w-full"
+                  >
+                    {islandState === "EXPANDED" ? (
+                      <ExpandedView
+                        media={media}
+                        primaryColor={palette.primary}
+                        secondaryColor={palette.secondary}
+                        clock={clock}
+                        liveLyrics={liveLyrics}
+                        syncedLyricsEnabled={syncedLyricsEnabled}
+                        visualizerEnabled={visualizerEnabled}
+                        themeMode={effectiveThemeMode}
+                        bandsRef={fftBandsRef}
+                        hasLiveSignalRef={hasLiveFftRef}
+                        onToggleSyncedLyrics={() =>
+                          setSyncedLyricsEnabled(!syncedLyricsEnabled)
+                        }
+                        onTogglePlay={handleTogglePlay}
+                        onPrev={handlePrev}
+                        onNext={handleNext}
+                        onSeekMs={handleSeekMs}
+                        onSeekRelativeMs={handleSeekRelativeMs}
+                        onToggleShuffle={handleToggleShuffle}
+                        onCycleRepeat={handleCycleRepeat}
+                        onSelectTab={handleSelectDockTab}
+                      />
+                    ) : (
+                      <ExtendedView
+                        activePanel={activePanel}
+                        primaryColor={palette.primary}
+                        secondaryColor={palette.secondary}
+                        onSelectPanel={handleSelectDockTab}
+                        onCollapse={() => {
+                          setSearchFocused(false);
+                          setIslandState("COMPACT");
+                        }}
+                        onSearchFocusChange={setSearchFocused}
+                      />
+                    )}
+                  </motion.div>
+                </div>
+
+                <BottomDockBar
+                  activeTab={islandState === "EXPANDED" ? "MUSIC" : activePanel}
+                  primaryColor={palette.primary}
+                  themeMode={effectiveThemeMode}
+                  hasIncompleteTodos={hasIncompleteTodos}
+                  hasRunningTimer={hasRunningTimer}
+                  stagedFilesCount={stagedFilesCount}
+                  onSelectTab={handleSelectDockTab}
+                  onRevealedChange={setDockRevealed}
+                />
+              </div>
             )}
 
             {/* Luminous OS Drag-Drop Halo ("Drop to Shelf") */}
@@ -853,7 +863,18 @@ export function DynamicIsland() {
           </EcoGlassLayer>
 
           <LiquidWaveEdge
-            enabled={waveEnabled && islandState !== "PEEK" && !isTucked}
+            variant={islandState === "COMPACT" ? "compact" : "expanded"}
+            enabled={
+              liquidWaveEnabled &&
+              islandState !== "PEEK" &&
+              !isTucked &&
+              !activeHud &&
+              (islandState === "COMPACT"
+                ? hasActiveMedia && isPlaying
+                : islandState === "EXPANDED"
+                  ? isPlaying
+                  : false)
+            }
             isPlaying={isPlaying}
             isHovered={isHovered}
             isToastActive={Boolean(splitActivity || systemNotice)}

@@ -14,35 +14,25 @@ import {
   SkipBack,
   SkipForward,
 } from "lucide-react";
-import type { LiveClockSnapshot } from "../../hooks/useLiveClock";
 import type { LiveLyricsState } from "../../hooks/useLiveLyrics";
 import type { SystemMediaState } from "../../ipc";
-import type { IslandPanelTab, ThemeMode } from "../../store";
+import { useWeatherStore, type IslandPanelTab, type ThemeMode } from "../../store";
+import { wmoCodeToVisual } from "../../utils/weatherLogic";
 import { FftVisualizer } from "../player/FftVisualizer";
-import { BottomDockBar } from "./BottomDockBar";
 import { SmoothProgressBar } from "./SmoothProgressBar";
-import type { SplitActivityEvent } from "./splitPillLogic";
-import { TopStatusHeader } from "./TopStatusHeader";
 import { VinylArtwork } from "./VinylArtwork";
 
 interface ExpandedViewProps {
   media: SystemMediaState;
   primaryColor: string;
   secondaryColor: string;
-  clock: LiveClockSnapshot;
+  clock?: { time: string; dateShort: string };
   liveLyrics: LiveLyricsState;
   syncedLyricsEnabled: boolean;
   visualizerEnabled: boolean;
-  hasIncompleteTodos: boolean;
-  hasRunningTimer: boolean;
-  stagedFilesCount: number;
   themeMode: ThemeMode;
-  petEnabled: boolean;
-  splitActivity?: SplitActivityEvent | null;
   bandsRef: RefObject<Float32Array>;
   hasLiveSignalRef: RefObject<boolean>;
-  onToggleThemeMode: () => void;
-  onTogglePetEnabled: () => void;
   onToggleSyncedLyrics: () => void;
   onTogglePlay: () => void;
   onPrev: () => void;
@@ -52,32 +42,24 @@ interface ExpandedViewProps {
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
   onSelectTab: (panel: IslandPanelTab) => void;
-  onDockRevealedChange?: (revealed: boolean) => void;
-  onCollapse: () => void;
 }
 
 /**
- * Nusa-inspired 2-Column Split Music + 3-Line Synced Lyrics Hero View (`544x212`)
- * with consistent Top Status Header and frosted Bottom Icon Dock navigation rail.
+ * Refined 2-Column Split Music + Synced Lyrics / Zen Context Stage (`HOTFIX-3.5.2`).
+ * - Rendered inside `DynamicIsland`'s single persistent open shell (`TopStatusHeader` + `BottomDockBar` never remount).
+ * - Dedicated `48px` Visualizer Stage strictly inside the fixed `w-[50%]` left column (0% overlap over Lyrics or controls).
+ * - Preserves `HOTFIX-3.4.1`: stationary far-left `MessageSquareQuote` Lyrics toggle never shifts horizontally.
  */
 export function ExpandedView({
   media,
   primaryColor,
   secondaryColor,
-  clock,
   liveLyrics,
   syncedLyricsEnabled,
   visualizerEnabled,
-  hasIncompleteTodos,
-  hasRunningTimer,
-  stagedFilesCount,
   themeMode,
-  petEnabled,
-  splitActivity = null,
   bandsRef,
   hasLiveSignalRef,
-  onToggleThemeMode,
-  onTogglePetEnabled,
   onToggleSyncedLyrics,
   onTogglePlay,
   onPrev,
@@ -87,8 +69,6 @@ export function ExpandedView({
   onToggleShuffle,
   onCycleRepeat,
   onSelectTab,
-  onDockRevealedChange,
-  onCollapse,
 }: ExpandedViewProps) {
   const artGradient = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
   const hasTrack = media.has_active_session && Boolean(media.title.trim());
@@ -102,6 +82,12 @@ export function ExpandedView({
 
   const [hoveredControl, setHoveredControl] = useState<string | null>(null);
   const isLight = themeMode === "light";
+
+  const weatherReport = useWeatherStore((s) => s.report);
+  const weatherCity = useWeatherStore((s) => s.location.name);
+  const weatherVisual = weatherReport
+    ? wmoCodeToVisual(weatherReport.weather_code)
+    : null;
 
   const tooltipClass = `pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 rounded-full border px-2 py-0.5 text-[9.5px] font-medium whitespace-nowrap shadow-md backdrop-blur-md ${
     isLight
@@ -196,7 +182,9 @@ export function ExpandedView({
         <div
           className="relative"
           onPointerEnter={() => setHoveredControl("back10")}
-          onPointerLeave={() => setHoveredControl((p) => (p === "back10" ? null : p))}
+          onPointerLeave={() =>
+            setHoveredControl((p) => (p === "back10" ? null : p))
+          }
         >
           <button
             type="button"
@@ -230,14 +218,19 @@ export function ExpandedView({
           {isPlaying ? (
             <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={1.8} />
           ) : (
-            <Play className="ml-0.5 h-3.5 w-3.5 fill-current" strokeWidth={1.8} />
+            <Play
+              className="ml-0.5 h-3.5 w-3.5 fill-current"
+              strokeWidth={1.8}
+            />
           )}
         </button>
 
         <div
           className="relative"
           onPointerEnter={() => setHoveredControl("fwd10")}
-          onPointerLeave={() => setHoveredControl((p) => (p === "fwd10" ? null : p))}
+          onPointerLeave={() =>
+            setHoveredControl((p) => (p === "fwd10" ? null : p))
+          }
         >
           <button
             type="button"
@@ -272,11 +265,13 @@ export function ExpandedView({
         </button>
       </div>
 
-      {/* Repeat (Native GSMTC or Browser Repeat-One Assist) */}
+      {/* Repeat */}
       <div
         className="relative"
         onPointerEnter={() => setHoveredControl("repeat")}
-        onPointerLeave={() => setHoveredControl((p) => (p === "repeat" ? null : p))}
+        onPointerLeave={() =>
+          setHoveredControl((p) => (p === "repeat" ? null : p))
+        }
       >
         <button
           type="button"
@@ -303,69 +298,107 @@ export function ExpandedView({
   );
 
   return (
-    <div className="relative flex h-full w-full flex-col">
-      {/* Top Status Header Strip */}
-      <TopStatusHeader
-        activeTab="MUSIC"
-        sourceName={media.source_name}
-        hasMediaSession={hasTrack}
-        clock={clock}
-        themeMode={themeMode}
-        petEnabled={petEnabled}
-        splitActivity={splitActivity}
-        onToggleThemeMode={onToggleThemeMode}
-        onTogglePetEnabled={onTogglePetEnabled}
-        onCollapse={onCollapse}
-      />
-
-      {/* Main Stage: Stationary Left Player Column (`w-[50%]`) + Optional Right Synced Lyrics Column */}
-      <div className="dock-panel-enter flex min-h-0 flex-1 items-stretch gap-3 px-4 py-2">
-        {/* Left Column (Fixed `w-[50%]` so Lyrics button & transport controls NEVER shift a single pixel!) */}
-        <div className="flex w-[50%] min-w-0 shrink-0 flex-col justify-between pr-0.5">
-          <div className="flex items-center gap-2.5">
-            <VinylArtwork
-              size="expanded"
-              artworkUrl={media.artwork_data_url}
-              title={hasTrack ? media.title : "No Media Playing"}
-              dominantColor={primaryColor}
-              artGradient={artGradient}
-              isPlaying={isPlaying}
-              isBuffering={false}
-            />
-            <div
-              key={media.track_key || "idle-media"}
-              className="track-meta-enter min-w-0 flex-1"
-            >
-              <div className="flex items-center gap-1.5">
-                <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight text-white">
+    <div className="flex h-full w-full items-stretch gap-3.5 px-4 py-3.5">
+      {/* Left Column: 50% when Lyrics ON, expands smoothly to 100% when Lyrics OFF (keeping bottom-left Lyrics toggle stationary at exact same (x,y)) */}
+      <div
+        className={`relative flex min-w-0 flex-col justify-between ${
+          syncedLyricsEnabled ? "w-[50%] shrink-0 pr-0.5" : "w-full"
+        }`}
+      >
+        {/* Hero Vinyl (`96px`) + Crisp Track Metadata + Classic Subtle 5-Bar FFT Indicator */}
+        <div className="flex items-start gap-3.5 pt-1">
+          <VinylArtwork
+            size="hero"
+            artworkUrl={media.artwork_data_url}
+            title={hasTrack ? media.title : "No Media Playing"}
+            dominantColor={primaryColor}
+            artGradient={artGradient}
+            isPlaying={isPlaying}
+            isBuffering={false}
+          />
+          <div className="flex min-w-0 flex-1 flex-col pt-0.5">
+            <div className="flex items-start justify-between gap-2">
+              <div
+                key={media.track_key || "idle-media"}
+                className="track-meta-enter min-w-0 flex-1"
+              >
+                <h2 className="line-clamp-2 text-[15px] leading-snug font-semibold tracking-tight text-white">
                   {hasTrack ? media.title : "No media playing"}
                 </h2>
-                {visualizerEnabled && !syncedLyricsEnabled && (
-                  <div className="shrink-0 opacity-90">
-                    <FftVisualizer
-                      variant="compact"
-                      colorHex={primaryColor}
-                      secondaryColorHex={secondaryColor}
-                      isPlaying={isPlaying}
-                      bandsRef={bandsRef}
-                      hasLiveSignalRef={hasLiveSignalRef}
-                    />
-                  </div>
-                )}
               </div>
-              <p className="mt-0.5 truncate text-[11px] text-slate-200/80">
-                {hasTrack
-                  ? media.artist || media.source_name
-                  : "Play music on Spotify, YouTube, or SoundCloud"}
-              </p>
-              {hasTrack && media.album && (
-                <p className="mt-0.5 truncate text-[9.5px] text-white/50">
-                  {media.album}
-                </p>
+
+              {visualizerEnabled && isPlaying && (
+                <div className="shrink-0 pt-1 opacity-90">
+                  <FftVisualizer
+                    variant="compact"
+                    colorHex={primaryColor}
+                    secondaryColorHex={secondaryColor}
+                    isPlaying={isPlaying}
+                    bandsRef={bandsRef}
+                    hasLiveSignalRef={hasLiveSignalRef}
+                  />
+                </div>
               )}
             </div>
-          </div>
 
+            <p className="mt-1.5 truncate text-[12.5px] font-medium text-slate-200/82">
+              {hasTrack
+                ? media.artist || media.source_name
+                : "Spotify · YouTube · SoundCloud"}
+            </p>
+            {hasTrack && media.album && (
+              <p className="mt-0.5 truncate text-[11px] text-white/48">
+                {media.album}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Compact Weather Micro-Strip positioned cleanly below Vinyl Artwork & above Progress Bar */}
+        {weatherReport && weatherVisual && (
+          <div className="flex items-center">
+            <button
+              type="button"
+              onClick={() => onSelectTab("WEATHER")}
+              aria-label={`Open Weather: ${Math.round(weatherReport.temp_c)}° ${weatherVisual.label} in ${weatherCity}`}
+              className={`inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+                isLight
+                  ? "border-black/[0.08] bg-black/[0.05] text-slate-800 hover:bg-black/[0.09]"
+                  : "border-white/[0.08] bg-white/[0.05] text-white/82 hover:bg-white/[0.10]"
+              }`}
+            >
+              <span aria-hidden="true" className="text-[12px] leading-none">
+                {weatherVisual.emoji}
+              </span>
+              <span className="font-mono font-semibold tabular-nums">
+                {Math.round(weatherReport.temp_c)}°
+              </span>
+              <span
+                className={`truncate ${
+                  isLight ? "text-slate-600" : "text-white/60"
+                }`}
+              >
+                {weatherVisual.label}
+              </span>
+              <span
+                aria-hidden="true"
+                className={isLight ? "text-slate-400" : "text-white/30"}
+              >
+                ·
+              </span>
+              <span
+                className={`truncate ${
+                  isLight ? "text-slate-600" : "text-white/65"
+                }`}
+              >
+                {weatherCity}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {/* Bottom Progress Bar + Stationary Transport Row */}
+        <div className="flex flex-col gap-2.5">
           <SmoothProgressBar
             trackId={media.track_key || null}
             positionMs={media.position_ms}
@@ -380,116 +413,86 @@ export function ExpandedView({
 
           {transportControls}
         </div>
-
-        {/* Right Column: Live 3-Line Synced Lyrics (when ON) or Clean Ambient Visualizer Stage (when OFF) */}
-        {syncedLyricsEnabled ? (
-          <>
-            <div
-              aria-hidden="true"
-              className="my-1 w-[1px] shrink-0 bg-gradient-to-b from-transparent via-white/15 to-transparent"
-            />
-            <div className="relative flex min-w-0 flex-1 flex-col justify-center overflow-hidden pl-1">
-              {hasTrack && (
-                <button
-                  type="button"
-                  onClick={() => onSelectTab("LYRICS")}
-                  title="Open Full Synced Lyrics"
-                  aria-label="Open Full Synced Lyrics"
-                  className="absolute top-0 right-0 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/45 transition-colors hover:bg-white/15 hover:text-white"
-                >
-                  <Maximize2 className="h-2.5 w-2.5" strokeWidth={2} />
-                </button>
-              )}
-
-              {liveLyrics.isLoading ? (
-                <div className="flex flex-col items-center justify-center gap-1.5 text-center">
-                  <Mic2
-                    className="h-4 w-4 animate-pulse text-white/45"
-                    strokeWidth={1.7}
-                  />
-                  <p className="text-[11px] text-white/55">Syncing lyrics...</p>
-                </div>
-              ) : liveLyrics.hasLyrics && liveLyrics.activeLine ? (
-                <div className="flex flex-col gap-2 pr-4">
-                  <p className="line-clamp-1 text-[11px] font-medium text-white/35 transition-opacity duration-300">
-                    {liveLyrics.prevLine ?? "\u00A0"}
-                  </p>
-                  <p
-                    key={liveLyrics.activeLine}
-                    style={{
-                      textShadow: `0 0 14px ${primaryColor}66`,
-                    }}
-                    className="dock-panel-enter line-clamp-2 text-[13.5px] leading-snug font-semibold tracking-tight text-white"
-                  >
-                    {liveLyrics.activeLine}
-                  </p>
-                  <p className="line-clamp-1 text-[11px] font-medium text-white/42 transition-opacity duration-300">
-                    {liveLyrics.nextLine ?? "\u00A0"}
-                  </p>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center gap-2 rounded-xl bg-white/[0.03] px-3 py-3 text-center">
-                  {visualizerEnabled ? (
-                    <FftVisualizer
-                      variant="expanded"
-                      colorHex={primaryColor}
-                      secondaryColorHex={secondaryColor}
-                      isPlaying={isPlaying}
-                      bandsRef={bandsRef}
-                      hasLiveSignalRef={hasLiveSignalRef}
-                    />
-                  ) : (
-                    <Music2
-                      className="h-4 w-4 text-white/40"
-                      strokeWidth={1.7}
-                    />
-                  )}
-                  <p className="text-[11px] font-medium text-white/70">
-                    {hasTrack
-                      ? "No synced lyrics for this track"
-                      : "Universal Windows Media Sync"}
-                  </p>
-                  <p className="text-[9.5px] text-white/45">
-                    {hasTrack
-                      ? `Synced live from ${media.source_name}`
-                      : "Spotify · YouTube Music · Chrome · VLC"}
-                  </p>
-                </div>
-              )}
-            </div>
-          </>
-        ) : (
-          <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 pl-2 text-center">
-            {visualizerEnabled ? (
-              <FftVisualizer
-                variant="expanded"
-                colorHex={primaryColor}
-                secondaryColorHex={secondaryColor}
-                isPlaying={isPlaying}
-                bandsRef={bandsRef}
-                hasLiveSignalRef={hasLiveSignalRef}
-              />
-            ) : (
-              <Music2 className="h-5 w-5 text-white/25" strokeWidth={1.6} />
-            )}
-            <p className="text-[10px] font-medium text-white/45">
-              {hasTrack ? media.source_name : "Lyrics hidden"}
-            </p>
-          </div>
-        )}
       </div>
 
-      {/* Non-overlapping Expandable Bottom Dock Footer Drawer */}
-      <BottomDockBar
-        activeTab="MUSIC"
-        primaryColor={primaryColor}
-        themeMode={themeMode}
-        hasIncompleteTodos={hasIncompleteTodos}
-        hasRunningTimer={hasRunningTimer}
-        stagedFilesCount={stagedFilesCount}
-        onSelectTab={onSelectTab}
-        onRevealedChange={onDockRevealedChange}
-      />
+      {/* Right Column: Strictly Lyrics Only (hidden cleanly when syncedLyricsEnabled === false) */}
+      {syncedLyricsEnabled && (
+        <>
+          <div
+            aria-hidden="true"
+            className="my-1.5 w-[1px] shrink-0 bg-gradient-to-b from-transparent via-white/12 to-transparent"
+          />
+
+          <div className="relative flex min-w-0 flex-1 flex-col justify-center overflow-hidden pl-0.5">
+            {hasTrack && liveLyrics.hasLyrics && !liveLyrics.isInstrumental && (
+              <button
+                type="button"
+                onClick={() => onSelectTab("LYRICS")}
+                aria-label="Open Full Synced Lyrics"
+                className="absolute top-0 right-0 z-20 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/45 transition-colors hover:bg-white/15 hover:text-white"
+              >
+                <Maximize2 className="h-2.5 w-2.5" strokeWidth={2} />
+              </button>
+            )}
+
+            {liveLyrics.isLoading ? (
+              <div className="flex flex-col items-center justify-center gap-1.5 text-center">
+                <Mic2
+                  className="h-4 w-4 animate-pulse text-white/45"
+                  strokeWidth={1.7}
+                />
+                <p className="text-[11px] text-white/55">Syncing lyrics...</p>
+              </div>
+            ) : liveLyrics.hasLyrics &&
+              liveLyrics.activeLine &&
+              !liveLyrics.isInstrumental ? (
+              <div
+                className="flex flex-col justify-center gap-2.5 py-2 pr-4"
+                style={{
+                  maskImage:
+                    "linear-gradient(180deg, transparent 0%, black 18%, black 82%, transparent 100%)",
+                  WebkitMaskImage:
+                    "linear-gradient(180deg, transparent 0%, black 18%, black 82%, transparent 100%)",
+                }}
+              >
+                <p className="line-clamp-1 text-[11px] font-medium text-white/26 transition-all duration-300">
+                  {liveLyrics.prev2Line ?? "\u00A0"}
+                </p>
+                <p className="line-clamp-1 text-[12px] font-medium text-white/44 transition-all duration-300">
+                  {liveLyrics.prevLine ?? "\u00A0"}
+                </p>
+                <p
+                  key={liveLyrics.activeLine}
+                  style={{
+                    textShadow: `0 0 18px ${primaryColor}70`,
+                  }}
+                  className="dock-panel-enter line-clamp-2 text-[15px] leading-snug font-bold tracking-tight text-white"
+                >
+                  {liveLyrics.activeLine}
+                </p>
+                <p className="line-clamp-1 text-[12px] font-medium text-white/48 transition-all duration-300">
+                  {liveLyrics.nextLine ?? "\u00A0"}
+                </p>
+                <p className="line-clamp-1 text-[11px] font-medium text-white/28 transition-all duration-300">
+                  {liveLyrics.next2Line ?? "\u00A0"}
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-2 px-4 text-center">
+                <Music2
+                  className="h-4 w-4 text-white/30"
+                  strokeWidth={1.7}
+                />
+                <p className="text-[11.5px] font-medium text-white/45">
+                  {liveLyrics.isInstrumental
+                    ? "Instrumental"
+                    : "No synced lyrics available"}
+                </p>
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
