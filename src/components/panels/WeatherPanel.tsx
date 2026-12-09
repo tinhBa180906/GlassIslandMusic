@@ -9,7 +9,7 @@ import {
   Wind,
   X,
 } from "lucide-react";
-import { useWeatherStore } from "../../store";
+import { useUiStore, useWeatherStore } from "../../store";
 import {
   computeDailyRangeBar,
   formatShortWeekday,
@@ -27,6 +27,8 @@ export function WeatherPanel({
   secondaryColor,
   onInputFocusChange,
 }: WeatherPanelProps) {
+  const surfaceStyle = useUiStore((s) => s.surfaceStyle);
+  const isPitchBlack = surfaceStyle === "pitch_black";
   const report = useWeatherStore((s) => s.report);
   const location = useWeatherStore((s) => s.location);
   const loading = useWeatherStore((s) => s.loading);
@@ -74,8 +76,20 @@ export function WeatherPanel({
 
   return (
     <div className="flex h-full gap-3">
-      {/* Left Card: City Picker + Current Conditions */}
-      <div className="relative flex w-[44%] flex-col justify-between rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+      {/* Left Card: City Picker + Current Conditions (Cobalt Night gradient on Pitch Black) */}
+      <div
+        style={
+          isPitchBlack
+            ? {
+                background:
+                  "linear-gradient(155deg, #13244A 0%, #0D1322 100%)",
+              }
+            : undefined
+        }
+        className={`relative flex w-[44%] flex-col justify-between rounded-xl border border-white/10 p-2.5 ${
+          isPitchBlack ? "" : "bg-white/[0.04]"
+        }`}
+      >
         <div className="flex items-center justify-between gap-1">
           <button
             type="button"

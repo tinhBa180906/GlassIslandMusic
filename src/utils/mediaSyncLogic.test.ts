@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   DOCK_TABS,
   computeMediaTrackKey,
+  computeVinylProgressRingMetrics,
   getSourceAccentColor,
   getTriLineLyricWindow,
   getVisibleDockTabs,
@@ -150,4 +151,43 @@ test("mergeMediaStatePreservingArtwork preserves valid artwork on same-track par
     nextTrackWithArt.artwork_data_url,
     "data:image/webp;base64,STARBOY_ART",
   );
+});
+
+test("computeVinylProgressRingMetrics calculates exact 0%, 50%, 100% arcs and clamps invalid inputs safely", () => {
+  const r = 12.5;
+  const c = 2 * Math.PI * r;
+
+  const start = computeVinylProgressRingMetrics(0, 200_000, r);
+  assert.equal(start.hasDuration, true);
+  assert.equal(start.progress, 0);
+  assert.ok(Math.abs(start.strokeDashoffset - c) < 1e-6);
+
+  const half = computeVinylProgressRingMetrics(100_000, 200_000, r);
+  assert.equal(half.hasDuration, true);
+  assert.equal(half.progress, 0.5);
+  assert.ok(Math.abs(half.strokeDashoffset - c * 0.5) < 1e-6);
+
+  const end = computeVinylProgressRingMetrics(200_000, 200_000, r);
+  assert.equal(end.hasDuration, true);
+  assert.equal(end.progress, 1);
+  assert.ok(Math.abs(end.strokeDashoffset) < 1e-6);
+
+  // Over-range and negative positions clamp cleanly
+  const over = computeVinylProgressRingMetrics(350_000, 200_000, r);
+  assert.equal(over.progress, 1);
+  assert.ok(Math.abs(over.strokeDashoffset) < 1e-6);
+
+  const negative = computeVinylProgressRingMetrics(-5_000, 200_000, r);
+  assert.equal(negative.progress, 0);
+  assert.ok(Math.abs(negative.strokeDashoffset - c) < 1e-6);
+
+  // NaN position and zero/negative duration (live streams) never emit NaN
+  const nanPos = computeVinylProgressRingMetrics(Number.NaN, 200_000, r);
+  assert.equal(nanPos.progress, 0);
+  assert.ok(Number.isFinite(nanPos.strokeDashoffset));
+
+  const liveStream = computeVinylProgressRingMetrics(45_000, 0, r);
+  assert.equal(liveStream.hasDuration, false);
+  assert.equal(liveStream.progress, 0);
+  assert.ok(Math.abs(liveStream.strokeDashoffset - c) < 1e-6);
 });

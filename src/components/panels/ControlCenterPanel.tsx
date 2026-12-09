@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   Bluetooth,
+  CircleDot,
+  Droplets,
   LayoutPanelTop,
   Lock,
   Monitor,
@@ -58,7 +60,7 @@ export function ControlCenterPanel({ primaryColor }: ControlCenterPanelProps) {
   const petEnabled = useUiStore((s) => s.petEnabled);
   const notchStyle = useUiStore((s) => s.notchStyle);
   const autoHideBottomDock = useUiStore((s) => s.autoHideBottomDock);
-  const ecoModeActive = useUiStore((s) => s.ecoModeActive);
+  const surfaceStyle = useUiStore((s) => s.surfaceStyle);
   const toggleThemeMode = useUiStore((s) => s.toggleThemeMode);
   const toggleWaveEnabled = useUiStore((s) => s.toggleWaveEnabled);
   const togglePetEnabled = useUiStore((s) => s.togglePetEnabled);
@@ -67,6 +69,7 @@ export function ControlCenterPanel({ primaryColor }: ControlCenterPanelProps) {
     (s) => s.toggleAutoHideBottomDock,
   );
   const setEcoModeActive = useUiStore((s) => s.setEcoModeActive);
+  const cycleSurfaceStyle = useUiStore((s) => s.cycleSurfaceStyle);
 
   const [vol, setVol] = useState<SystemVolumeState>({
     volume_pct: 50,
@@ -115,11 +118,24 @@ export function ControlCenterPanel({ primaryColor }: ControlCenterPanelProps) {
     void systemSetBrightness(nextPct).catch(() => {});
   };
 
-  const handleToggleGlass = () => {
-    const nextEco = !ecoModeActive;
-    setEcoModeActive(nextEco);
-    void setGlassMode(nextEco ? "ECO" : "AUTO").catch(() => {});
+  const handleCycleSurface = () => {
+    const next =
+      surfaceStyle === "pitch_black"
+        ? "frosted"
+        : surfaceStyle === "frosted"
+          ? "liquid"
+          : "pitch_black";
+    cycleSurfaceStyle();
+    setEcoModeActive(next !== "liquid");
+    void setGlassMode(next === "liquid" ? "LIQUID" : "ECO").catch(() => {});
   };
+
+  const surfaceLabel =
+    surfaceStyle === "pitch_black"
+      ? "Pitch Black"
+      : surfaceStyle === "frosted"
+        ? "Frosted"
+        : "Liquid";
 
   const handleToggleNotchStyle = () => {
     const nextDocked = notchStyle !== "docked";
@@ -304,11 +320,22 @@ export function ControlCenterPanel({ primaryColor }: ControlCenterPanelProps) {
           </button>
           <button
             type="button"
-            onClick={handleToggleGlass}
-            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2 text-[9.5px] font-medium text-white/90 hover:bg-white/18"
+            onClick={handleCycleSurface}
+            title="Switch Surface: Pitch Black · Frosted · Liquid"
+            className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[9.5px] font-medium transition-colors ${
+              surfaceStyle === "pitch_black"
+                ? "border border-white/20 bg-black/80 text-white shadow-[0_0_10px_-2px_rgba(255,255,255,0.25)]"
+                : "bg-white/14 text-white/95 hover:bg-white/22"
+            }`}
           >
-            <Sparkles className="h-3 w-3" />
-            <span>{ecoModeActive ? "Eco" : "Liquid"}</span>
+            {surfaceStyle === "pitch_black" ? (
+              <CircleDot className="h-3 w-3 text-sky-300" />
+            ) : surfaceStyle === "liquid" ? (
+              <Droplets className="h-3 w-3 text-sky-300" />
+            ) : (
+              <Sparkles className="h-3 w-3 text-violet-300" />
+            )}
+            <span>{surfaceLabel}</span>
           </button>
           <button
             type="button"

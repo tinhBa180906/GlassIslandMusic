@@ -1,8 +1,12 @@
-import type { RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { PetTelemetryState } from "../../hooks/usePetTelemetry";
 import type { SystemMediaState } from "../../ipc";
 import type { ActiveNotchHud, ThemeMode } from "../../store";
-import { getSourceAccentColor } from "../../utils/mediaSyncLogic";
+import {
+  computeVinylProgressRingMetrics,
+  getSourceAccentColor,
+} from "../../utils/mediaSyncLogic";
+import { interpolatePlaybackPositionMs } from "../panels/lyricsSync";
 import { FftVisualizer } from "../player/FftVisualizer";
 import { ActionNotchHud } from "./ActionNotchHud";
 import { IdlePetFace } from "./IdlePetFace";
@@ -21,6 +25,8 @@ interface CompactViewProps {
   visualizerEnabled?: boolean;
   primaryColor: string;
   secondaryColor: string;
+  ringColor?: string;
+  ringGlowRgba?: string;
   clockTime: string;
   weatherBadge?: string | null;
   petEnabled?: boolean;
@@ -47,6 +53,8 @@ export function CompactView({
   visualizerEnabled = true,
   primaryColor,
   secondaryColor,
+  ringColor,
+  ringGlowRgba = "rgba(56, 189, 248, 0.42)",
   clockTime,
   weatherBadge = null,
   petEnabled = true,
@@ -159,16 +167,17 @@ export function CompactView({
       onClick={onExpand}
       className="flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
     >
-      {/* Left: Spinning Mini Vinyl + Source App Dot + Live Lyric Ticker or Track Title · Artist */}
+      {/* Left: Spinning Mini Vinyl + Concentric Progress Ring + Source Dot + Lyric/Track */}
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        <VinylArtwork
-          size="compact"
-          artworkUrl={media.artwork_data_url}
-          title={hasTrack ? media.title : "GlassIsland"}
-          dominantColor={primaryColor}
-          artGradient={artGradient}
+        <CompactVinylWithProgressRing
+          media={media}
+          hasTrack={hasTrack}
           isPlaying={isPlaying}
-          isBuffering={false}
+          primaryColor={primaryColor}
+          ringColor={ringColor ?? primaryColor}
+          ringGlowRgba={ringGlowRgba}
+          artGradient={artGradient}
+          themeMode={themeMode}
         />
         {hasTrack && (
           <span
@@ -257,6 +266,150 @@ export function CompactView({
             hasLiveSignalRef={hasLiveSignalRef}
           />
         )}
+      </div>
+    </div>
+  );
+}
+
+const COMPACT_RING_RADIUS = 12.5;
+
+function CompactVinylWithProgressRing({
+  media,
+  hasTrack,
+  isPlaying,
+  primaryColor,
+  ringColor,
+  ringGlowRgba,
+  artGradient,
+  themeMode,
+}: {
+  media: SystemMediaState;
+  hasTrack: boolean;
+  isPlaying: boolean;
+  primaryColor: string;
+  ringColor: string;
+  ringGlowRgba: string;
+  artGradient: string;
+  themeMode: ThemeMode;
+}) {
+  const arcRef = useRef<SVGCircleElement | null>(null);
+  const anchorRef = useRef({
+    baseMs: media.position_ms,
+    syncedAtPerfMs: typeof performance !== "undefined" ? performance.now() : 0,
+    durationMs: media.duration_ms,
+  });
+
+  const showRing = hasTrack && media.duration_ms > 0;
+  const initialMetrics = computeVinylProgressRingMetrics(
+    media.position_ms,
+    media.duration_ms,
+    COMPACT_RING_RADIUS,
+  );
+
+  // Sync anchor immediately on track change, seek, or GSMTC tick (zero backward lag)
+  useEffect(() => {
+    const nowPerf = typeof performance !== "undefined" ? performance.now() : 0;
+    anchorRef.current = {
+      baseMs: media.position_ms,
+      syncedAtPerfMs: nowPerf,
+      durationMs: media.duration_ms,
+    };
+    if (arcRef.current && showRing) {
+      const m = computeVinylProgressRingMetrics(
+        media.position_ms,
+        media.duration_ms,
+        COMPACT_RING_RADIUS,
+      );
+      arcRef.current.style.strokeDashoffset = `${m.strokeDashoffset}`;
+    }
+  }, [media.position_ms, media.duration_ms, media.track_key, showRing]);
+
+  // Lightweight RAF loop ONLY while playing with known duration (0% idle CPU when paused/hidden)
+  useEffect(() => {
+    if (!showRing || !isPlaying) {
+      return;
+    }
+    let rafId = 0;
+    const tick = () => {
+      const anchor = anchorRef.current;
+      const nowPerf = performance.now();
+      const liveMs = interpolatePlaybackPositionMs(
+        anchor.baseMs,
+        anchor.syncedAtPerfMs,
+        nowPerf,
+        true,
+        anchor.durationMs,
+      );
+      if (arcRef.current) {
+        const m = computeVinylProgressRingMetrics(
+          liveMs,
+          anchor.durationMs,
+          COMPACT_RING_RADIUS,
+        );
+        arcRef.current.style.strokeDashoffset = `${m.strokeDashoffset}`;
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [showRing, isPlaying, media.track_key]);
+
+  const railStroke =
+    themeMode === "light"
+      ? "rgba(15, 23, 42, 0.16)"
+      : "rgba(255, 255, 255, 0.16)";
+
+  return (
+    <div className="relative flex h-[28px] w-[28px] shrink-0 items-center justify-center">
+      {showRing && (
+        <svg
+          width="28"
+          height="28"
+          viewBox="0 0 28 28"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -rotate-90"
+        >
+          <circle
+            cx="14"
+            cy="14"
+            r={COMPACT_RING_RADIUS}
+            fill="none"
+            stroke={railStroke}
+            strokeWidth="2"
+          />
+          <circle
+            key={media.track_key || "idle"}
+            ref={arcRef}
+            cx="14"
+            cy="14"
+            r={COMPACT_RING_RADIUS}
+            fill="none"
+            stroke={ringColor}
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeDasharray={initialMetrics.circumference}
+            strokeDashoffset={initialMetrics.strokeDashoffset}
+            style={{
+              transition: "none",
+              filter: `drop-shadow(0 0 3px ${ringGlowRgba})`,
+            }}
+          />
+        </svg>
+      )}
+      <div
+        className={`flex items-center justify-center ${
+          showRing ? "scale-[0.83]" : ""
+        }`}
+      >
+        <VinylArtwork
+          size="compact"
+          artworkUrl={media.artwork_data_url}
+          title={hasTrack ? media.title : "GlassIsland"}
+          dominantColor={primaryColor}
+          artGradient={artGradient}
+          isPlaying={isPlaying}
+          isBuffering={false}
+        />
       </div>
     </div>
   );

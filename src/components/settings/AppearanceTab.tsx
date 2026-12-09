@@ -1,39 +1,58 @@
 import {
+  CircleDot,
+  Droplets,
   LayoutPanelTop,
   Monitor,
   Moon,
+  Palette,
   RefreshCw,
   Sparkles,
   Sun,
 } from "lucide-react";
-import { windowSetDockedMode } from "../../ipc";
+import { setGlassMode, windowSetDockedMode } from "../../ipc";
 import { useSettingsStore, useUiStore, type NotchStyle } from "../../store";
-import type { GlassMode } from "../../types";
+import {
+  ACCENT_PRESETS,
+  computeNotchSurfaceAppearance,
+  resolveEffectiveAccentPalette,
+  type AccentPresetId,
+  type RimStyle,
+  type SurfaceStyle,
+} from "../../utils/themeSurfaceLogic";
+import { PrecisionGlassSlider } from "../ui/PrecisionGlassSlider";
 
-const GLASS_MODES: ReadonlyArray<{
-  id: GlassMode;
+const SURFACE_MATERIALS: ReadonlyArray<{
+  id: SurfaceStyle;
   label: string;
   desc: string;
   swatch: string;
+  badge?: string;
 }> = [
   {
-    id: "AUTO",
-    label: "Auto",
-    desc: "Liquid on AC, Eco on Battery",
-    swatch: "linear-gradient(135deg, #8B5CF6 0%, #38BDF8 100%)",
+    id: "pitch_black",
+    label: "Pitch Black",
+    desc: "Solid obsidian + diagonal album-art color wash",
+    swatch: "radial-gradient(circle at 25% 45%, #9F1D2C 0%, #08080A 74%)",
+    badge: "Default",
   },
   {
-    id: "LIQUID",
-    label: "Liquid Glass",
-    desc: "Real-time DXGI refraction",
-    swatch: "linear-gradient(135deg, #38BDF8 0%, #FF3B5C 100%)",
-  },
-  {
-    id: "ECO",
-    label: "Eco Glass",
-    desc: "Smoked CSS glass (< 1% GPU)",
+    id: "frosted",
+    label: "Frosted Glass",
+    desc: "Clean translucent blur (< 1% GPU)",
     swatch: "linear-gradient(135deg, #334155 0%, #0F172A 100%)",
   },
+  {
+    id: "liquid",
+    label: "Liquid Glass",
+    desc: "Real-time WebGL2 optical glass refraction",
+    swatch: "linear-gradient(135deg, #38BDF8 0%, #8B5CF6 55%, #FF3B5C 100%)",
+  },
+];
+
+const RIM_STYLES: ReadonlyArray<{ id: RimStyle; label: string }> = [
+  { id: "none", label: "None" },
+  { id: "subtle", label: "Subtle" },
+  { id: "music_glow", label: "Music Glow" },
 ];
 
 export function AppearanceTab() {
@@ -51,6 +70,13 @@ export function AppearanceTab() {
   const autoHideBottomDock = useUiStore((s) => s.autoHideBottomDock);
   const smartAutoTuck = useUiStore((s) => s.smartAutoTuck);
   const ghostClickThrough = useUiStore((s) => s.ghostClickThrough);
+  const surfaceStyle = useUiStore((s) => s.surfaceStyle);
+  const accentSource = useUiStore((s) => s.accentSource);
+  const accentPreset = useUiStore((s) => s.accentPreset);
+  const musicGlowIntensity = useUiStore((s) => s.musicGlowIntensity);
+  const rimStyle = useUiStore((s) => s.rimStyle);
+  const tintCompactWithMusic = useUiStore((s) => s.tintCompactWithMusic);
+
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const toggleWaveEnabled = useUiStore((s) => s.toggleWaveEnabled);
   const togglePetEnabled = useUiStore((s) => s.togglePetEnabled);
@@ -58,15 +84,48 @@ export function AppearanceTab() {
   const setAutoHideBottomDock = useUiStore((s) => s.setAutoHideBottomDock);
   const setSmartAutoTuck = useUiStore((s) => s.setSmartAutoTuck);
   const setGhostClickThrough = useUiStore((s) => s.setGhostClickThrough);
+  const setSurfaceStyle = useUiStore((s) => s.setSurfaceStyle);
+  const setAccentSource = useUiStore((s) => s.setAccentSource);
+  const setAccentPreset = useUiStore((s) => s.setAccentPreset);
+  const setMusicGlowIntensity = useUiStore((s) => s.setMusicGlowIntensity);
+  const setRimStyle = useUiStore((s) => s.setRimStyle);
+  const setTintCompactWithMusic = useUiStore((s) => s.setTintCompactWithMusic);
 
   const isDocked = notchStyle === "docked";
+  const isPitchBlack = surfaceStyle === "pitch_black";
+
+  const handleSelectSurface = (next: SurfaceStyle) => {
+    setSurfaceStyle(next);
+    const backendGlass = next === "liquid" ? "LIQUID" : "ECO";
+    void setGlassMode(backendGlass).catch(() => {});
+    void saveSetting("glass_mode", backendGlass, "UI");
+  };
 
   const handleSelectNotchStyle = (next: NotchStyle) => {
     setNotchStyle(next);
     void windowSetDockedMode(next === "docked").catch(() => {});
   };
 
-  const glassMode = (settings["glass_mode"] ?? "AUTO").toUpperCase() as GlassMode;
+  const previewPalette = resolveEffectiveAccentPalette(
+    { primary: "#9F1D2C", secondary: "#E11D48" },
+    true,
+    accentSource,
+    accentPreset,
+    isPitchBlack,
+  );
+  const previewSurface = computeNotchSurfaceAppearance(
+    {
+      surfaceStyle,
+      accentSource,
+      accentPreset,
+      musicGlowIntensity,
+      rimStyle,
+      tintCompactWithMusic,
+    },
+    themeMode,
+    previewPalette,
+  );
+
   const topMarginPx = Number.parseInt(settings["top_margin_px"] ?? "8", 10) || 0;
   const clampedMargin = Math.min(32, Math.max(0, topMarginPx));
   const marginPct = (clampedMargin / 32) * 100;
@@ -85,19 +144,127 @@ export function AppearanceTab() {
     <div className="flex flex-col gap-5 pb-8">
       <div>
         <h2 className="text-lg font-semibold tracking-tight text-white">
-          Appearance &amp; Behavior
+          Appearance &amp; Theme Studio
         </h2>
         <p className="mt-0.5 text-xs text-slate-400">
-          Craft your Dynamic Island surface. Every change applies live.
+          Customize your Dynamic Island material, OLED Pitch Black glow, accent
+          colors, and rim lighting live.
         </p>
       </div>
 
-      {/* Glass Effect Mode */}
+      {/* Live Mini Notch Preview Card */}
+      <section className="studio-card overflow-hidden rounded-2xl p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-[11px] font-semibold tracking-wide uppercase text-slate-300">
+            Live Notch Preview
+          </span>
+          <span className="rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-slate-200">
+            {isPitchBlack
+              ? "OLED Pitch Black"
+              : surfaceStyle === "liquid"
+                ? "WebGL2 Liquid Glass"
+                : themeMode === "light"
+                  ? "Frosted Light"
+                  : "Frosted Dark"}
+          </span>
+        </div>
+
+        <div
+          style={{
+            background:
+              "radial-gradient(circle at 22% 35%, rgba(56,189,248,0.22) 0%, transparent 55%), radial-gradient(circle at 78% 65%, rgba(139,92,246,0.24) 0%, transparent 55%), linear-gradient(135deg, #131B2E 0%, #0A0F1C 100%)",
+          }}
+          className={`relative flex h-24 w-full justify-center overflow-hidden rounded-xl border border-white/[0.08] ${
+            isDocked ? "items-start pt-0" : "items-center"
+          }`}
+        >
+          <div
+            style={{
+              backgroundColor: previewSurface.bodyBackground,
+              backdropFilter: previewSurface.backdropFilter,
+              WebkitBackdropFilter: previewSurface.backdropFilter,
+              borderRadius: isDocked ? "0 0 18px 18px" : "20px",
+              border: previewSurface.rimStroke
+                ? `1px solid ${previewSurface.rimStroke}`
+                : "1px solid transparent",
+              borderTop: isDocked ? "none" : undefined,
+              boxShadow: isPitchBlack
+                ? "0 12px 26px -6px rgba(0,0,0,0.8)"
+                : "0 10px 24px -6px rgba(0,0,0,0.45)",
+            }}
+            className="relative flex h-11 w-[264px] items-center justify-between overflow-hidden px-3.5 transition-all duration-300"
+          >
+            {/* Dynamic Music Ambient Blooms */}
+            <div
+              aria-hidden="true"
+              style={{
+                background: `${previewSurface.primaryBloomGradient}, ${previewSurface.secondaryBloomGradient}`,
+                opacity: previewSurface.glowOpacity > 0 ? 1 : 0,
+              }}
+              className="pointer-events-none absolute inset-0 transition-all duration-500"
+            />
+            {previewSurface.bottomAuraLine && (
+              <div
+                aria-hidden="true"
+                style={{ background: previewSurface.bottomAuraLine }}
+                className="pointer-events-none absolute inset-x-4 bottom-0 h-[1.5px]"
+              />
+            )}
+
+            <div className="relative z-10 flex items-center gap-2.5">
+              <div
+                style={{
+                  background: `linear-gradient(135deg, ${previewPalette.primary} 0%, ${previewPalette.secondary} 100%)`,
+                  boxShadow: `0 0 12px ${previewPalette.primary}66`,
+                }}
+                className="flex h-6 w-6 items-center justify-center rounded-full ring-2 ring-black/60"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-black/80" />
+              </div>
+              <div className="flex flex-col leading-tight">
+                <span
+                  className={`text-[11px] font-semibold ${
+                    previewSurface.effectiveIsDark
+                      ? "text-white"
+                      : "text-slate-900"
+                  }`}
+                >
+                  Midnight City
+                </span>
+                <span
+                  className={`text-[9.5px] ${
+                    previewSurface.effectiveIsDark
+                      ? "text-white/65"
+                      : "text-slate-600"
+                  }`}
+                >
+                  M83 · Spotify
+                </span>
+              </div>
+            </div>
+
+            <div className="relative z-10 flex items-end gap-[2.5px]">
+              {[6, 12, 9, 14, 7].map((h, i) => (
+                <span
+                  key={i}
+                  style={{
+                    height: `${h}px`,
+                    background: `linear-gradient(180deg, ${previewPalette.primary} 0%, ${previewPalette.secondary} 100%)`,
+                  }}
+                  className="w-[2.5px] rounded-full"
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Surface Material Selector (Pitch Black / Frosted / Liquid) */}
       <section className="studio-card rounded-2xl p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-violet-300" />
-            <h3 className="text-sm font-medium text-white">Glass Effect Mode</h3>
+            <h3 className="text-sm font-medium text-white">Surface Material</h3>
           </div>
           <span
             className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium ${
@@ -106,35 +273,48 @@ export function AppearanceTab() {
                 : "border-amber-400/25 bg-amber-500/10 text-amber-200"
             }`}
           >
-            {dxgiSupported ? "DXGI Ready" : "Eco Only (Win10 < 19041)"}
+            {dxgiSupported ? "DXGI Ready" : "Win10 Fallback"}
           </span>
         </div>
 
         <div className="mt-3.5 grid grid-cols-3 gap-2.5">
-          {GLASS_MODES.map((mode) => {
-            const active = glassMode === mode.id;
-            const disabled = !dxgiSupported && mode.id !== "ECO";
+          {SURFACE_MATERIALS.map((mat) => {
+            const active = surfaceStyle === mat.id;
+            const disabled = !dxgiSupported && mat.id === "liquid";
             return (
               <button
-                key={mode.id}
+                key={mat.id}
                 type="button"
                 disabled={disabled}
-                onClick={() => void saveSetting("glass_mode", mode.id, "UI")}
+                onClick={() => handleSelectSurface(mat.id)}
                 className={`group flex cursor-pointer flex-col rounded-xl border px-3 py-2.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
                   active
-                    ? "border-violet-300/45 bg-white/[0.08] text-white shadow-[0_0_24px_-8px_rgba(139,92,246,0.55),inset_0_1px_0_rgba(255,255,255,0.16)]"
+                    ? "border-sky-300/50 bg-white/[0.09] text-white shadow-[0_0_24px_-8px_rgba(56,189,248,0.55),inset_0_1px_0_rgba(255,255,255,0.16)]"
                     : "border-white/[0.07] bg-white/[0.02] text-slate-200 hover:border-white/15 hover:bg-white/[0.045]"
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <span
-                    style={{ background: mode.swatch }}
-                    className="h-3 w-3 shrink-0 rounded-full ring-1 ring-white/25"
-                  />
-                  <span className="text-xs font-semibold">{mode.label}</span>
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      style={{ background: mat.swatch }}
+                      className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full ring-1 ring-white/30"
+                    >
+                      {mat.id === "pitch_black" ? (
+                        <CircleDot className="h-2 w-2 text-sky-300" />
+                      ) : mat.id === "liquid" ? (
+                        <Droplets className="h-2 w-2 text-white" />
+                      ) : null}
+                    </span>
+                    <span className="text-xs font-semibold">{mat.label}</span>
+                  </div>
+                  {mat.badge && (
+                    <span className="rounded-full bg-white/10 px-1.5 py-0.2 font-mono text-[8.5px] font-bold text-sky-200">
+                      {mat.badge}
+                    </span>
+                  )}
                 </div>
                 <span className="mt-1 text-[10.5px] leading-snug text-slate-400">
-                  {mode.desc}
+                  {mat.desc}
                 </span>
               </button>
             );
@@ -142,21 +322,172 @@ export function AppearanceTab() {
         </div>
       </section>
 
-      {/* Island Visuals & Theme (v2) */}
+      {/* Color & Dynamic Music Glow Studio */}
       <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div className="p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Palette className="h-4 w-4 text-sky-300" />
+              <div>
+                <h3 className="text-sm font-medium text-white">
+                  Accent Color &amp; Music Glow
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Match album art automatically or pick a calibrated signature
+                  color.
+                </p>
+              </div>
+            </div>
+            <div className="inline-flex rounded-full border border-white/10 bg-black/30 p-0.5">
+              <button
+                type="button"
+                onClick={() => setAccentSource("music")}
+                className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
+                  accentSource === "music"
+                    ? "bg-white/15 text-white shadow-sm"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                From Music
+              </button>
+              <button
+                type="button"
+                onClick={() => setAccentSource("preset")}
+                className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
+                  accentSource === "preset"
+                    ? "bg-white/15 text-white shadow-sm"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                Custom Preset
+              </button>
+            </div>
+          </div>
+
+          {/* 6 Calibrated Preset Swatches */}
+          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+            {ACCENT_PRESETS.map((preset) => {
+              const selected =
+                accentSource === "preset" && accentPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setAccentSource("preset");
+                    setAccentPreset(preset.id as AccentPresetId);
+                  }}
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all ${
+                    selected
+                      ? "border-white/40 bg-white/14 text-white shadow-sm"
+                      : "border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.08]"
+                  }`}
+                >
+                  <span
+                    style={{
+                      background: `linear-gradient(135deg, ${preset.primary} 0%, ${preset.secondary} 100%)`,
+                      boxShadow: selected
+                        ? `0 0 10px ${preset.primary}99`
+                        : undefined,
+                    }}
+                    className="h-3.5 w-3.5 rounded-full ring-1 ring-white/30"
+                  />
+                  <span>{preset.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Music Glow Intensity Slider */}
+        <div className="p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-white">
+                Music Glow Intensity
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Controls the ambient color aura inside Pitch Black and Glass
+                surfaces.
+              </p>
+            </div>
+            <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 font-mono text-xs font-semibold text-sky-200">
+              {musicGlowIntensity}%
+            </span>
+          </div>
+          <div className="mt-3">
+            <PrecisionGlassSlider
+              value={musicGlowIntensity}
+              thumbSizePx={14}
+              trackHeightPx={6}
+              ariaLabel="Music Glow Intensity"
+              fillBackground={`linear-gradient(90deg, ${previewPalette.primary} 0%, ${previewPalette.secondary} 100%)`}
+              onChange={setMusicGlowIntensity}
+            />
+          </div>
+        </div>
+
+        {/* Rim Style Selector */}
         <div className="flex items-center justify-between gap-4 p-4">
           <div>
-            <p className="text-xs font-medium text-white">Island Glass Theme</p>
+            <p className="text-xs font-medium text-white">
+              Notch Border / Rim Style
+            </p>
             <p className="mt-0.5 text-[11px] text-slate-400">
-              Switch between Obsidian Dark and Frosted Light Glass.
+              Choose matte bezel-less, crisp hairline, or music-tinted luminous
+              rim.
+            </p>
+          </div>
+          <div className="inline-flex rounded-full border border-white/10 bg-black/30 p-0.5">
+            {RIM_STYLES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setRimStyle(item.id)}
+                className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
+                  rimStyle === item.id
+                    ? "bg-white/15 text-white shadow-sm"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <ToggleRow
+          title="Tint Compact Bar with Music Color"
+          description="Softly tint compact waveform bars, tucked indicator, and pet eyes with the active track palette."
+          checked={tintCompactWithMusic}
+          onChange={setTintCompactWithMusic}
+        />
+      </section>
+
+      {/* Translucent Glass Theme & Visual Companions */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div
+          className={`flex items-center justify-between gap-4 p-4 transition-opacity ${
+            isPitchBlack ? "opacity-55" : ""
+          }`}
+        >
+          <div>
+            <p className="text-xs font-medium text-white">
+              Translucent Glass Tone
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              {isPitchBlack
+                ? "Pitch Black enforces high-contrast dark typography automatically."
+                : "Switch between Obsidian Dark and Frosted Light Glass."}
             </p>
           </div>
           <div className="inline-flex rounded-full border border-white/10 bg-black/30 p-0.5">
             <button
               type="button"
+              disabled={isPitchBlack}
               onClick={() => setThemeMode("dark")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
-                themeMode === "dark"
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all disabled:cursor-not-allowed ${
+                themeMode === "dark" || isPitchBlack
                   ? "bg-white/15 text-white shadow-sm"
                   : "text-slate-400 hover:text-white"
               }`}
@@ -166,9 +497,10 @@ export function AppearanceTab() {
             </button>
             <button
               type="button"
+              disabled={isPitchBlack}
               onClick={() => setThemeMode("light")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
-                themeMode === "light"
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all disabled:cursor-not-allowed ${
+                themeMode === "light" && !isPitchBlack
                   ? "bg-white/15 text-white shadow-sm"
                   : "text-slate-400 hover:text-white"
               }`}
@@ -229,11 +561,11 @@ export function AppearanceTab() {
               >
                 <path
                   d="M8 0 H88 A6 6 0 0 0 82 6 V10 A8 8 0 0 1 74 18 H22 A8 8 0 0 1 14 10 V6 A6 6 0 0 0 8 0 Z"
-                  fill="#182034"
+                  fill={isPitchBlack ? "#050507" : "#182034"}
                   stroke="rgba(255,255,255,0.18)"
                   strokeWidth="0.9"
                 />
-                <circle cx="25" cy="9" r="3.5" fill="#38BDF8" />
+                <circle cx="25" cy="9" r="3.5" fill={previewPalette.primary} />
                 <rect
                   x="34"
                   y="7.5"
@@ -242,7 +574,7 @@ export function AppearanceTab() {
                   rx="1.5"
                   fill="rgba(255,255,255,0.7)"
                 />
-                <circle cx="71" cy="9" r="2.2" fill="#8B5CF6" />
+                <circle cx="71" cy="9" r="2.2" fill={previewPalette.secondary} />
               </svg>
             </div>
             <div className="flex items-center gap-1.5">
@@ -278,11 +610,11 @@ export function AppearanceTab() {
                   width="68"
                   height="16"
                   rx="8"
-                  fill="#182034"
+                  fill={isPitchBlack ? "#050507" : "#182034"}
                   stroke="rgba(255,255,255,0.22)"
                   strokeWidth="1"
                 />
-                <circle cx="24" cy="11" r="4" fill="#38BDF8" />
+                <circle cx="24" cy="11" r="4" fill={previewPalette.primary} />
                 <rect
                   x="33"
                   y="9.5"
@@ -291,7 +623,7 @@ export function AppearanceTab() {
                   rx="1.5"
                   fill="rgba(255,255,255,0.65)"
                 />
-                <circle cx="71" cy="11" r="2.2" fill="#8B5CF6" />
+                <circle cx="71" cy="11" r="2.2" fill={previewPalette.secondary} />
               </svg>
             </div>
             <span className="text-xs font-semibold">Floating Pill</span>

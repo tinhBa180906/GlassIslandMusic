@@ -9,8 +9,13 @@ import {
   DOCKED_FILLET_RADIUS_PX,
   buildDockedNotchClipPath,
   buildDockedNotchRimPath,
-  computeGlassSurfaceTokens,
 } from "../../utils/notchBehavior";
+import {
+  DEFAULT_APPEARANCE_CONFIG,
+  computeNotchSurfaceAppearance,
+  type AppearanceConfig,
+  type EffectiveAccentPalette,
+} from "../../utils/themeSurfaceLogic";
 
 interface EcoGlassLayerProps {
   dominantColor: string;
@@ -21,8 +26,11 @@ interface EcoGlassLayerProps {
   docked?: boolean;
   showDockedFillets?: boolean;
   isPeek?: boolean;
+  isCompact?: boolean;
   transparentSurface?: boolean;
   themeMode?: "dark" | "light";
+  appearanceConfig?: AppearanceConfig;
+  effectivePalette?: EffectiveAccentPalette;
   children: ReactNode;
 }
 
@@ -43,8 +51,11 @@ export function EcoGlassLayer({
   docked = false,
   showDockedFillets = false,
   isPeek = false,
+  isCompact = false,
   transparentSurface = false,
   themeMode = "dark",
+  appearanceConfig = DEFAULT_APPEARANCE_CONFIG,
+  effectivePalette,
   children,
 }: EcoGlassLayerProps) {
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -136,17 +147,32 @@ export function EcoGlassLayer({
   const radiusStyle = docked
     ? `0px 0px ${borderRadius}px ${borderRadius}px`
     : `${borderRadius}px`;
-  const isLight = themeMode === "light";
-  const themeClass = isLight ? "island-theme-light" : "island-theme-dark";
-  const surfaceTokens = computeGlassSurfaceTokens(
+  const resolvedPalette: EffectiveAccentPalette = effectivePalette ?? {
+    primary: dominantColor,
+    secondary: accentColor,
+    glowRgba: "rgba(56, 189, 248, 0.35)",
+    textAccent: dominantColor,
+    isActiveGlow: true,
+  };
+  const surface = computeNotchSurfaceAppearance(
+    appearanceConfig,
     themeMode,
+    resolvedPalette,
     transparentSurface,
     isPeek,
-    dominantColor,
-    accentColor,
+    isCompact,
   );
+  const isLight = !surface.effectiveIsDark;
+  const isPitchBlack = appearanceConfig.surfaceStyle === "pitch_black";
+  const themeClass = isLight ? "island-theme-light" : "island-theme-dark";
+  const combinedBloom =
+    surface.primaryBloomGradient === "none"
+      ? "none"
+      : surface.secondaryBloomGradient === "none"
+        ? surface.primaryBloomGradient
+        : `${surface.primaryBloomGradient}, ${surface.secondaryBloomGradient}`;
 
-  // Unified zero-seam Docked Notch silhouette (ONE surface, ONE backdrop-filter, ONE rim path)
+  // Unified zero-seam Docked Notch silhouette (ONE surface, ONE clip-path, ONE rim path)
   if (unifiedDockedSilhouette) {
     const f = DOCKED_FILLET_RADIUS_PX;
     const liveW = measuredSize.w > 1 ? measuredSize.w : width;
@@ -154,12 +180,6 @@ export function EcoGlassLayer({
     const totalW = liveW + 2 * f;
     const clipPathStr = buildDockedNotchClipPath(liveW, liveH, borderRadius, f);
     const rimPathStr = buildDockedNotchRimPath(liveW, liveH, borderRadius, f);
-    const backdropFilter = transparentSurface
-      ? undefined
-      : "blur(20px) saturate(150%)";
-    const rimStroke = isLight
-      ? "rgba(15, 23, 42, 0.14)"
-      : "rgba(255, 255, 255, 0.17)";
 
     return (
       <div
@@ -170,7 +190,7 @@ export function EcoGlassLayer({
           isLight ? "text-slate-900" : "text-white"
         }`}
       >
-        {/* Single unified clipped glass surface spanning [-F .. W + F] */}
+        {/* Single unified clipped surface spanning [-F .. W + F] (zero fillet seam!) */}
         <div
           aria-hidden="true"
           style={{
@@ -178,33 +198,38 @@ export function EcoGlassLayer({
             top: 0,
             width: `${totalW}px`,
             height: `${liveH}px`,
-            backgroundColor: surfaceTokens.baseBackground,
-            backdropFilter,
-            WebkitBackdropFilter: backdropFilter,
+            backgroundColor: surface.bodyBackground,
+            backdropFilter: surface.backdropFilter,
+            WebkitBackdropFilter: surface.backdropFilter,
             clipPath: `path('${clipPathStr}')`,
             WebkitClipPath: `path('${clipPathStr}')`,
+            transition: "background-color 320ms ease",
           }}
           className="pointer-events-none absolute z-0"
         >
-          {/* Single continuous Dual-Tone Album Gradient Wash across body + concave ears */}
+          {/* Smooth GPU-composited Dual-Tone Ambient Music Bloom strictly inside clipped shell */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
             style={{
-              background: isLight
-                ? transparentSurface
-                  ? `radial-gradient(115% 95% at 14% 16%, ${dominantColor}34 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}2c 0%, transparent 64%)`
-                  : `radial-gradient(120% 95% at 14% 14%, ${dominantColor}36 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}2a 0%, transparent 62%)`
-                : transparentSurface
-                  ? `radial-gradient(115% 95% at 14% 16%, ${dominantColor}5c 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}4a 0%, transparent 64%)`
-                  : `radial-gradient(120% 95% at 14% 14%, ${dominantColor}62 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}4c 0%, transparent 62%)`,
-              transition: "background 900ms ease-out, opacity 900ms ease-out",
+              background: combinedBloom,
+              opacity: surface.glowOpacity > 0 ? 1 : 0,
+              transition: "background 650ms ease, opacity 650ms ease",
             }}
           />
+
+          {/* Subtle colored bottom aura line when rimStyle === "music_glow" */}
+          {surface.bottomAuraLine && (
+            <div
+              aria-hidden="true"
+              style={{ background: surface.bottomAuraLine }}
+              className="pointer-events-none absolute inset-x-4 bottom-0 h-[1.5px] opacity-90 transition-opacity duration-500"
+            />
+          )}
         </div>
 
-        {/* Continuous 1px outer glass rim strictly along curved contour (zero vertical seams) */}
-        {!transparentSurface && (
+        {/* Continuous 1px outer rim strictly along curved contour (zero vertical seams) */}
+        {!transparentSurface && surface.rimStroke && (
           <svg
             aria-hidden="true"
             width={totalW}
@@ -216,7 +241,7 @@ export function EcoGlassLayer({
             <path
               d={rimPathStr}
               fill="none"
-              stroke={rimStroke}
+              stroke={surface.rimStroke}
               strokeWidth="1"
             />
           </svg>
@@ -238,7 +263,7 @@ export function EcoGlassLayer({
       <div
         style={{
           borderRadius: radiusStyle,
-          backgroundColor: surfaceTokens.baseBackground,
+          backgroundColor: surface.bodyBackground,
           boxShadow: isPeek
             ? isLight
               ? "0 2px 6px rgba(15, 23, 42, 0.18)"
@@ -261,10 +286,9 @@ export function EcoGlassLayer({
             className="pointer-events-none absolute inset-0"
             style={{
               borderRadius: radiusStyle,
-              background: isLight
-                ? `radial-gradient(115% 95% at 14% 16%, ${dominantColor}34 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}2c 0%, transparent 64%)`
-                : `radial-gradient(115% 95% at 14% 16%, ${dominantColor}5c 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}4a 0%, transparent 64%)`,
-              transition: "background 900ms ease-out, opacity 900ms ease-out",
+              background: combinedBloom,
+              opacity: surface.glowOpacity > 0 ? 1 : 0,
+              transition: "background 650ms ease, opacity 650ms ease",
             }}
           />
         )}
@@ -291,20 +315,25 @@ export function EcoGlassLayer({
       onPointerLeave={handlePointerLeave}
       style={{
         borderRadius: radiusStyle,
-        backgroundColor: surfaceTokens.baseBackground,
+        backgroundColor: surface.bodyBackground,
+        backdropFilter: surface.backdropFilter,
+        WebkitBackdropFilter: surface.backdropFilter,
         boxShadow: isPeek
           ? isLight
             ? "0 2px 6px rgba(15, 23, 42, 0.2)"
             : "0 2px 6px rgba(0, 0, 0, 0.40)"
-          : docked
-            ? isLight
-              ? "0 10px 22px -6px rgba(15, 23, 42, 0.20)"
-              : "0 10px 22px -6px rgba(0, 0, 0, 0.42)"
-            : isLight
-              ? "0 10px 22px -6px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92)"
-              : "0 10px 22px -6px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
+          : isPitchBlack
+            ? "0 12px 28px -6px rgba(0, 0, 0, 0.72)"
+            : docked
+              ? isLight
+                ? "0 10px 22px -6px rgba(15, 23, 42, 0.20)"
+                : "0 10px 22px -6px rgba(0, 0, 0, 0.42)"
+              : isLight
+                ? "0 10px 22px -6px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92)"
+                : "0 10px 22px -6px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
+        transition: "background-color 320ms ease",
       }}
-      className={`eco-glass-shell ${themeClass} relative h-full w-full overflow-hidden ${
+      className={`${isPitchBlack ? "" : "eco-glass-shell"} ${themeClass} relative h-full w-full overflow-hidden ${
         isLight ? "text-slate-900" : "text-white"
       }`}
     >
@@ -314,14 +343,13 @@ export function EcoGlassLayer({
           className="pointer-events-none absolute inset-0"
           style={{
             borderRadius: radiusStyle,
-            background: isLight
-              ? `radial-gradient(120% 95% at 14% 14%, ${dominantColor}36 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}2a 0%, transparent 62%)`
-              : `radial-gradient(120% 95% at 14% 14%, ${dominantColor}62 0%, transparent 62%), radial-gradient(95% 90% at 88% 88%, ${accentColor}4c 0%, transparent 62%)`,
-            transition: "background 900ms ease-out, opacity 900ms ease-out",
+            background: combinedBloom,
+            opacity: surface.glowOpacity > 0 ? 1 : 0,
+            transition: "background 650ms ease, opacity 650ms ease",
           }}
         />
       )}
-      {!isPeek && !docked && (
+      {!isPeek && !docked && !isPitchBlack && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-4 top-0 h-[1px]"
@@ -333,21 +361,30 @@ export function EcoGlassLayer({
         />
       )}
 
-      {/* Permanent subtle 1px glass bezel */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          borderRadius: radiusStyle,
-          border: isLight
-            ? "1px solid rgba(15, 23, 42, 0.12)"
-            : "1px solid rgba(255, 255, 255, 0.16)",
-          borderTop: docked ? "none" : undefined,
-        }}
-      />
+      {/* Subtle colored bottom aura line when rimStyle === "music_glow" */}
+      {!isPeek && surface.bottomAuraLine && (
+        <div
+          aria-hidden="true"
+          style={{ background: surface.bottomAuraLine }}
+          className="pointer-events-none absolute inset-x-4 bottom-0 h-[1.5px] opacity-90 transition-opacity duration-500"
+        />
+      )}
 
-      {/* Cursor-tracking Specular Rim Light (FR-B02, 1.5px masked border sheen) */}
-      {!isPeek && (
+      {/* Configurable 1px outer bezel */}
+      {surface.rimStroke && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            borderRadius: radiusStyle,
+            border: `1px solid ${surface.rimStroke}`,
+            borderTop: docked ? "none" : undefined,
+          }}
+        />
+      )}
+
+      {/* Cursor-tracking Specular Rim Light (FR-B02, glass modes only) */}
+      {!isPeek && !isPitchBlack && (
         <div
           aria-hidden="true"
           className="eco-specular-rim pointer-events-none absolute inset-0"

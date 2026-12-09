@@ -54,6 +54,9 @@ export function TopStatusHeader({
   const activeHud = useHudStore((s) => s.activeHud);
   const unreadCount = useHudStore((s) => s.unreadCount);
   const showHeaderBatteryPill = useUiStore((s) => s.showHeaderBatteryPill);
+  const surfaceStyle = useUiStore((s) => s.surfaceStyle);
+  const setSurfaceStyle = useUiStore((s) => s.setSurfaceStyle);
+  const setThemeMode = useUiStore((s) => s.setThemeMode);
   const [battery, setBattery] = useState<BatteryTelemetry | null>(null);
 
   useEffect(() => {
@@ -210,11 +213,20 @@ export function TopStatusHeader({
         </button>
         <button
           type="button"
-          onClick={onToggleThemeMode}
+          onClick={() => {
+            if (surfaceStyle === "pitch_black") {
+              setSurfaceStyle("frosted");
+              setThemeMode("light");
+            } else {
+              onToggleThemeMode();
+            }
+          }}
           title={
-            themeMode === "dark"
-              ? "Switch to Light Glass"
-              : "Switch to Dark Glass"
+            surfaceStyle === "pitch_black"
+              ? "Pitch Black active · Switch to Frosted Light"
+              : themeMode === "dark"
+                ? "Switch to Light Glass"
+                : "Switch to Dark Glass"
           }
           aria-label="Toggle Light or Dark Glass Theme"
           className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/15 hover:text-white active:scale-90"
