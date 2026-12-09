@@ -28,7 +28,12 @@ export function WeatherPanel({
   onInputFocusChange,
 }: WeatherPanelProps) {
   const surfaceStyle = useUiStore((s) => s.surfaceStyle);
-  const isPitchBlack = surfaceStyle === "pitch_black";
+  const themeMode = useUiStore((s) => s.themeMode);
+  const isLight = surfaceStyle !== "pitch_black" && themeMode === "light";
+  const cardSurfaceClass = isLight
+    ? "border border-black/[0.08] bg-white/45"
+    : "border border-white/[0.08] bg-white/[0.045]";
+  const dividerClass = isLight ? "border-black/[0.08]" : "border-white/[0.08]";
   const report = useWeatherStore((s) => s.report);
   const location = useWeatherStore((s) => s.location);
   const loading = useWeatherStore((s) => s.loading);
@@ -76,19 +81,9 @@ export function WeatherPanel({
 
   return (
     <div className="flex h-full gap-3">
-      {/* Left Card: City Picker + Current Conditions (Cobalt Night gradient on Pitch Black) */}
+      {/* Left Card: City Picker + Current Conditions (Unified Notch Surface) */}
       <div
-        style={
-          isPitchBlack
-            ? {
-                background:
-                  "linear-gradient(155deg, #13244A 0%, #0D1322 100%)",
-              }
-            : undefined
-        }
-        className={`relative flex w-[44%] flex-col justify-between rounded-xl border border-white/10 p-2.5 ${
-          isPitchBlack ? "" : "bg-white/[0.04]"
-        }`}
+        className={`relative flex w-[44%] flex-col justify-between rounded-xl p-2.5 ${cardSurfaceClass}`}
       >
         <div className="flex items-center justify-between gap-1">
           <button
@@ -198,7 +193,9 @@ export function WeatherPanel({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 pt-1.5 text-[9.5px] text-white/75">
+            <div
+              className={`grid grid-cols-2 gap-1.5 border-t pt-1.5 text-[9.5px] text-white/75 ${dividerClass}`}
+            >
               <div className="flex items-center gap-1">
                 <Wind className="h-3 w-3 text-white/55" />
                 <span className="tabular-nums">
@@ -231,13 +228,17 @@ export function WeatherPanel({
       {/* Right Column: Hourly Strip (Next 8h) + 7-Day Range Forecast */}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 overflow-hidden">
         {/* Hourly Strip */}
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div
+          className={`flex gap-1.5 overflow-x-auto rounded-xl p-1.5 ${cardSurfaceClass}`}
+        >
           {(report?.hourly.slice(0, 8) ?? []).map((pt, idx) => {
             const vis = wmoCodeToVisual(pt.weather_code);
             return (
               <div
                 key={`${pt.time}-${idx}`}
-                className="flex w-[34px] shrink-0 flex-col items-center rounded-lg border border-white/8 bg-white/[0.04] py-1 text-[9px]"
+                className={`flex w-[34px] shrink-0 flex-col items-center rounded-lg py-1 text-[9px] ${
+                  isLight ? "bg-black/[0.04]" : "bg-white/[0.04]"
+                }`}
               >
                 <span className="font-mono text-white/60">
                   {idx === 0 ? "Now" : pt.time.slice(0, 2)}
@@ -254,7 +255,9 @@ export function WeatherPanel({
         </div>
 
         {/* 7-Day Forecast with Visual Range Bars */}
-        <div className="flex-1 overflow-y-auto pr-1">
+        <div
+          className={`flex-1 overflow-y-auto rounded-xl px-2.5 py-1.5 ${cardSurfaceClass}`}
+        >
           <ul className="flex flex-col gap-1">
             {(report?.daily ?? []).map((day, idx) => {
               const vis = wmoCodeToVisual(day.weather_code);
