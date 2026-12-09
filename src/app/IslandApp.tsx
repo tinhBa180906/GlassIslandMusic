@@ -172,7 +172,7 @@ export function IslandApp() {
 
   return (
     <div
-      className={`flex h-[360px] w-[600px] items-start justify-center overflow-hidden bg-transparent select-none ${
+      className={`pointer-events-none flex h-[360px] w-[600px] items-start justify-center overflow-hidden bg-transparent select-none ${
         notchStyle === "docked" ? "pt-0" : "pt-[6px]"
       }`}
     >

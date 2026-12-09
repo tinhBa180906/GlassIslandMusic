@@ -12,9 +12,12 @@ import {
   windowSetDockedMode,
 } from "../../ipc";
 import {
+  initDownloadStoreListener,
+  useDownloadStore,
   useHudStore,
   useMediaStore,
   useProductivityStore,
+  useRecorderStore,
   useShelfStore,
   useUiStore,
   useWeatherStore,
@@ -127,6 +130,16 @@ export function DynamicIsland() {
   const hydrateWeather = useWeatherStore((s) => s.hydrateWeather);
   const stagedFilesCount = useShelfStore((s) => s.files.length);
   const isDragHovering = useShelfStore((s) => s.isDragHovering);
+  const recordingStatus = useRecorderStore((s) => s.status);
+  const recordingKind = useRecorderStore((s) => s.kind);
+  const recordingElapsedMs = useRecorderStore((s) => s.elapsedMs);
+  const stopRecording = useRecorderStore((s) => s.stopRecording);
+  const activeDownloads = useDownloadStore((s) => s.active);
+  const primaryActiveDownload = activeDownloads[0] ?? null;
+
+  useEffect(() => {
+    initDownloadStoreListener();
+  }, []);
 
   const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
@@ -245,7 +258,15 @@ export function DynamicIsland() {
       (islandState === "COMPACT" || islandState === "EXPANDED"),
   });
 
-  const hasActiveToast = Boolean(splitActivity || systemNotice || activeHud);
+  const isRecordingActive =
+    recordingStatus === "recording" || recordingStatus === "paused";
+  const hasActiveToast = Boolean(
+    splitActivity ||
+      systemNotice ||
+      activeHud ||
+      isRecordingActive ||
+      primaryActiveDownload,
+  );
   const notchBehavior = useNotchBehavior({
     notchStyle,
     smartAutoTuck,
@@ -292,7 +313,19 @@ export function DynamicIsland() {
                 height: isDocked ? 34 : 38,
                 borderRadius: compactRadius,
               }
-            : isPetIdleMode
+            : islandState === "COMPACT" && isRecordingActive
+              ? {
+                  width: 232,
+                  height: compactHeight,
+                  borderRadius: compactRadius,
+                }
+              : islandState === "COMPACT" && primaryActiveDownload
+                ? {
+                    width: 288,
+                    height: compactHeight,
+                    borderRadius: compactRadius,
+                  }
+                : isPetIdleMode
               ? { width: 172, height: compactHeight, borderRadius: compactRadius }
               : showingCompactLyricTicker
               ? {
@@ -404,18 +437,25 @@ export function DynamicIsland() {
     return () => observer.disconnect();
   }, [
     islandState,
+    dims.width,
+    dims.height,
     isTucked,
     isPetIdleMode,
     isDockDrawerOpen,
     notchStyle,
     showingCompactLyricTicker,
     hasActiveToast,
+    activeHud,
+    isRecordingActive,
+    primaryActiveDownload,
     syncPillGeometry,
     scheduleBoundsSync,
   ]);
 
-  // Collapse back to COMPACT if the Island loses window focus while expanded/extended and not hovered
-  // (suspended completely while eyedropperActive === true so Pick Color stays rock-solid open!)
+  // Collapse back to COMPACT whenever the Island loses window focus while expanded/extended
+  // (suspended completely while eyedropperActive === true so Pick Color stays rock-solid open!).
+  // Intentionally does NOT gate on `!isHovered`, because fast pointer exits into WS_EX_TRANSPARENT
+  // margins can cause WebView2 to skip DOM `pointerleave`, leaving `isHovered` stale.
   useEffect(() => {
     if (
       eyedropperActive ||
@@ -424,14 +464,16 @@ export function DynamicIsland() {
       return;
     }
     const handleWindowBlur = () => {
-      if (!isHovered && !useUiStore.getState().eyedropperActive) {
+      if (!useUiStore.getState().eyedropperActive) {
+        setIsHovered(false);
+        pointerRef.current.active = false;
         setSearchFocused(false);
         setIslandState("COMPACT");
       }
     };
     window.addEventListener("blur", handleWindowBlur);
     return () => window.removeEventListener("blur", handleWindowBlur);
-  }, [eyedropperActive, islandState, isHovered, setIslandState, setSearchFocused]);
+  }, [eyedropperActive, islandState, setIslandState, setSearchFocused]);
 
   const clearCollapseTimer = useCallback(() => {
     if (collapseTimerRef.current !== null) {
@@ -673,7 +715,7 @@ export function DynamicIsland() {
           islandState === "PEEK"
             ? "relative z-10 flex h-[16px] w-[112px] items-start justify-center pt-[2px]"
             : "relative z-10 inline-flex items-start justify-center"
-        } ${isGhostDodge ? "pointer-events-none" : ""}`}
+        } ${isGhostDodge ? "pointer-events-none" : "pointer-events-auto"}`}
       >
         <motion.div
           ref={pillRef}
@@ -742,6 +784,10 @@ export function DynamicIsland() {
                   syncedLyricsEnabled ? liveLyrics.activeLineDurationMs : null
                 }
                 liveTimerBadge={compactTimerBadge}
+                recordingStatus={recordingStatus}
+                recordingKind={recordingKind}
+                recordingElapsedMs={recordingElapsedMs}
+                activeDownload={primaryActiveDownload}
                 systemNotice={systemNotice}
                 activeHud={activeHud}
                 bandsRef={fftBandsRef}
@@ -749,6 +795,13 @@ export function DynamicIsland() {
                 onExpand={() => {
                   clearHoverIntentTimer();
                   setIslandState("EXPANDED");
+                }}
+                onStopRecording={() => {
+                  void stopRecording();
+                }}
+                onOpenCaptureStudio={() => {
+                  clearHoverIntentTimer();
+                  openPanel("CAPTURE");
                 }}
                 onOpenTimer={() => {
                   if (compactTimerBadge) {

@@ -1,7 +1,18 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { ArrowDown, Mic, Square, Video } from "lucide-react";
 import type { PetTelemetryState } from "../../hooks/usePetTelemetry";
-import type { SystemMediaState } from "../../ipc";
-import type { ActiveNotchHud, ThemeMode } from "../../store";
+import type { DownloadItem, SystemMediaState } from "../../ipc";
+import type {
+  ActiveNotchHud,
+  RecordingKind,
+  RecordingStatus,
+  ThemeMode,
+} from "../../store";
+import {
+  formatDownloadSpeed,
+  formatFileSize,
+  formatRecordingDuration,
+} from "../../utils/captureShelfLogic";
 import {
   computeVinylProgressRingMetrics,
   getSourceAccentColor,
@@ -38,11 +49,17 @@ interface CompactViewProps {
   liveLyricLine: string | null;
   liveLyricDurationMs?: number | null;
   liveTimerBadge?: CompactLiveTimerBadge | null;
+  recordingStatus?: RecordingStatus;
+  recordingKind?: RecordingKind | null;
+  recordingElapsedMs?: number;
+  activeDownload?: DownloadItem | null;
   systemNotice: string | null;
   activeHud?: ActiveNotchHud | null;
   bandsRef: RefObject<Float32Array>;
   hasLiveSignalRef: RefObject<boolean>;
   onExpand: () => void;
+  onStopRecording?: () => void;
+  onOpenCaptureStudio?: () => void;
   onOpenTimer?: () => void;
   onOpenNotifications?: () => void;
 }
@@ -72,11 +89,17 @@ export function CompactView({
   liveLyricLine,
   liveLyricDurationMs = null,
   liveTimerBadge = null,
+  recordingStatus = "idle",
+  recordingKind = null,
+  recordingElapsedMs = 0,
+  activeDownload = null,
   systemNotice,
   activeHud = null,
   bandsRef,
   hasLiveSignalRef,
   onExpand,
+  onStopRecording,
+  onOpenCaptureStudio,
   onOpenTimer,
   onOpenNotifications,
 }: CompactViewProps) {
@@ -120,6 +143,82 @@ export function CompactView({
         onExpand={onExpand}
         onOpenNotifications={onOpenNotifications}
       />
+    );
+  }
+
+  // Live Screen / Voice Recording Indicator with 1-click Stop button
+  if (recordingStatus === "recording" || recordingStatus === "paused") {
+    const isPaused = recordingStatus === "paused";
+    return (
+      <div
+        onClick={() => (onOpenCaptureStudio ? onOpenCaptureStudio() : onExpand())}
+        className="flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
+      >
+        <div className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className={`h-2 w-2 shrink-0 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)] ${
+              isPaused ? "opacity-55" : "animate-pulse"
+            }`}
+          />
+          {recordingKind === "audio" ? (
+            <Mic className="h-3 w-3 shrink-0 text-rose-300" />
+          ) : (
+            <Video className="h-3 w-3 shrink-0 text-rose-300" />
+          )}
+          <span className="font-mono text-[10.5px] font-bold tracking-wide text-rose-200">
+            {isPaused ? "PAUSED" : "REC"}
+          </span>
+          <span className="font-mono text-[11px] font-semibold tabular-nums text-white">
+            {formatRecordingDuration(recordingElapsedMs)}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onStopRecording?.();
+          }}
+          aria-label="Stop Recording"
+          className="inline-flex h-5 cursor-pointer items-center gap-1 rounded-full bg-rose-500/85 px-2 text-[9.5px] font-semibold text-white transition-colors hover:bg-rose-500 active:scale-95"
+        >
+          <Square className="h-2.5 w-2.5 fill-current" />
+          <span>Stop</span>
+        </button>
+      </div>
+    );
+  }
+
+  // Live Download Progress Pill with animated bottom shimmer bar
+  if (activeDownload) {
+    return (
+      <div
+        onClick={() => (onOpenCaptureStudio ? onOpenCaptureStudio() : onExpand())}
+        className="relative flex h-full w-full cursor-pointer items-center justify-between gap-2 overflow-hidden px-3"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <ArrowDown className="h-3 w-3 shrink-0 animate-bounce text-cyan-300" />
+          <span className="truncate text-[10.5px] font-semibold text-white">
+            {activeDownload.file_name}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5 font-mono text-[9.5px] tabular-nums">
+          <span className="text-white/75">
+            {formatFileSize(activeDownload.current_bytes)}
+          </span>
+          {activeDownload.speed_bps > 0 && (
+            <span className="text-emerald-300">
+              {formatDownloadSpeed(activeDownload.speed_bps)}
+            </span>
+          )}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] overflow-hidden rounded-full bg-white/10"
+        >
+          <div className="h-full w-1/2 animate-pulse rounded-full bg-gradient-to-r from-cyan-400 via-emerald-400 to-cyan-300" />
+        </div>
+      </div>
     );
   }
 

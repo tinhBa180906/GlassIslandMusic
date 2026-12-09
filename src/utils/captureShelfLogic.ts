@@ -153,3 +153,35 @@ export function mergeUniqueShelfFiles(
   }
   return out;
 }
+
+/**
+ * Formats recording elapsed duration as `MM:SS` (or `H:MM:SS` for >= 1 hour).
+ */
+export function formatRecordingDuration(elapsedMs: number): string {
+  const totalSec = Math.max(
+    0,
+    Math.floor(Number.isFinite(elapsedMs) ? elapsedMs / 1000 : 0),
+  );
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const mm = String(mins).padStart(2, "0");
+  const ss = String(secs).padStart(2, "0");
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+/**
+ * Formats download transfer speed in bytes/sec (`KB/s` or `MB/s`).
+ */
+export function formatDownloadSpeed(bytesPerSec: number): string {
+  const safe = Number.isFinite(bytesPerSec) && bytesPerSec > 0 ? bytesPerSec : 0;
+  if (safe < 1024) {
+    return `${Math.round(safe)} B/s`;
+  }
+  const kb = safe / 1024;
+  if (kb < 1024) {
+    return `${kb < 100 ? kb.toFixed(1) : Math.round(kb)} KB/s`;
+  }
+  const mb = kb / 1024;
+  return `${mb.toFixed(1)} MB/s`;
+}

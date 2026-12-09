@@ -42,6 +42,92 @@ export function captureOcrClipboard(): Promise<string> {
   return invokeCommand<string>("capture_ocr_clipboard");
 }
 
+export interface RegionCaptureResult {
+  file_path: string;
+  width: number;
+  height: number;
+  data_url_preview: string;
+}
+
+export interface RegionOcrResult {
+  text: string;
+  file_path: string;
+  line_count: number;
+}
+
+export function captureRegionScreenshot(): Promise<RegionCaptureResult | null> {
+  return invokeCommand<RegionCaptureResult | null>("capture_region_screenshot");
+}
+
+export function captureRegionOcr(): Promise<RegionOcrResult | null> {
+  return invokeCommand<RegionOcrResult | null>("capture_region_ocr");
+}
+
+export interface RecordingSessionInfo {
+  session_id: string;
+  file_path: string;
+}
+
+export interface RecordingFinishResult {
+  file_path: string;
+  bytes_written: number;
+}
+
+export function recordingStartFile(
+  kind: "video" | "audio",
+  extension: "webm" | "wav",
+): Promise<RecordingSessionInfo> {
+  return invokeCommand<
+    RecordingSessionInfo,
+    { kind: string; extension: string }
+  >("recording_start_file", { kind, extension });
+}
+
+export function recordingAppendChunk(
+  sessionId: string,
+  chunk: number[],
+): Promise<number> {
+  return invokeCommand<number, { session_id: string; chunk: number[] }>(
+    "recording_append_chunk",
+    { session_id: sessionId, chunk },
+  );
+}
+
+export function recordingFinishFile(
+  sessionId: string,
+  discard = false,
+): Promise<RecordingFinishResult> {
+  return invokeCommand<
+    RecordingFinishResult,
+    { session_id: string; discard: boolean }
+  >("recording_finish_file", { session_id: sessionId, discard });
+}
+
+export function systemOpenPathInExplorer(path: string): Promise<void> {
+  return invokeCommand<void, { path: string }>("system_open_path_in_explorer", {
+    path,
+  });
+}
+
+export interface DownloadItem {
+  id: string;
+  file_name: string;
+  file_path: string;
+  current_bytes: number;
+  speed_bps: number;
+  started_at_ms: number;
+  state: "downloading" | "completed";
+}
+
+export interface DownloadsSnapshot {
+  active: DownloadItem[];
+  recent_completed: DownloadItem[];
+}
+
+export function downloadsGetState(): Promise<DownloadsSnapshot> {
+  return invokeCommand<DownloadsSnapshot>("downloads_get_state");
+}
+
 // File Shelf
 export function shelfInspectFiles(paths: string[]): Promise<ShelfFileItem[]> {
   return invokeCommand<ShelfFileItem[], { paths: string[] }>(

@@ -3,6 +3,7 @@ import {
   Battery,
   BellRing,
   Camera,
+  CheckCircle2,
   ClipboardCheck,
   FolderInput,
   Hash,
@@ -410,6 +411,27 @@ export function ActionNotchHud({
     );
   }
 
+  if (hud.kind === "download_done") {
+    return (
+      <div
+        onClick={onExpand}
+        className="track-meta-enter flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
+      >
+        <div className="flex shrink-0 items-center gap-1.5">
+          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+          <span className="text-[11px] font-semibold text-white">
+            {hud.title || "Download Complete"}
+          </span>
+        </div>
+        {hud.detail && (
+          <span className="min-w-0 truncate rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-200">
+            {hud.detail}
+          </span>
+        )}
+      </div>
+    );
+  }
+
   if (hud.kind === "capture") {
     return (
       <div
@@ -417,8 +439,8 @@ export function ActionNotchHud({
         className="track-meta-enter flex h-full w-full cursor-pointer items-center justify-center gap-2 px-3"
       >
         <Camera className="h-3.5 w-3.5 text-sky-300" />
-        <span className="text-[11px] font-semibold text-white">
-          {hud.title}
+        <span className="truncate text-[11px] font-semibold text-white">
+          {hud.detail ? hud.detail : hud.title}
         </span>
       </div>
     );

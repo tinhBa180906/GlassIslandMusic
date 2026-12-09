@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   classifyFileExtension,
+  formatDownloadSpeed,
   formatFileSize,
+  formatRecordingDuration,
   mergeUniqueShelfFiles,
   rgbToHex,
   rgbToHsl,
@@ -43,4 +45,16 @@ test("mergeUniqueShelfFiles deduplicates case-insensitively and prepends new fil
   assert.equal(merged.length, 2);
   assert.equal(merged[0]?.name, "A.png");
   assert.equal(merged[1]?.name, "B.pdf");
+});
+
+test("formatRecordingDuration and formatDownloadSpeed format timers and rates cleanly", () => {
+  assert.equal(formatRecordingDuration(0), "00:00");
+  assert.equal(formatRecordingDuration(42_900), "00:42");
+  assert.equal(formatRecordingDuration(3_665_000), "1:01:05");
+  assert.equal(formatRecordingDuration(-500), "00:00");
+
+  assert.equal(formatDownloadSpeed(0), "0 B/s");
+  assert.equal(formatDownloadSpeed(512), "512 B/s");
+  assert.equal(formatDownloadSpeed(50 * 1024), "50.0 KB/s");
+  assert.equal(formatDownloadSpeed(6.4 * 1024 * 1024), "6.4 MB/s");
 });
