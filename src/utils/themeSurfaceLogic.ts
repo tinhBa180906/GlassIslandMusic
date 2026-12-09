@@ -17,6 +17,7 @@ export type AccentPresetId =
 export type RimStyle = "none" | "subtle" | "music_glow";
 
 export const PITCH_BLACK_HEX = "#050507";
+export const LIGHT_PORCELAIN_HEX = "#F6F8FC";
 export const DEFAULT_GLOW_INTENSITY = 75;
 
 export interface AppearanceConfig {
@@ -243,26 +244,40 @@ export function computeNotchSurfaceAppearance(
   isCompact = false,
 ): NotchSurfaceAppearance {
   const isPitchBlack = config.surfaceStyle === "pitch_black";
-  const effectiveIsDark = isPitchBlack ? true : themeMode === "dark";
-  const bypassWebGl = config.surfaceStyle !== "liquid";
+  const effectiveIsDark = themeMode === "dark";
+  const isLight = !effectiveIsDark;
+  const bypassWebGl = isPitchBlack || config.surfaceStyle !== "liquid";
   const intensity = clampGlowIntensity(config.musicGlowIntensity) / 100;
 
-  // On Pitch Black, stay pure uniform #050507 when idle or in Compact bar
   const hasActiveColor = palette.isActiveGlow || config.accentSource === "preset";
-  const effectiveGlowFactor = isPitchBlack
-    ? hasActiveColor && !isCompact
-      ? intensity
-      : 0
-    : hasActiveColor
-      ? intensity
-      : intensity * 0.14;
+  const effectiveGlowFactor =
+    isPitchBlack || isLight
+      ? hasActiveColor && !isCompact
+        ? intensity
+        : 0
+      : hasActiveColor
+        ? intensity
+        : intensity * 0.14;
 
-  // Pitch Black: pure solid #050507 top 50% -> smooth vertical music-color gradient bottom 50%
-  // Translucent Glass: soft radial wash
+  // Light Mode: Luminous Porcelain (#F6F8FC) top 50% -> delicate pastel bottom-50% music wash
+  // Dark Pitch Black: Solid #050507 top 50% -> smooth vertical music-color gradient bottom 50%
+  // Dark Translucent Glass: soft radial wash
   let primaryBloomGradient: string;
   let secondaryBloomGradient: string;
 
-  if (isPitchBlack) {
+  if (isLight) {
+    if (effectiveGlowFactor > 0.001) {
+      const bottomAlpha = Number((0.28 * effectiveGlowFactor).toFixed(3));
+      const midAlpha = Number((bottomAlpha * 0.48).toFixed(3));
+      const topStop = isPitchBlack
+        ? LIGHT_PORCELAIN_HEX
+        : "rgba(246, 248, 252, 0)";
+      primaryBloomGradient = `linear-gradient(180deg, ${topStop} 0%, ${topStop} 50%, ${rgbaFromHex(palette.primary, midAlpha)} 76%, ${rgbaFromHex(palette.primary, bottomAlpha)} 100%)`;
+    } else {
+      primaryBloomGradient = "none";
+    }
+    secondaryBloomGradient = "none";
+  } else if (isPitchBlack) {
     if (effectiveGlowFactor > 0.001) {
       const bottomAlpha = Number((0.62 * effectiveGlowFactor).toFixed(3));
       const midAlpha = Number((bottomAlpha * 0.42).toFixed(3));
@@ -272,12 +287,8 @@ export function computeNotchSurfaceAppearance(
     }
     secondaryBloomGradient = "none";
   } else {
-    const washAlpha = effectiveIsDark
-      ? Number((0.38 * effectiveGlowFactor).toFixed(3))
-      : Number((0.22 * effectiveGlowFactor).toFixed(3));
-    const washSecondaryAlpha = effectiveIsDark
-      ? Number((0.24 * effectiveGlowFactor).toFixed(3))
-      : Number((0.14 * effectiveGlowFactor).toFixed(3));
+    const washAlpha = Number((0.38 * effectiveGlowFactor).toFixed(3));
+    const washSecondaryAlpha = Number((0.24 * effectiveGlowFactor).toFixed(3));
     primaryBloomGradient = `radial-gradient(115% 110% at 14% 24%, ${rgbaFromHex(palette.primary, washAlpha)} 0%, transparent 66%)`;
     secondaryBloomGradient = `radial-gradient(85% 90% at 88% 84%, ${rgbaFromHex(palette.secondary, washSecondaryAlpha)} 0%, transparent 64%)`;
   }
@@ -288,17 +299,44 @@ export function computeNotchSurfaceAppearance(
   if (config.rimStyle === "subtle") {
     rimStroke = effectiveIsDark
       ? "rgba(255, 255, 255, 0.09)"
-      : "rgba(15, 23, 42, 0.14)";
+      : "rgba(15, 23, 42, 0.11)";
   } else if (config.rimStyle === "music_glow") {
     if (effectiveGlowFactor > 0.01) {
-      const rimAlpha = Math.min(0.48, 0.24 + 0.18 * effectiveGlowFactor);
+      const rimAlpha = effectiveIsDark
+        ? Math.min(0.48, 0.24 + 0.18 * effectiveGlowFactor)
+        : Math.min(0.38, 0.18 + 0.16 * effectiveGlowFactor);
       rimStroke = rgbaFromHex(palette.primary, rimAlpha);
-      bottomAuraLine = `linear-gradient(90deg, transparent 8%, ${rgbaFromHex(palette.primary, 0.52 * effectiveGlowFactor)} 36%, ${rgbaFromHex(palette.secondary, 0.45 * effectiveGlowFactor)} 64%, transparent 92%)`;
+      bottomAuraLine = `linear-gradient(90deg, transparent 8%, ${rgbaFromHex(palette.primary, (effectiveIsDark ? 0.52 : 0.36) * effectiveGlowFactor)} 36%, ${rgbaFromHex(palette.secondary, (effectiveIsDark ? 0.45 : 0.30) * effectiveGlowFactor)} 64%, transparent 92%)`;
     } else {
       rimStroke = effectiveIsDark
         ? "rgba(255, 255, 255, 0.09)"
-        : "rgba(15, 23, 42, 0.12)";
+        : "rgba(15, 23, 42, 0.11)";
     }
+  }
+
+  if (isLight) {
+    const lightBase =
+      isPitchBlack || isPeek
+        ? LIGHT_PORCELAIN_HEX
+        : transparentSurface
+          ? "rgba(246, 248, 252, 0.28)"
+          : "rgba(246, 248, 252, 0.92)";
+    return {
+      effectiveIsDark: false,
+      bypassWebGl,
+      bodyBackground: lightBase,
+      filletFill: lightBase,
+      backdropFilter:
+        isPitchBlack || transparentSurface
+          ? undefined
+          : "blur(20px) saturate(150%)",
+      primaryBloomGradient,
+      secondaryBloomGradient,
+      glowOpacity: effectiveGlowFactor,
+      rimStroke,
+      bottomAuraLine,
+      cardSurfaceClass: "bg-slate-900/[0.045] border-slate-900/[0.09]",
+    };
   }
 
   if (isPitchBlack) {
@@ -336,9 +374,7 @@ export function computeNotchSurfaceAppearance(
     glowOpacity: effectiveGlowFactor,
     rimStroke,
     bottomAuraLine,
-    cardSurfaceClass: effectiveIsDark
-      ? "bg-white/[0.045] border-white/[0.08]"
-      : "bg-black/[0.045] border-black/[0.08]",
+    cardSurfaceClass: "bg-white/[0.045] border-white/[0.08]",
   };
 }
 

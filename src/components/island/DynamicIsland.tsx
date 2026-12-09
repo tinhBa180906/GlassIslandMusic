@@ -252,8 +252,7 @@ export function DynamicIsland() {
     tintCompactWithMusic || accentSource === "preset"
       ? palette.secondary
       : "#CBD5E1";
-  const effectiveThemeMode =
-    surfaceStyle === "pitch_black" ? "dark" : themeMode;
+  const effectiveThemeMode = themeMode;
   const appearanceConfig: AppearanceConfig = {
     surfaceStyle,
     accentSource,

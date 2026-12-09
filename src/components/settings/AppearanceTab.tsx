@@ -175,12 +175,16 @@ export function AppearanceTab() {
             Live Notch Preview
           </span>
           <span className="rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-slate-200">
-            {isPitchBlack
-              ? "OLED Pitch Black"
-              : surfaceStyle === "liquid"
-                ? "WebGL2 Liquid Glass"
-                : themeMode === "light"
-                  ? "Frosted Light"
+            {themeMode === "light"
+              ? isPitchBlack
+                ? "Porcelain Light"
+                : surfaceStyle === "liquid"
+                  ? "Liquid Light"
+                  : "Frosted Light"
+              : isPitchBlack
+                ? "OLED Pitch Black"
+                : surfaceStyle === "liquid"
+                  ? "WebGL2 Liquid Glass"
                   : "Frosted Dark"}
           </span>
         </div>
@@ -214,7 +218,10 @@ export function AppearanceTab() {
             <div
               aria-hidden="true"
               style={{
-                background: `${previewSurface.primaryBloomGradient}, ${previewSurface.secondaryBloomGradient}`,
+                background:
+                  previewSurface.secondaryBloomGradient === "none"
+                    ? previewSurface.primaryBloomGradient
+                    : `${previewSurface.primaryBloomGradient}, ${previewSurface.secondaryBloomGradient}`,
                 opacity: previewSurface.glowOpacity > 0 ? 1 : 0,
               }}
               className="pointer-events-none absolute inset-0 transition-all duration-500"
@@ -480,30 +487,22 @@ export function AppearanceTab() {
         />
       </section>
 
-      {/* Translucent Glass Theme & Visual Companions */}
+      {/* Theme Tone & Visual Companions */}
       <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
-        <div
-          className={`flex items-center justify-between gap-4 p-4 transition-opacity ${
-            isPitchBlack ? "opacity-55" : ""
-          }`}
-        >
+        <div className="flex items-center justify-between gap-4 p-4">
           <div>
-            <p className="text-xs font-medium text-white">
-              Translucent Glass Tone
-            </p>
+            <p className="text-xs font-medium text-white">Theme Tone</p>
             <p className="mt-0.5 text-[11px] text-slate-400">
-              {isPitchBlack
-                ? "Pitch Black enforces high-contrast dark typography automatically."
-                : "Switch between Obsidian Dark and Frosted Light Glass."}
+              Switch between Obsidian Dark and Luminous Porcelain Light across
+              any surface style.
             </p>
           </div>
           <div className="inline-flex rounded-full border border-white/10 bg-black/30 p-0.5">
             <button
               type="button"
-              disabled={isPitchBlack}
               onClick={() => setThemeMode("dark")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all disabled:cursor-not-allowed ${
-                themeMode === "dark" || isPitchBlack
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
+                themeMode === "dark"
                   ? "bg-white/15 text-white shadow-sm"
                   : "text-slate-400 hover:text-white"
               }`}
@@ -513,16 +512,15 @@ export function AppearanceTab() {
             </button>
             <button
               type="button"
-              disabled={isPitchBlack}
               onClick={() => setThemeMode("light")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all disabled:cursor-not-allowed ${
-                themeMode === "light" && !isPitchBlack
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
+                themeMode === "light"
                   ? "bg-white/15 text-white shadow-sm"
                   : "text-slate-400 hover:text-white"
               }`}
             >
               <Sun className="h-3 w-3" />
-              Frosted Light
+              Porcelain Light
             </button>
           </div>
         </div>

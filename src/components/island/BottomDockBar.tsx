@@ -139,7 +139,7 @@ export function BottomDockBar({
       }}
       className={`relative z-20 flex w-full shrink-0 flex-col items-center justify-center ${
         isOpen
-          ? isPitchBlack
+          ? isLight || isPitchBlack
             ? "overflow-visible bg-transparent px-2.5"
             : "overflow-visible border-t border-white/[0.07] bg-white/[0.025] px-2.5"
           : "overflow-hidden bg-transparent pt-0.5 pb-1.5"
@@ -150,14 +150,16 @@ export function BottomDockBar({
         <span
           aria-hidden="true"
           style={{
-            backgroundColor: isPitchBlack
-              ? "rgba(255, 255, 255, 0.45)"
-              : isLight
-                ? "rgba(15, 23, 42, 0.28)"
+            backgroundColor: isLight
+              ? "rgba(15, 23, 42, 0.30)"
+              : isPitchBlack
+                ? "rgba(255, 255, 255, 0.45)"
                 : "rgba(255, 255, 255, 0.36)",
-            boxShadow: isPitchBlack
-              ? `0 0 8px ${primaryColor}88`
-              : `0 0 8px ${primaryColor}40`,
+            boxShadow: isLight
+              ? undefined
+              : isPitchBlack
+                ? `0 0 8px ${primaryColor}88`
+                : `0 0 8px ${primaryColor}40`,
             opacity: isOpen ? 0 : 1,
             transition: "opacity 150ms ease",
           }}
@@ -181,9 +183,11 @@ export function BottomDockBar({
       >
         <div
           className={`flex items-center justify-center gap-1 ${
-            isPitchBlack
-              ? "rounded-full border border-white/[0.10] bg-black/25 px-1.5 py-0.5"
-              : ""
+            isLight
+              ? "rounded-full border border-slate-900/[0.10] bg-slate-900/[0.06] px-1.5 py-0.5"
+              : isPitchBlack
+                ? "rounded-full border border-white/[0.10] bg-black/25 px-1.5 py-0.5"
+                : ""
           }`}
         >
         {visibleTabs.map((tab) => {
@@ -210,17 +214,21 @@ export function BottomDockBar({
               }}
               className={`relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-90 ${
                 active
-                  ? "bg-white/[0.18] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
-                  : "text-white/65 hover:bg-white/[0.10] hover:text-white/95"
+                  ? isLight
+                    ? "border border-slate-900/10 bg-white/90 text-slate-950 shadow-sm"
+                    : "bg-white/[0.18] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                  : isLight
+                    ? "text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-950"
+                    : "text-white/65 hover:bg-white/[0.10] hover:text-white/95"
               }`}
             >
               {isTooltipVisible && (
                 <span
                   role="tooltip"
-                  className={`pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 rounded-full border px-2 py-0.5 text-[9.5px] font-medium whitespace-nowrap shadow-md backdrop-blur-md ${
+                  className={`pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 rounded-full border px-2 py-0.5 text-[9.5px] font-medium whitespace-nowrap backdrop-blur-md ${
                     isLight
-                      ? "border-black/10 bg-white/92 text-slate-900"
-                      : "border-white/15 bg-[#0A0B0F]/92 text-white/95"
+                      ? "border-slate-900/12 bg-white/95 text-slate-900 shadow-lg"
+                      : "border-white/15 bg-[#0A0B0F]/92 text-white/95 shadow-md"
                   }`}
                 >
                   {tab.label}

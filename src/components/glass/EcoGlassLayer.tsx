@@ -203,6 +203,12 @@ export function EcoGlassLayer({
             WebkitBackdropFilter: surface.backdropFilter,
             clipPath: `path('${clipPathStr}')`,
             WebkitClipPath: `path('${clipPathStr}')`,
+            boxShadow: isLight
+              ? "inset 0 1px 0 rgba(255, 255, 255, 0.85)"
+              : undefined,
+            filter: isLight
+              ? "drop-shadow(0 12px 24px rgba(15, 23, 42, 0.12))"
+              : undefined,
             transition: "background-color 320ms ease",
           }}
           className="pointer-events-none absolute z-0"
@@ -320,16 +326,16 @@ export function EcoGlassLayer({
         WebkitBackdropFilter: surface.backdropFilter,
         boxShadow: isPeek
           ? isLight
-            ? "0 2px 6px rgba(15, 23, 42, 0.2)"
+            ? "0 2px 6px rgba(15, 23, 42, 0.16)"
             : "0 2px 6px rgba(0, 0, 0, 0.40)"
-          : isPitchBlack
-            ? "0 12px 28px -6px rgba(0, 0, 0, 0.72)"
-            : docked
-              ? isLight
-                ? "0 10px 22px -6px rgba(15, 23, 42, 0.20)"
-                : "0 10px 22px -6px rgba(0, 0, 0, 0.42)"
-              : isLight
-                ? "0 10px 22px -6px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92)"
+          : isLight
+            ? docked
+              ? "0 12px 32px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85)"
+              : "0 12px 32px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85)"
+            : isPitchBlack
+              ? "0 12px 28px -6px rgba(0, 0, 0, 0.72)"
+              : docked
+                ? "0 10px 22px -6px rgba(0, 0, 0, 0.42)"
                 : "0 10px 22px -6px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
         transition: "background-color 320ms ease",
       }}
