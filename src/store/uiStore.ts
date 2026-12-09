@@ -219,6 +219,7 @@ interface UiStoreState {
   themeMode: ThemeMode;
   petEnabled: boolean;
   waveEnabled: boolean;
+  liquidWaveEnabled: boolean;
   notchStyle: NotchStyle;
   smartAutoTuck: boolean;
   ghostClickThrough: boolean;
@@ -250,6 +251,7 @@ interface UiStoreState {
   setThemeMode: (mode: ThemeMode) => void;
   togglePetEnabled: () => void;
   toggleWaveEnabled: () => void;
+  setLiquidWaveEnabled: (enabled: boolean) => void;
   setNotchStyle: (style: NotchStyle) => void;
   toggleNotchStyle: () => void;
   setSmartAutoTuck: (enabled: boolean) => void;
@@ -287,6 +289,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   themeMode: loadStoredTheme(),
   petEnabled: loadStoredBool(PET_STORAGE_KEY, true),
   waveEnabled: loadStoredBool(WAVE_STORAGE_KEY, true),
+  liquidWaveEnabled: loadStoredBool(WAVE_STORAGE_KEY, true),
   notchStyle: loadStoredNotchStyle(),
   smartAutoTuck: loadStoredBool(AUTO_TUCK_STORAGE_KEY, true),
   ghostClickThrough: loadStoredBool(GHOST_CLICK_STORAGE_KEY, true),
@@ -358,8 +361,13 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set((state) => {
       const next = !state.waveEnabled;
       persistStorage(WAVE_STORAGE_KEY, String(next));
-      return { waveEnabled: next };
+      return { waveEnabled: next, liquidWaveEnabled: next };
     }),
+
+  setLiquidWaveEnabled: (liquidWaveEnabled) => {
+    persistStorage(WAVE_STORAGE_KEY, String(liquidWaveEnabled));
+    set({ waveEnabled: liquidWaveEnabled, liquidWaveEnabled });
+  },
 
   setNotchStyle: (notchStyle) => {
     persistStorage(NOTCH_STYLE_STORAGE_KEY, notchStyle);
@@ -537,9 +545,11 @@ if (typeof window !== "undefined") {
       case PET_STORAGE_KEY:
         useUiStore.setState({ petEnabled: event.newValue !== "false" });
         break;
-      case WAVE_STORAGE_KEY:
-        useUiStore.setState({ waveEnabled: event.newValue !== "false" });
+      case WAVE_STORAGE_KEY: {
+        const nextWave = event.newValue !== "false";
+        useUiStore.setState({ waveEnabled: nextWave, liquidWaveEnabled: nextWave });
         break;
+      }
       case NOTCH_STYLE_STORAGE_KEY:
         useUiStore.setState({
           notchStyle: event.newValue === "floating" ? "floating" : "docked",

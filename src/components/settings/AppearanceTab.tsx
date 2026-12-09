@@ -64,7 +64,7 @@ export function AppearanceTab() {
   const refreshMonitors = useSettingsStore((s) => s.refreshMonitors);
 
   const themeMode = useUiStore((s) => s.themeMode);
-  const waveEnabled = useUiStore((s) => s.waveEnabled);
+  const liquidWaveEnabled = useUiStore((s) => s.liquidWaveEnabled);
   const petEnabled = useUiStore((s) => s.petEnabled);
   const notchStyle = useUiStore((s) => s.notchStyle);
   const autoHideBottomDock = useUiStore((s) => s.autoHideBottomDock);
@@ -78,7 +78,7 @@ export function AppearanceTab() {
   const tintCompactWithMusic = useUiStore((s) => s.tintCompactWithMusic);
 
   const setThemeMode = useUiStore((s) => s.setThemeMode);
-  const toggleWaveEnabled = useUiStore((s) => s.toggleWaveEnabled);
+  const setLiquidWaveEnabled = useUiStore((s) => s.setLiquidWaveEnabled);
   const togglePetEnabled = useUiStore((s) => s.togglePetEnabled);
   const setNotchStyle = useUiStore((s) => s.setNotchStyle);
   const setAutoHideBottomDock = useUiStore((s) => s.setAutoHideBottomDock);
@@ -511,10 +511,10 @@ export function AppearanceTab() {
           </div>
         </div>
         <ToggleRow
-          title="Organic Liquid Bottom Wave"
-          description="Silky dual-layer translucent fluid aura that ripples with music FFT and pointer proximity."
-          checked={waveEnabled}
-          onChange={toggleWaveEnabled}
+          title="Liquid Wave Edge"
+          description="Silky dual-layer audio-reactive liquid wave along the bottom edge of the notch while playing."
+          checked={liquidWaveEnabled}
+          onChange={setLiquidWaveEnabled}
         />
         <ToggleRow
           title="Notch Pet Companion"

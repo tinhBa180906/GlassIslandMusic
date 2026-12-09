@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Music } from "lucide-react";
 
-export type VinylSize = "compact" | "expanded" | "extended";
+export type VinylSize = "compact" | "expanded" | "extended" | "hero";
 
 interface VinylArtworkProps {
   artworkUrl: string | null | undefined;
@@ -43,6 +43,13 @@ const SIZE_CONFIG: Record<
     spindleClass: "h-[6px] w-[6px]",
     iconClass: "h-4 w-4",
     auraClass: "-inset-2 blur-lg",
+  },
+  hero: {
+    outerClass: "h-[96px] w-[96px]",
+    labelClass: "h-[52px] w-[52px]",
+    spindleClass: "h-[8px] w-[8px]",
+    iconClass: "h-5 w-5",
+    auraClass: "-inset-3.5 blur-xl",
   },
 };
 
@@ -230,12 +237,14 @@ export function VinylArtwork({
         />
       </div>
 
-      {/* Minimalist Pivoting Metallic Tonearm (Expanded Hero View Only) */}
-      {size === "expanded" && (
+      {/* Minimalist Pivoting Metallic Tonearm (Expanded / Hero View Only) */}
+      {(size === "expanded" || size === "hero") && (
         <svg
           aria-hidden="true"
           viewBox="0 0 28 36"
-          className="pointer-events-none absolute -top-1 -right-2 z-20 h-9 w-7 origin-[21px_6px] drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]"
+          className={`pointer-events-none absolute -top-1 -right-2 z-20 origin-[21px_6px] drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)] ${
+            size === "hero" ? "h-11 w-8" : "h-9 w-7"
+          }`}
           style={{
             transform: isPlaying ? "rotate(0deg)" : "rotate(-18deg)",
             transition: "transform 500ms cubic-bezier(0.22, 1, 0.36, 1)",

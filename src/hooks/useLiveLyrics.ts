@@ -11,10 +11,12 @@ export interface LiveLyricsState {
   isLoading: boolean;
   hasLyrics: boolean;
   isInstrumental: boolean;
+  prev2Line: string | null;
   prevLine: string | null;
   activeLine: string | null;
   activeLineDurationMs: number | null;
   nextLine: string | null;
+  next2Line: string | null;
 }
 
 export interface LiveLyricsInput {
@@ -151,10 +153,12 @@ export function useLiveLyrics({
       isLoading: false,
       hasLyrics: false,
       isInstrumental: false,
+      prev2Line: null,
       prevLine: null,
       activeLine: null,
       activeLineDurationMs: null,
       nextLine: null,
+      next2Line: null,
     };
   }
 
@@ -163,10 +167,12 @@ export function useLiveLyrics({
       isLoading: true,
       hasLyrics: false,
       isInstrumental: false,
+      prev2Line: null,
       prevLine: null,
       activeLine: null,
       activeLineDurationMs: null,
       nextLine: null,
+      next2Line: null,
     };
   }
 
@@ -175,10 +181,12 @@ export function useLiveLyrics({
       isLoading: false,
       hasLyrics: false,
       isInstrumental: false,
+      prev2Line: null,
       prevLine: null,
       activeLine: null,
       activeLineDurationMs: null,
       nextLine: null,
+      next2Line: null,
     };
   }
 
@@ -187,24 +195,33 @@ export function useLiveLyrics({
       isLoading: false,
       hasLyrics: true,
       isInstrumental: true,
+      prev2Line: null,
       prevLine: null,
       activeLine: "♪ Instrumental ♪",
       activeLineDurationMs: null,
       nextLine: null,
+      next2Line: null,
     };
   }
 
   if (lyrics.lines.length > 0) {
     const idx = lyrics.synced && activeIndex >= 0 ? activeIndex : 0;
     const tri = getTriLineLyricWindow(lyrics.lines, idx);
+    const prev2Line = idx - 2 >= 0 ? (lyrics.lines[idx - 2]?.text ?? null) : null;
+    const next2Line =
+      idx + 2 < lyrics.lines.length
+        ? (lyrics.lines[idx + 2]?.text ?? null)
+        : null;
     return {
       isLoading: false,
       hasLyrics: true,
       isInstrumental: false,
+      prev2Line,
       prevLine: tri.prev,
       activeLine: tri.active,
       activeLineDurationMs: lyrics.synced ? tri.activeDurationMs : null,
       nextLine: tri.next,
+      next2Line,
     };
   }
 
@@ -212,9 +229,11 @@ export function useLiveLyrics({
     isLoading: false,
     hasLyrics: false,
     isInstrumental: false,
+    prev2Line: null,
     prevLine: null,
     activeLine: null,
     activeLineDurationMs: null,
     nextLine: null,
+    next2Line: null,
   };
 }

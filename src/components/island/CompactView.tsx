@@ -165,10 +165,10 @@ export function CompactView({
   return (
     <div
       onClick={onExpand}
-      className="flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
+      className="relative flex h-full w-full cursor-pointer items-center justify-between gap-2 overflow-hidden px-3"
     >
       {/* Left: Spinning Mini Vinyl + Concentric Progress Ring + Source Dot + Lyric/Track */}
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
         <CompactVinylWithProgressRing
           media={media}
           hasTrack={hasTrack}
@@ -226,8 +226,8 @@ export function CompactView({
         )}
       </div>
 
-      {/* Right: Minimalist Pet Emblem + Live Background Timer Pill + 5-bar FFT visualizer */}
-      <div className="flex shrink-0 items-center gap-1.5">
+      {/* Right: Minimalist Pet Emblem + Live Background Timer Pill + Selected Visualizer Indicator */}
+      <div className="relative z-10 flex shrink-0 items-center gap-1.5">
         {petEnabled && !liveTimerBadge && (
           <MiniPetEmblem
             primaryColor={primaryColor}
@@ -256,7 +256,7 @@ export function CompactView({
             <span>{liveTimerBadge.label}</span>
           </button>
         )}
-        {visualizerEnabled && (
+        {visualizerEnabled && isPlaying && (
           <FftVisualizer
             variant="compact"
             colorHex={primaryColor}

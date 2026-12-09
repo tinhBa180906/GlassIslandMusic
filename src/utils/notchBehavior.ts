@@ -8,10 +8,37 @@ export type NotchStyleMode = "floating" | "docked";
 
 export const DEFAULT_NOTCH_STYLE: NotchStyleMode = "docked";
 export const DOCKED_FILLET_RADIUS_PX = 12;
+export const UNIFIED_PANEL_WIDTH_PX = 544;
+export const UNIFIED_PANEL_HEIGHT_COLLAPSED_PX = 306;
+export const UNIFIED_PANEL_HEIGHT_DOCK_OPEN_PX = 334;
 export const GHOST_ALT_HOLD_MS = 160;
 export const GHOST_DRAG_HOLD_MS = 180;
 export const DOCKED_HOVER_INTENT_MS = 240;
 export const FLOATING_HOVER_INTENT_MS = 0;
+
+export interface UnifiedPanelDimensions {
+  width: number;
+  height: number;
+  borderRadius: number;
+}
+
+/**
+ * Single source of truth for expanded Music (`EXPANDED`) and utility tabs (`EXTENDED`)
+ * dimensions so switching between Music and any other tab triggers zero shell resize jump,
+ * while preserving `16px+` vertical bleed room for `liquid_edge` inside the `600x360` HWND.
+ */
+export function getUnifiedPanelDimensions(
+  isDockDrawerOpen: boolean,
+  isDocked: boolean,
+): UnifiedPanelDimensions {
+  return {
+    width: UNIFIED_PANEL_WIDTH_PX,
+    height: isDockDrawerOpen
+      ? UNIFIED_PANEL_HEIGHT_DOCK_OPEN_PX
+      : UNIFIED_PANEL_HEIGHT_COLLAPSED_PX,
+    borderRadius: isDocked ? 26 : 30,
+  };
+}
 
 export interface GlassSurfaceTokens {
   baseBackground: string;
