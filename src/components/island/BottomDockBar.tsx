@@ -140,9 +140,9 @@ export function BottomDockBar({
       className={`relative z-20 flex w-full shrink-0 flex-col items-center justify-center ${
         isOpen
           ? isPitchBlack
-            ? "overflow-visible border-t border-white/[0.08] bg-[#0A0B0E] px-2.5"
+            ? "overflow-visible bg-transparent px-2.5"
             : "overflow-visible border-t border-white/[0.07] bg-white/[0.025] px-2.5"
-          : "overflow-hidden pt-0.5 pb-1.5"
+          : "overflow-hidden bg-transparent pt-0.5 pb-1.5"
       }`}
     >
       {/* Subtle centered indicator pill strictly below content when tucked */}
@@ -150,10 +150,14 @@ export function BottomDockBar({
         <span
           aria-hidden="true"
           style={{
-            backgroundColor: isLight
-              ? "rgba(15, 23, 42, 0.28)"
-              : "rgba(255, 255, 255, 0.36)",
-            boxShadow: `0 0 8px ${primaryColor}40`,
+            backgroundColor: isPitchBlack
+              ? "rgba(255, 255, 255, 0.45)"
+              : isLight
+                ? "rgba(15, 23, 42, 0.28)"
+                : "rgba(255, 255, 255, 0.36)",
+            boxShadow: isPitchBlack
+              ? `0 0 8px ${primaryColor}88`
+              : `0 0 8px ${primaryColor}40`,
             opacity: isOpen ? 0 : 1,
             transition: "opacity 150ms ease",
           }}
@@ -161,7 +165,7 @@ export function BottomDockBar({
         />
       )}
 
-      {/* Expandable frosted icon row fading in smoothly inside the 42px drawer */}
+      {/* Expandable icon row fading in smoothly inside the 42px drawer */}
       <nav
         aria-label="Notch dock navigation"
         aria-hidden={!isOpen}
@@ -171,10 +175,17 @@ export function BottomDockBar({
           transition:
             "opacity 170ms ease, transform 190ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
-        className={`absolute inset-0 flex items-center justify-center gap-1 px-2.5 ${
+        className={`absolute inset-0 flex items-center justify-center px-2.5 ${
           isOpen ? "pointer-events-auto" : "pointer-events-none"
         }`}
       >
+        <div
+          className={`flex items-center justify-center gap-1 ${
+            isPitchBlack
+              ? "rounded-full border border-white/[0.10] bg-black/25 px-1.5 py-0.5"
+              : ""
+          }`}
+        >
         {visibleTabs.map((tab) => {
           const active = activeTab === tab.id;
           const isTooltipVisible = hoveredTabId === tab.id;
@@ -195,8 +206,8 @@ export function BottomDockBar({
               onClick={() => onSelectTab(tab.id)}
               className={`relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-90 ${
                 active
-                  ? "bg-white/[0.16] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
-                  : "text-white/60 hover:bg-white/[0.09] hover:text-white/95"
+                  ? "bg-white/[0.18] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                  : "text-white/65 hover:bg-white/[0.10] hover:text-white/95"
               }`}
             >
               {isTooltipVisible && (
@@ -205,7 +216,7 @@ export function BottomDockBar({
                   className={`pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 rounded-full border px-2 py-0.5 text-[9.5px] font-medium whitespace-nowrap shadow-md backdrop-blur-md ${
                     isLight
                       ? "border-black/10 bg-white/92 text-slate-900"
-                      : "border-white/14 bg-slate-950/90 text-white/92"
+                      : "border-white/15 bg-[#0A0B0F]/92 text-white/95"
                   }`}
                 >
                   {tab.label}
@@ -250,6 +261,7 @@ export function BottomDockBar({
             </button>
           );
         })}
+        </div>
       </nav>
     </div>
   );
