@@ -4,6 +4,11 @@ import {
   type HudDisplayPreferences,
 } from "../utils/hudLogic";
 import {
+  MAX_IDLE_NOTE_CHARS,
+  isIdleWidgetKind,
+  type IdleWidgetKind,
+} from "../utils/idleDisplayLogic";
+import {
   DEFAULT_APPEARANCE_CONFIG,
   clampGlowIntensity,
   nextSurfaceStyle,
@@ -69,6 +74,35 @@ const ACCENT_PRESET_STORAGE_KEY = "glassisland.ui.accent_preset.v1";
 const MUSIC_GLOW_STORAGE_KEY = "glassisland.ui.music_glow_intensity.v1";
 const RIM_STYLE_STORAGE_KEY = "glassisland.ui.rim_style.v1";
 const TINT_COMPACT_STORAGE_KEY = "glassisland.ui.tint_compact_music.v1";
+const IDLE_WIDGETS_STORAGE_KEY = "glassisland.ui.idle_widgets.v1";
+const IDLE_NOTE_TEXT_STORAGE_KEY = "glassisland.ui.idle_note_text.v1";
+const IDLE_SHOW_SECONDS_STORAGE_KEY = "glassisland.ui.idle_show_seconds.v1";
+
+function loadStoredIdleWidgets(): IdleWidgetKind[] {
+  try {
+    const raw = window.localStorage.getItem(IDLE_WIDGETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter(isIdleWidgetKind);
+    }
+  } catch {
+    // Ignore malformed JSON
+  }
+  return [];
+}
+
+function loadStoredIdleNoteText(): string {
+  try {
+    const raw = window.localStorage.getItem(IDLE_NOTE_TEXT_STORAGE_KEY);
+    if (typeof raw === "string") {
+      return raw.slice(0, MAX_IDLE_NOTE_CHARS);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return "";
+}
 
 function loadStoredSurfaceStyle(): SurfaceStyle {
   try {
@@ -235,6 +269,9 @@ interface UiStoreState {
   musicGlowIntensity: number;
   rimStyle: RimStyle;
   tintCompactWithMusic: boolean;
+  idleWidgets: IdleWidgetKind[];
+  idleNoteText: string;
+  idleShowSeconds: boolean;
   eyedropperActive: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
@@ -273,6 +310,10 @@ interface UiStoreState {
   setMusicGlowIntensity: (intensity: number) => void;
   setRimStyle: (rim: RimStyle) => void;
   setTintCompactWithMusic: (enabled: boolean) => void;
+  toggleIdleWidget: (kind: IdleWidgetKind) => void;
+  setIdleWidgets: (widgets: IdleWidgetKind[]) => void;
+  setIdleNoteText: (text: string) => void;
+  setIdleShowSeconds: (show: boolean) => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
@@ -305,6 +346,9 @@ export const useUiStore = create<UiStoreState>((set) => ({
   musicGlowIntensity: loadStoredGlowIntensity(),
   rimStyle: loadStoredRimStyle(),
   tintCompactWithMusic: loadStoredBool(TINT_COMPACT_STORAGE_KEY, true),
+  idleWidgets: loadStoredIdleWidgets(),
+  idleNoteText: loadStoredIdleNoteText(),
+  idleShowSeconds: loadStoredBool(IDLE_SHOW_SECONDS_STORAGE_KEY, false),
   eyedropperActive: false,
   isSearchFocused: false,
   ecoModeActive: false,
@@ -477,6 +521,33 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ tintCompactWithMusic });
   },
 
+  toggleIdleWidget: (kind) =>
+    set((state) => {
+      const exists = state.idleWidgets.includes(kind);
+      const next = exists
+        ? state.idleWidgets.filter((w) => w !== kind)
+        : [...state.idleWidgets, kind];
+      persistStorage(IDLE_WIDGETS_STORAGE_KEY, JSON.stringify(next));
+      return { idleWidgets: next };
+    }),
+
+  setIdleWidgets: (widgets) => {
+    const clean = widgets.filter(isIdleWidgetKind);
+    persistStorage(IDLE_WIDGETS_STORAGE_KEY, JSON.stringify(clean));
+    set({ idleWidgets: clean });
+  },
+
+  setIdleNoteText: (text) => {
+    const clamped = text.slice(0, MAX_IDLE_NOTE_CHARS);
+    persistStorage(IDLE_NOTE_TEXT_STORAGE_KEY, clamped);
+    set({ idleNoteText: clamped });
+  },
+
+  setIdleShowSeconds: (idleShowSeconds) => {
+    persistStorage(IDLE_SHOW_SECONDS_STORAGE_KEY, String(idleShowSeconds));
+    set({ idleShowSeconds });
+  },
+
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
@@ -601,6 +672,17 @@ if (typeof window !== "undefined") {
       case TINT_COMPACT_STORAGE_KEY:
         useUiStore.setState({
           tintCompactWithMusic: event.newValue !== "false",
+        });
+        break;
+      case IDLE_WIDGETS_STORAGE_KEY:
+        useUiStore.setState({ idleWidgets: loadStoredIdleWidgets() });
+        break;
+      case IDLE_NOTE_TEXT_STORAGE_KEY:
+        useUiStore.setState({ idleNoteText: loadStoredIdleNoteText() });
+        break;
+      case IDLE_SHOW_SECONDS_STORAGE_KEY:
+        useUiStore.setState({
+          idleShowSeconds: event.newValue === "true",
         });
         break;
     }

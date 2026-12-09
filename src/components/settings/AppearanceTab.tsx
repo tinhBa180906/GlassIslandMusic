@@ -1,5 +1,8 @@
 import {
+  BatteryCharging,
   CircleDot,
+  Clock,
+  CloudSun,
   Droplets,
   LayoutPanelTop,
   Monitor,
@@ -7,10 +10,17 @@ import {
   Palette,
   RefreshCw,
   Sparkles,
+  StickyNote,
   Sun,
+  X,
 } from "lucide-react";
 import { setGlassMode, windowSetDockedMode } from "../../ipc";
 import { useSettingsStore, useUiStore, type NotchStyle } from "../../store";
+import {
+  MAX_IDLE_NOTE_CHARS,
+  resolveActiveIdleWidgets,
+  type IdleWidgetKind,
+} from "../../utils/idleDisplayLogic";
 import {
   ACCENT_PRESETS,
   computeNotchSurfaceAppearance,
@@ -76,6 +86,9 @@ export function AppearanceTab() {
   const musicGlowIntensity = useUiStore((s) => s.musicGlowIntensity);
   const rimStyle = useUiStore((s) => s.rimStyle);
   const tintCompactWithMusic = useUiStore((s) => s.tintCompactWithMusic);
+  const idleWidgets = useUiStore((s) => s.idleWidgets);
+  const idleNoteText = useUiStore((s) => s.idleNoteText);
+  const idleShowSeconds = useUiStore((s) => s.idleShowSeconds);
 
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const setLiquidWaveEnabled = useUiStore((s) => s.setLiquidWaveEnabled);
@@ -90,6 +103,9 @@ export function AppearanceTab() {
   const setMusicGlowIntensity = useUiStore((s) => s.setMusicGlowIntensity);
   const setRimStyle = useUiStore((s) => s.setRimStyle);
   const setTintCompactWithMusic = useUiStore((s) => s.setTintCompactWithMusic);
+  const toggleIdleWidget = useUiStore((s) => s.toggleIdleWidget);
+  const setIdleNoteText = useUiStore((s) => s.setIdleNoteText);
+  const setIdleShowSeconds = useUiStore((s) => s.setIdleShowSeconds);
 
   const isDocked = notchStyle === "docked";
   const isPitchBlack = surfaceStyle === "pitch_black";
@@ -528,6 +544,206 @@ export function AppearanceTab() {
           checked={autoHideBottomDock}
           onChange={setAutoHideBottomDock}
         />
+      </section>
+
+      {/* Idle Notch & Pill Display Studio (`FEAT-3.7.0`) */}
+      <section className="studio-card rounded-2xl p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-medium text-white">
+              Idle Notch &amp; Pill Display
+            </h3>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+              When music and timers are idle: shows selected info widgets below,
+              or the Idle Pet if enabled, or collapses into a slim horizontal
+              bar when both are off.
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-slate-200">
+            {resolveActiveIdleWidgets(idleWidgets, idleNoteText).length > 0
+              ? "Custom Info"
+              : petEnabled
+                ? "Idle Pet"
+                : "Slim Bar"}
+          </span>
+        </div>
+
+        {/* 4 Interactive Widget Toggle Pills */}
+        <div className="mt-3.5 grid grid-cols-4 gap-2">
+          {(
+            [
+              { id: "clock", label: "Time", icon: Clock },
+              { id: "weather", label: "Weather", icon: CloudSun },
+              { id: "note", label: "Quick Note", icon: StickyNote },
+              { id: "system", label: "Battery", icon: BatteryCharging },
+            ] as ReadonlyArray<{
+              id: IdleWidgetKind;
+              label: string;
+              icon: typeof Clock;
+            }>
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = idleWidgets.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => toggleIdleWidget(item.id)}
+                className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-all ${
+                  active
+                    ? "border-sky-300/50 bg-sky-400/15 text-white shadow-[0_0_16px_-6px_rgba(56,189,248,0.55)]"
+                    : "border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Show Seconds toggle when Time widget is active */}
+        {idleWidgets.includes("clock") && (
+          <div className="mt-3 flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2">
+            <span className="text-[11px] font-medium text-slate-200">
+              Show live seconds (`HH:MM:SS`)
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={idleShowSeconds}
+              onClick={() => setIdleShowSeconds(!idleShowSeconds)}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                idleShowSeconds
+                  ? "border-sky-300/60 bg-sky-500/80"
+                  : "border-white/15 bg-white/10"
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                  idleShowSeconds ? "translate-x-4" : "translate-x-0.5"
+                }`}
+              />
+            </button>
+          </div>
+        )}
+
+        {/* Custom Idle Note input */}
+        <div className="mt-3 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between text-[10.5px]">
+            <label
+              htmlFor="idle-note-input"
+              className="font-medium text-slate-300"
+            >
+              Custom Idle Note
+            </label>
+            <span className="font-mono text-slate-400">
+              {idleNoteText.length}/{MAX_IDLE_NOTE_CHARS}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <input
+              id="idle-note-input"
+              type="text"
+              maxLength={MAX_IDLE_NOTE_CHARS}
+              value={idleNoteText}
+              onChange={(e) => setIdleNoteText(e.target.value)}
+              placeholder="e.g. Focus · Deep Work, Meeting at 15:00..."
+              className="w-full rounded-xl border border-white/10 bg-[#0c101c] px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition-colors focus:border-sky-400/60"
+            />
+            {idleNoteText.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIdleNoteText("")}
+                aria-label="Clear custom idle note"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/12 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Live Miniature Idle Preview */}
+        <div className="mt-3.5 flex h-14 w-full justify-center overflow-hidden rounded-xl border border-white/[0.07] bg-[#070B14] pt-0">
+          {(() => {
+            const activePreview = resolveActiveIdleWidgets(
+              idleWidgets,
+              idleNoteText,
+            );
+            const isThin = activePreview.length === 0 && !petEnabled;
+            return (
+              <div
+                className={`flex items-center justify-center transition-all duration-300 ${
+                  isDocked ? "self-start" : "self-center"
+                }`}
+              >
+                <div
+                  style={{
+                    backgroundColor: previewSurface.bodyBackground,
+                    borderRadius: isThin
+                      ? isDocked
+                        ? "0 0 8px 8px"
+                        : "9999px"
+                      : isDocked
+                        ? "0 0 14px 14px"
+                        : "9999px",
+                    border: "1px solid rgba(255,255,255,0.14)",
+                    borderTop: isDocked ? "none" : undefined,
+                  }}
+                  className={
+                    isThin
+                      ? "flex h-[8px] w-[124px] items-center justify-center"
+                      : "flex h-[28px] items-center gap-2 px-3 text-[10px] font-medium text-white/90"
+                  }
+                >
+                  {isThin ? (
+                    <span className="h-[2.5px] w-[36px] rounded-full bg-white/45" />
+                  ) : activePreview.length > 0 ? (
+                    <>
+                      {activePreview.map((kind, i) => (
+                        <span
+                          key={kind}
+                          className="inline-flex items-center gap-1 font-mono tabular-nums"
+                        >
+                          {i > 0 && <span className="text-white/25">|</span>}
+                          {kind === "clock" && (
+                            <span>
+                              {idleShowSeconds ? "14:35:12" : "14:35"} Thu 10
+                            </span>
+                          )}
+                          {kind === "weather" && <span>⛅ 30°</span>}
+                          {kind === "note" && (
+                            <span className="max-w-[90px] truncate font-sans">
+                              {idleNoteText.trim()}
+                            </span>
+                          )}
+                          {kind === "system" && (
+                            <span className="text-emerald-300">⚡ 88%</span>
+                          )}
+                        </span>
+                      ))}
+                    </>
+                  ) : (
+                    <span className="flex items-center gap-2">
+                      <span
+                        style={{ backgroundColor: previewPalette.primary }}
+                        className="h-2 w-1.5 rounded-full"
+                      />
+                      <span
+                        style={{ backgroundColor: previewPalette.primary }}
+                        className="h-2 w-1.5 rounded-full"
+                      />
+                      <span className="text-[9.5px] text-white/60">
+                        Idle Pet
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
       </section>
 
       {/* Notch Style: Floating Pill vs Hardware-Style Docked Notch */}

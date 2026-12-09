@@ -194,13 +194,15 @@ export interface AutoTuckInput {
   isHovered: boolean;
   cursorAtTopReveal: boolean;
   hasActiveToast: boolean;
+  hasActiveCountdown?: boolean;
   isGhostDodge?: boolean;
 }
 
 /**
  * Determines whether the Docked Notch should smoothly tuck into the slim `132x10px`
  * hardware indicator bar so maximized apps (Chrome, VS Code, etc.) have unobstructed top chrome.
- * Intentionally independent of `isGhostDodge` so Ghost Mode never causes a tucked notch to drop down.
+ * - Never auto-tucks away an active running/paused countdown timer (`FEAT-3.7.0`).
+ * - Intentionally independent of `isGhostDodge` so Ghost Mode never causes a tucked notch to drop down.
  */
 export function shouldAutoTuckNotch(input: AutoTuckInput): boolean {
   return (
@@ -210,7 +212,8 @@ export function shouldAutoTuckNotch(input: AutoTuckInput): boolean {
     input.foregroundMaximized &&
     !input.isHovered &&
     !input.cursorAtTopReveal &&
-    !input.hasActiveToast
+    !input.hasActiveToast &&
+    !input.hasActiveCountdown
   );
 }
 

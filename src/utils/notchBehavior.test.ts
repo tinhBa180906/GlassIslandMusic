@@ -46,6 +46,10 @@ test("shouldAutoTuckNotch tucks only when docked, maximized, compact, and unhove
     false,
   );
   assert.equal(shouldAutoTuckNotch({ ...base, hasActiveToast: true }), false);
+  assert.equal(
+    shouldAutoTuckNotch({ ...base, hasActiveCountdown: true }),
+    false,
+  );
   // Stays tucked even when Ghost Dodge is active (never drops down during clicks/drags)
   assert.equal(shouldAutoTuckNotch({ ...base, isGhostDodge: true }), true);
 });

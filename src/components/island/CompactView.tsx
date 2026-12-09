@@ -1,5 +1,15 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { ArrowDown, Mic, Square, Video } from "lucide-react";
+import {
+  ArrowDown,
+  Battery,
+  BatteryCharging,
+  Mic,
+  Square,
+  StickyNote,
+  Timer,
+  Video,
+} from "lucide-react";
+import type { LiveClockSnapshot } from "../../hooks/useLiveClock";
 import type { PetTelemetryState } from "../../hooks/usePetTelemetry";
 import type { DownloadItem, SystemMediaState } from "../../ipc";
 import type {
@@ -7,12 +17,19 @@ import type {
   RecordingKind,
   RecordingStatus,
   ThemeMode,
+  TimerStatus,
 } from "../../store";
 import {
   formatDownloadSpeed,
   formatFileSize,
   formatRecordingDuration,
 } from "../../utils/captureShelfLogic";
+import {
+  formatCompactCountdown,
+  resolveActiveIdleWidgets,
+  type CompactDisplayMode,
+  type IdleWidgetKind,
+} from "../../utils/idleDisplayLogic";
 import {
   computeVinylProgressRingMetrics,
   getSourceAccentColor,
@@ -30,7 +47,13 @@ export interface CompactLiveTimerBadge {
   label: string;
 }
 
+export interface CompactIdleBatteryInfo {
+  percent: number;
+  isCharging: boolean;
+}
+
 interface CompactViewProps {
+  compactMode: CompactDisplayMode;
   media: SystemMediaState;
   isPlaying: boolean;
   visualizerEnabled?: boolean;
@@ -38,10 +61,9 @@ interface CompactViewProps {
   secondaryColor: string;
   ringColor?: string;
   ringGlowRgba?: string;
-  clockTime: string;
+  clock: LiveClockSnapshot;
   weatherBadge?: string | null;
   petEnabled?: boolean;
-  isPetIdleMode?: boolean;
   isTucked?: boolean;
   petTelemetry?: PetTelemetryState;
   isHovered?: boolean;
@@ -49,6 +71,14 @@ interface CompactViewProps {
   liveLyricLine: string | null;
   liveLyricDurationMs?: number | null;
   liveTimerBadge?: CompactLiveTimerBadge | null;
+  timerDurationMs?: number;
+  timerRemainingMs?: number;
+  timerStatus?: TimerStatus;
+  timerLabel?: string;
+  idleWidgets?: readonly IdleWidgetKind[];
+  idleNoteText?: string;
+  idleShowSeconds?: boolean;
+  idleBattery?: CompactIdleBatteryInfo | null;
   recordingStatus?: RecordingStatus;
   recordingKind?: RecordingKind | null;
   recordingElapsedMs?: number;
@@ -65,6 +95,7 @@ interface CompactViewProps {
 }
 
 export function CompactView({
+  compactMode,
   media,
   isPlaying,
   visualizerEnabled = true,
@@ -72,10 +103,9 @@ export function CompactView({
   secondaryColor,
   ringColor,
   ringGlowRgba = "rgba(56, 189, 248, 0.42)",
-  clockTime,
+  clock,
   weatherBadge = null,
   petEnabled = true,
-  isPetIdleMode = false,
   isTucked = false,
   petTelemetry = {
     normX: 0,
@@ -89,6 +119,14 @@ export function CompactView({
   liveLyricLine,
   liveLyricDurationMs = null,
   liveTimerBadge = null,
+  timerDurationMs = 0,
+  timerRemainingMs = 0,
+  timerStatus = "IDLE",
+  timerLabel = "",
+  idleWidgets = [],
+  idleNoteText = "",
+  idleShowSeconds = false,
+  idleBattery = null,
   recordingStatus = "idle",
   recordingKind = null,
   recordingElapsedMs = 0,
@@ -110,8 +148,8 @@ export function CompactView({
     liveLyricLine && isPlaying && !systemNotice,
   );
 
-  // Smart Auto-Tuck Micro-Notch (132x10px flush hardware status tab)
-  if (isTucked) {
+  // Smart Auto-Tuck Micro-Notch (132x10px) OR Slim Idle Horizontal Line (132x8 / 120x6 when Pet & Widgets are OFF)
+  if (isTucked || compactMode === "thin_line") {
     return (
       <div
         onClick={onExpand}
@@ -127,7 +165,7 @@ export function CompactView({
                 : "rgba(241, 245, 249, 0.42)",
             boxShadow: isPlaying ? `0 0 8px ${primaryColor}AA` : undefined,
           }}
-          className={`h-[3px] w-[36px] rounded-full transition-colors duration-300 ${
+          className={`h-[2.5px] w-[38px] rounded-full transition-colors duration-300 ${
             isPlaying ? "animate-pulse" : ""
           }`}
         />
@@ -222,8 +260,203 @@ export function CompactView({
     );
   }
 
+  // Active Countdown Timer Pill (running or paused — ALWAYS visible on Docked Notch & Floating Pill!)
+  if (compactMode === "timer") {
+    const formatted = formatCompactCountdown(timerRemainingMs);
+    const isPaused = timerStatus === "PAUSED";
+    const frac =
+      timerDurationMs > 0
+        ? Math.max(0, Math.min(1, timerRemainingMs / timerDurationMs))
+        : 0;
+    const r = 9.5;
+    const circ = 2 * Math.PI * r;
+    const dashOffset = circ * (1 - frac);
+    const accent = formatted.isUrgent ? "#FB7185" : primaryColor;
+    const isLight = themeMode === "light";
+
+    return (
+      <div
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenTimer?.();
+        }}
+        className="flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="relative flex h-[22px] w-[22px] shrink-0 items-center justify-center">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 22 22"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 -rotate-90"
+            >
+              <circle
+                cx="11"
+                cy="11"
+                r={r}
+                fill="none"
+                stroke={isLight ? "rgba(15,23,42,0.16)" : "rgba(255,255,255,0.16)"}
+                strokeWidth="2"
+              />
+              <circle
+                cx="11"
+                cy="11"
+                r={r}
+                fill="none"
+                stroke={accent}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeDasharray={circ}
+                strokeDashoffset={dashOffset}
+                style={{ transition: "stroke-dashoffset 220ms linear" }}
+              />
+            </svg>
+            <Timer
+              className={`h-2.5 w-2.5 ${formatted.isUrgent && !isPaused ? "animate-pulse" : ""}`}
+              style={{ color: accent }}
+              strokeWidth={2.2}
+            />
+          </div>
+          {timerLabel.trim() && (
+            <span
+              className={`truncate text-[10.5px] font-medium ${
+                isLight ? "text-slate-700" : "text-white/75"
+              }`}
+            >
+              {timerLabel.trim()}
+            </span>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {isPaused && (
+            <span className="rounded-full bg-amber-400/20 px-1.5 py-0.2 font-mono text-[8.5px] font-bold tracking-wider text-amber-300">
+              PAUSED
+            </span>
+          )}
+          <span
+            className={`font-mono text-[12px] font-bold tracking-tight tabular-nums ${
+              formatted.isUrgent
+                ? "animate-pulse text-rose-400"
+                : isLight
+                  ? "text-slate-900"
+                  : "text-white"
+            }`}
+          >
+            {formatted.text}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // Custom Idle Info Widgets Strip (Clock, Weather, Custom Note, Battery)
+  if (compactMode === "custom_idle") {
+    const activeWidgets = resolveActiveIdleWidgets(idleWidgets, idleNoteText);
+    const isLight = themeMode === "light";
+    const dividerClass = isLight ? "bg-black/15" : "bg-white/15";
+
+    return (
+      <div
+        onClick={onExpand}
+        className="flex h-full w-full cursor-pointer items-center justify-center gap-2 px-3"
+      >
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-hidden">
+          {activeWidgets.map((kind, idx) => (
+            <div key={kind} className="flex min-w-0 items-center gap-2">
+              {idx > 0 && (
+                <span
+                  aria-hidden="true"
+                  className={`h-3 w-[1px] shrink-0 ${dividerClass}`}
+                />
+              )}
+              {kind === "clock" && (
+                <div className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
+                  <span
+                    className={`text-[11px] font-semibold ${
+                      isLight ? "text-slate-900" : "text-white/95"
+                    }`}
+                  >
+                    {idleShowSeconds ? clock.timeWithSeconds : clock.time}
+                  </span>
+                  <span
+                    className={`text-[9.5px] font-medium ${
+                      isLight ? "text-slate-500" : "text-white/55"
+                    }`}
+                  >
+                    {clock.dateCompact}
+                  </span>
+                </div>
+              )}
+              {kind === "weather" && (
+                <span
+                  className={`shrink-0 font-mono text-[10.5px] font-medium tabular-nums ${
+                    isLight ? "text-slate-800" : "text-white/85"
+                  }`}
+                >
+                  {weatherBadge ?? "☁ --°"}
+                </span>
+              )}
+              {kind === "note" && (
+                <div className="flex min-w-0 max-w-[136px] items-center gap-1">
+                  <StickyNote
+                    className="h-3 w-3 shrink-0"
+                    style={{ color: primaryColor }}
+                    strokeWidth={2}
+                  />
+                  <ScrollingLyricText
+                    text={idleNoteText.trim()}
+                    className={`text-[10.5px] font-medium ${
+                      isLight ? "text-slate-800" : "text-white/90"
+                    }`}
+                  />
+                </div>
+              )}
+              {kind === "system" && (
+                <div className="flex shrink-0 items-center gap-1 font-mono text-[10px] font-semibold tabular-nums">
+                  {idleBattery?.isCharging ? (
+                    <BatteryCharging className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : (
+                    <Battery
+                      className={`h-3.5 w-3.5 ${
+                        isLight ? "text-slate-700" : "text-white/75"
+                      }`}
+                    />
+                  )}
+                  <span
+                    className={
+                      idleBattery?.isCharging
+                        ? "text-emerald-300"
+                        : isLight
+                          ? "text-slate-800"
+                          : "text-white/85"
+                    }
+                  >
+                    {idleBattery ? `${idleBattery.percent}%` : "--%"}
+                  </span>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {petEnabled && (
+          <div className="shrink-0">
+            <MiniPetEmblem
+              primaryColor={primaryColor}
+              secondaryColor={secondaryColor}
+              themeMode={themeMode}
+              active={isHovered}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // Paused-Mode Cute Minimalist Pet Face (cursor eye-tracking!)
-  if (isPetIdleMode) {
+  if (compactMode === "pet") {
     return (
       <div
         onClick={onExpand}
@@ -235,28 +468,6 @@ export function CompactView({
           themeMode={themeMode}
           telemetry={petTelemetry}
         />
-      </div>
-    );
-  }
-
-  // Minimal Clock + Weather pill when paused & pet disabled
-  if (!isPlaying && !systemNotice && !liveTimerBadge) {
-    return (
-      <div
-        onClick={onExpand}
-        className="flex h-full w-full cursor-pointer items-center justify-center gap-2 px-3"
-      >
-        <span className="font-mono text-[11px] font-semibold tabular-nums text-white/90">
-          {clockTime}
-        </span>
-        {weatherBadge && (
-          <>
-            <span className="text-white/30">·</span>
-            <span className="font-mono text-[10.5px] font-medium tabular-nums text-white/80">
-              {weatherBadge}
-            </span>
-          </>
-        )}
       </div>
     );
   }
@@ -312,7 +523,7 @@ export function CompactView({
             ) : (
               <>
                 <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-white/80">
-                  {clockTime}
+                  {clock.time}
                 </span>
                 {weatherBadge && (
                   <span className="shrink-0 font-mono text-[10px] font-medium tabular-nums text-white/80">

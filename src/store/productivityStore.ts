@@ -12,6 +12,7 @@ import {
   computeRemainingMs,
   getTodayIsoDate,
 } from "../utils/timerLogic";
+import { pushNotchHudEvent } from "./hudStore";
 import { useUiStore } from "./uiStore";
 
 export type TimerStatus = "IDLE" | "RUNNING" | "PAUSED" | "FINISHED";
@@ -100,7 +101,9 @@ interface ProductivityStoreState {
   timerRemainingMs: number;
   timerStatus: TimerStatus;
   timerEndsAtMs: number | null;
+  timerLabel: string;
 
+  setTimerLabel: (label: string) => void;
   setTimerPreset: (minutes: number) => void;
   setTimerCustom: (minutes: number, seconds: number) => void;
   startTimer: () => void;
@@ -218,6 +221,9 @@ export const useProductivityStore = create<ProductivityStoreState>(
     timerRemainingMs: DEFAULT_TIMER_DURATION_MS,
     timerStatus: "IDLE",
     timerEndsAtMs: null,
+    timerLabel: "",
+
+    setTimerLabel: (label) => set({ timerLabel: label.slice(0, 24) }),
 
     setTimerPreset: (minutes) => {
       stopTimerInterval();
@@ -308,6 +314,14 @@ export const useProductivityStore = create<ProductivityStoreState>(
           timerEndsAtMs: null,
         });
         playTimerCompletionChime();
+        const doneLabel = state.timerLabel.trim() || "Timer Complete!";
+        pushNotchHudEvent({
+          kind: "notification",
+          title: doneLabel,
+          appName: "Timer",
+          body: "Countdown finished",
+          detail: "00:00",
+        });
         const ui = useUiStore.getState();
         ui.triggerSplitActivity({
           kind: "INFO",
