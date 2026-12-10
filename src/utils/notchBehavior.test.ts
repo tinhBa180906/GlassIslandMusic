@@ -5,14 +5,20 @@ import {
   UNIFIED_PANEL_HEIGHT_COLLAPSED_PX,
   UNIFIED_PANEL_HEIGHT_DOCK_OPEN_PX,
   UNIFIED_PANEL_WIDTH_PX,
+  buildBottomDockedNotchClipPath,
   buildDockedNotchClipPath,
   buildDockedNotchRimPath,
+  clampHorizontalOffsetPx,
+  computeBottomTaskbarInsetPx,
   computeGlassSurfaceTokens,
   computeNotchHoverIntentMs,
+  getIslandHorizontalAlign,
   getUnifiedPanelDimensions,
+  isBottomIslandPosition,
   shouldActivateGhostDodge,
   shouldAutoTuckNotch,
   shouldCollapseOnWindowBlur,
+  shouldSyncHideForTaskbar,
 } from "./notchBehavior.ts";
 
 test("shouldAutoTuckNotch tucks only when docked, maximized, compact, and unhovered", () => {
@@ -193,4 +199,78 @@ test("shouldCollapseOnWindowBlur blocks collapse during tab switch or when curso
   // Genuine click on external window outside notch after grace window -> true
   assert.equal(shouldCollapseOnWindowBlur(2000, 1450, false, false), true);
   assert.equal(shouldCollapseOnWindowBlur(1450, 1450, false, false), true);
+});
+
+test("bottom taskbar layout computes exact insets, wake-strip clearance, and sync_hide behavior", () => {
+  assert.equal(isBottomIslandPosition("taskbar_left"), true);
+  assert.equal(isBottomIslandPosition("taskbar_right"), true);
+  assert.equal(isBottomIslandPosition("top_center"), false);
+  assert.equal(getIslandHorizontalAlign("taskbar_left"), "left");
+  assert.equal(getIslandHorizontalAlign("taskbar_right"), "right");
+  assert.equal(getIslandHorizontalAlign("top_center"), "center");
+  assert.equal(clampHorizontalOffsetPx(999), 240);
+  assert.equal(clampHorizontalOffsetPx(-999), -240);
+
+  const base = {
+    position: "taskbar_right" as const,
+    notchStyle: "floating" as const,
+    islandState: "COMPACT" as const,
+    compactHeightPx: 38,
+    taskbarThicknessPx: 48,
+    isTaskbarAutoHide: false,
+    isTaskbarRevealed: true,
+    taskbarAutoHideBehavior: "float_dodge" as const,
+    isHovered: false,
+    hasUrgentOverlay: false,
+  };
+
+  assert.equal(computeBottomTaskbarInsetPx(base), 5);
+  assert.equal(
+    computeBottomTaskbarInsetPx({ ...base, notchStyle: "docked" }),
+    0,
+  );
+  assert.equal(
+    computeBottomTaskbarInsetPx({ ...base, islandState: "EXPANDED" }),
+    56,
+  );
+  assert.equal(
+    computeBottomTaskbarInsetPx({
+      ...base,
+      isTaskbarAutoHide: true,
+      isTaskbarRevealed: false,
+    }),
+    6,
+  );
+  assert.equal(
+    shouldSyncHideForTaskbar({
+      ...base,
+      isTaskbarAutoHide: true,
+      isTaskbarRevealed: false,
+      taskbarAutoHideBehavior: "float_dodge",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldSyncHideForTaskbar({
+      ...base,
+      isTaskbarAutoHide: true,
+      isTaskbarRevealed: false,
+      taskbarAutoHideBehavior: "sync_hide",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldSyncHideForTaskbar({
+      ...base,
+      isTaskbarAutoHide: true,
+      isTaskbarRevealed: false,
+      taskbarAutoHideBehavior: "sync_hide",
+      hasUrgentOverlay: true,
+    }),
+    false,
+  );
+
+  const bottomClip = buildBottomDockedNotchClipPath(220, 32, 20, 12);
+  assert.ok(bottomClip.startsWith("M 0 32 A 12 12"));
+  assert.ok(bottomClip.endsWith("Z"));
 });

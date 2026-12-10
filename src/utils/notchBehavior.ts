@@ -254,3 +254,170 @@ export function computeNotchHoverIntentMs(notchStyle: NotchStyleMode): number {
     ? DOCKED_HOVER_INTENT_MS
     : FLOATING_HOVER_INTENT_MS;
 }
+
+// --- Multi-Position & Taskbar Placement (`FEAT-3.8.0`) ---
+
+export type IslandPosition =
+  | "top_center"
+  | "top_left"
+  | "top_right"
+  | "taskbar_left"
+  | "taskbar_right";
+
+export type TaskbarAutoHideBehavior = "float_dodge" | "sync_hide";
+
+export const DEFAULT_ISLAND_POSITION: IslandPosition = "top_center";
+export const DEFAULT_TASKBAR_AUTO_HIDE_BEHAVIOR: TaskbarAutoHideBehavior =
+  "float_dodge";
+export const MIN_HORIZONTAL_OFFSET_PX = -240;
+export const MAX_HORIZONTAL_OFFSET_PX = 240;
+export const TASKBAR_AUTO_HIDE_WAKE_STRIP_PX = 6;
+
+export function isIslandPosition(value: unknown): value is IslandPosition {
+  return (
+    value === "top_center" ||
+    value === "top_left" ||
+    value === "top_right" ||
+    value === "taskbar_left" ||
+    value === "taskbar_right"
+  );
+}
+
+export function isBottomIslandPosition(position: IslandPosition): boolean {
+  return position === "taskbar_left" || position === "taskbar_right";
+}
+
+export function getIslandHorizontalAlign(
+  position: IslandPosition,
+): "left" | "center" | "right" {
+  if (position === "top_left" || position === "taskbar_left") return "left";
+  if (position === "top_right" || position === "taskbar_right") return "right";
+  return "center";
+}
+
+export function clampHorizontalOffsetPx(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(
+    Math.max(MIN_HORIZONTAL_OFFSET_PX, Math.min(MAX_HORIZONTAL_OFFSET_PX, value)),
+  );
+}
+
+export interface BottomTaskbarLayoutInput {
+  position: IslandPosition;
+  notchStyle: NotchStyleMode;
+  islandState: "PEEK" | "COMPACT" | "EXPANDED" | "EXTENDED";
+  compactHeightPx: number;
+  taskbarThicknessPx: number;
+  isTaskbarAutoHide: boolean;
+  isTaskbarRevealed: boolean;
+  taskbarAutoHideBehavior: TaskbarAutoHideBehavior;
+  isHovered: boolean;
+  hasUrgentOverlay: boolean;
+}
+
+/**
+ * Returns `true` when GlassIsland should smoothly tuck/hide with an auto-hidden Windows Taskbar
+ * (`sync_hide` mode) and pass `(0, 0, 0, 0)` hit bounds for 100% click-through.
+ */
+export function shouldSyncHideForTaskbar(
+  input: BottomTaskbarLayoutInput,
+): boolean {
+  if (!isBottomIslandPosition(input.position)) return false;
+  if (input.taskbarAutoHideBehavior !== "sync_hide") return false;
+  if (!input.isTaskbarAutoHide || input.isTaskbarRevealed) return false;
+  if (input.islandState !== "COMPACT" && input.islandState !== "PEEK") {
+    return false;
+  }
+  if (input.isHovered || input.hasUrgentOverlay) return false;
+  return true;
+}
+
+/**
+ * Computes exact bottom vertical inset (in logical px inside the `600x360` envelope)
+ * for Taskbar-anchored modes (`taskbar_left` / `taskbar_right`):
+ * - Expanded/Extended rises upward above the taskbar (`taskbarThickness + 8px`, or `8px` if hidden).
+ * - Auto-hide hidden + `float_dodge`: `6px` bottom margin leaving bottom trigger strip click-through!
+ * - Visible/revealed taskbar: Compact Floating centered in taskbar; Compact Docked flush (`0px`).
+ */
+export function computeBottomTaskbarInsetPx(
+  input: BottomTaskbarLayoutInput,
+): number {
+  if (!isBottomIslandPosition(input.position)) return 0;
+  const tbThickness =
+    Number.isFinite(input.taskbarThicknessPx) && input.taskbarThicknessPx > 0
+      ? Math.max(32, Math.min(96, input.taskbarThicknessPx))
+      : 48;
+
+  const isExpanded =
+    input.islandState === "EXPANDED" || input.islandState === "EXTENDED";
+
+  if (input.isTaskbarAutoHide && !input.isTaskbarRevealed) {
+    return isExpanded ? 8 : TASKBAR_AUTO_HIDE_WAKE_STRIP_PX;
+  }
+
+  if (isExpanded) {
+    return Math.round(tbThickness + 8);
+  }
+
+  if (input.notchStyle === "docked") {
+    return 0;
+  }
+
+  return Math.max(4, Math.round((tbThickness - input.compactHeightPx) / 2));
+}
+
+/**
+ * Builds the inverted bottom-flush concave-filleted SVG clip path spanning `[0 .. W + 2*F] x [0 .. H]`
+ * for bottom-docked Taskbar Notch mode (flat bottom edge, top rounded corners, concave bottom ears).
+ */
+export function buildBottomDockedNotchClipPath(
+  bodyWidth: number,
+  height: number,
+  topRadius: number,
+  filletRadius: number = DOCKED_FILLET_RADIUS_PX,
+): string {
+  const w = Math.max(2, Math.round(bodyWidth * 10) / 10);
+  const h = Math.max(2, Math.round(height * 10) / 10);
+  const f = Math.max(0, Math.min(filletRadius, h / 2, w / 4));
+  const r = Math.max(0, Math.min(topRadius, w / 2, Math.max(0, h - f)));
+  const totalW = Math.round((w + 2 * f) * 10) / 10;
+
+  return (
+    `M 0 ${h} ` +
+    `A ${f} ${f} 0 0 0 ${f} ${h - f} ` +
+    `L ${f} ${r} ` +
+    `A ${r} ${r} 0 0 1 ${f + r} 0 ` +
+    `L ${f + w - r} 0 ` +
+    `A ${r} ${r} 0 0 1 ${f + w} ${r} ` +
+    `L ${f + w} ${h - f} ` +
+    `A ${f} ${f} 0 0 0 ${totalW} ${h} ` +
+    `Z`
+  );
+}
+
+/**
+ * Open contour stroke path matching `buildBottomDockedNotchClipPath` (omits flat bottom edge `y = H`).
+ */
+export function buildBottomDockedNotchRimPath(
+  bodyWidth: number,
+  height: number,
+  topRadius: number,
+  filletRadius: number = DOCKED_FILLET_RADIUS_PX,
+): string {
+  const w = Math.max(2, Math.round(bodyWidth * 10) / 10);
+  const h = Math.max(2, Math.round(height * 10) / 10);
+  const f = Math.max(0, Math.min(filletRadius, h / 2, w / 4));
+  const r = Math.max(0, Math.min(topRadius, w / 2, Math.max(0, h - f)));
+  const totalW = Math.round((w + 2 * f) * 10) / 10;
+
+  return (
+    `M 0 ${h} ` +
+    `A ${f} ${f} 0 0 0 ${f} ${h - f} ` +
+    `L ${f} ${r} ` +
+    `A ${r} ${r} 0 0 1 ${f + r} 0 ` +
+    `L ${f + w - r} 0 ` +
+    `A ${r} ${r} 0 0 1 ${f + w} ${r} ` +
+    `L ${f + w} ${h - f} ` +
+    `A ${f} ${f} 0 0 0 ${totalW} ${h}`
+  );
+}

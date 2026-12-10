@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchLyricsByMetadata } from "../ipc";
-import type { LyricsData } from "../types";
+import type { LyricsData, SyncedLyricLine } from "../types";
+import {
+  buildLyricsLookupCandidates,
+  normalizeForComparison,
+  pickBestLrclibCandidate,
+  type LrclibSearchResult,
+} from "../utils/lyricsQueryLogic";
 import { getTriLineLyricWindow } from "../utils/mediaSyncLogic";
 import {
   findActiveLyricIndex,
@@ -10,6 +16,7 @@ import {
 export interface LiveLyricsState {
   isLoading: boolean;
   hasLyrics: boolean;
+  isSynced: boolean;
   isInstrumental: boolean;
   prev2Line: string | null;
   prevLine: string | null;
@@ -17,6 +24,7 @@ export interface LiveLyricsState {
   activeLineDurationMs: number | null;
   nextLine: string | null;
   next2Line: string | null;
+  plainLines: string[];
 }
 
 export interface LiveLyricsInput {
@@ -32,10 +40,116 @@ export interface LiveLyricsInput {
 
 const liveLyricsCache = new Map<string, LyricsData>();
 
+const EMPTY_LYRICS_STATE: LiveLyricsState = {
+  isLoading: false,
+  hasLyrics: false,
+  isSynced: false,
+  isInstrumental: false,
+  prev2Line: null,
+  prevLine: null,
+  activeLine: null,
+  activeLineDurationMs: null,
+  nextLine: null,
+  next2Line: null,
+  plainLines: [],
+};
+
+function parseLrcLinesClient(raw: string): SyncedLyricLine[] {
+  const lines: SyncedLyricLine[] = [];
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const tagRe = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+    const timestamps: number[] = [];
+    let lastEnd = 0;
+    let m: RegExpExecArray | null;
+    while ((m = tagRe.exec(trimmed)) !== null) {
+      const mins = Number(m[1] ?? 0);
+      const secs = Number(m[2] ?? 0);
+      const fracStr = m[3] ?? "";
+      const ms =
+        fracStr.length === 1
+          ? Number(fracStr) * 100
+          : fracStr.length === 2
+            ? Number(fracStr) * 10
+            : fracStr.length >= 3
+              ? Number(fracStr.slice(0, 3))
+              : 0;
+      if (secs < 60) {
+        timestamps.push(mins * 60_000 + secs * 1000 + ms);
+      }
+      lastEnd = m.index + m[0].length;
+    }
+    const text = trimmed.slice(lastEnd).trim();
+    if (!text || timestamps.length === 0) continue;
+    for (const time_ms of timestamps) {
+      lines.push({ time_ms, text });
+    }
+  }
+  lines.sort((a, b) => a.time_ms - b.time_ms);
+  return lines;
+}
+
+function searchResultToLyricsData(
+  trackKey: string,
+  result: LrclibSearchResult,
+): LyricsData {
+  const syncedRaw = result.syncedLyrics?.trim() ?? "";
+  if (syncedRaw) {
+    const parsed = parseLrcLinesClient(syncedRaw);
+    if (parsed.length > 0) {
+      return {
+        track_id: trackKey,
+        synced: true,
+        lines: parsed,
+        source: "LRCLIB",
+      };
+    }
+  }
+  if (result.instrumental) {
+    return {
+      track_id: trackKey,
+      synced: false,
+      lines: [],
+      source: "LRCLIB_INSTRUMENTAL",
+    };
+  }
+  const plainRaw = result.plainLyrics?.trim() ?? "";
+  if (plainRaw) {
+    const plainLines: SyncedLyricLine[] = plainRaw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0)
+      .map((text) => ({ time_ms: 0, text }));
+    if (plainLines.length > 0) {
+      return {
+        track_id: trackKey,
+        synced: false,
+        lines: plainLines,
+        source: "LRCLIB",
+      };
+    }
+  }
+  return { track_id: trackKey, synced: false, lines: [], source: "NONE" };
+}
+
+async function queryLrclibSearchDirect(
+  q: string,
+  signal: AbortSignal,
+): Promise<LrclibSearchResult[]> {
+  const url = `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`;
+  const resp = await fetch(url, {
+    signal,
+    headers: { Accept: "application/json" },
+  });
+  if (!resp.ok) return [];
+  const data: unknown = await resp.json();
+  return Array.isArray(data) ? (data as LrclibSearchResult[]) : [];
+}
+
 /**
- * Lightweight live synced lyrics hook synced directly to universal Windows GSMTC tracks
- * via LRCLIB (`lyrics_fetch_by_metadata`).
- * - Updates React state ONLY when the active lyric line index actually changes.
+ * Lightweight live synced/plain lyrics hook synced directly to universal Windows GSMTC tracks
+ * with YouTube / YouTube Music multi-candidate sanitization & tolerant duration scoring (`FEAT-3.8.0`).
  */
 export function useLiveLyrics({
   trackKey,
@@ -70,8 +184,10 @@ export function useLiveLyrics({
     }
   }, [positionMs, durationMs, lyrics]);
 
+  const cacheKey = `${normalizeForComparison(title)}|${normalizeForComparison(artist)}`;
+
   useEffect(() => {
-    if (!enabled || !trackKey || !title.trim()) {
+    if (!enabled || !title.trim()) {
       requestSeqRef.current += 1;
       setLyrics(null);
       setIsLoading(false);
@@ -79,7 +195,8 @@ export function useLiveLyrics({
       return;
     }
 
-    const cached = liveLyricsCache.get(trackKey);
+    const effectiveTrackKey = trackKey || cacheKey;
+    const cached = liveLyricsCache.get(cacheKey);
     if (cached) {
       setLyrics(cached);
       setIsLoading(false);
@@ -93,22 +210,95 @@ export function useLiveLyrics({
 
     const seq = requestSeqRef.current + 1;
     requestSeqRef.current = seq;
+    const controller = new AbortController();
     setIsLoading(true);
     setLyrics(null);
     setActiveIndex(-1);
 
-    fetchLyricsByMetadata({
-      trackKey,
-      title,
-      artist,
-      album,
-      durationMs,
-    })
+    const runCascade = async (): Promise<LyricsData> => {
+      const durationSec = durationMs > 0 ? durationMs / 1000 : 0;
+      const candidates = buildLyricsLookupCandidates(
+        title,
+        artist,
+        album,
+        durationSec,
+      );
+
+      let bestPlainFallback: LyricsData | null = null;
+
+      // Stage 1..4: Try exact/cleaned candidates via Rust LRCLIB IPC (fast, cached, CORS-free)
+      for (const cand of candidates) {
+        if (controller.signal.aborted) {
+          return { track_id: effectiveTrackKey, synced: false, lines: [], source: "NONE" };
+        }
+        if (cand.kind === "exact") {
+          try {
+            const data = await fetchLyricsByMetadata({
+              trackKey: effectiveTrackKey,
+              title: cand.track,
+              artist: cand.artist,
+              album: cand.album ?? "",
+              durationMs,
+            });
+            if (data.source !== "NONE") {
+              if (data.synced || data.source === "LRCLIB_INSTRUMENTAL") {
+                return data;
+              }
+              if (!bestPlainFallback && data.lines.length > 0) {
+                bestPlainFallback = data;
+              }
+            }
+          } catch {
+            // Continue cascade
+          }
+        }
+      }
+
+      // Stage 5: Broad LRCLIB `/api/search?q=...` scored with tolerant YouTube MV matcher
+      for (const cand of candidates) {
+        if (controller.signal.aborted) break;
+        if (cand.kind === "search" && cand.q) {
+          try {
+            const results = await queryLrclibSearchDirect(cand.q, controller.signal);
+            const picked = pickBestLrclibCandidate(
+              results,
+              title,
+              artist,
+              durationSec,
+            );
+            if (picked) {
+              const converted = searchResultToLyricsData(effectiveTrackKey, picked);
+              if (converted.source !== "NONE") {
+                if (converted.synced || converted.source === "LRCLIB_INSTRUMENTAL") {
+                  return converted;
+                }
+                if (!bestPlainFallback && converted.lines.length > 0) {
+                  bestPlainFallback = converted;
+                }
+              }
+            }
+          } catch {
+            // Ignore aborted or transient network errors
+          }
+        }
+      }
+
+      return (
+        bestPlainFallback ?? {
+          track_id: effectiveTrackKey,
+          synced: false,
+          lines: [],
+          source: "NONE",
+        }
+      );
+    };
+
+    void runCascade()
       .then((data) => {
-        if (requestSeqRef.current !== seq) {
+        if (requestSeqRef.current !== seq || controller.signal.aborted) {
           return;
         }
-        liveLyricsCache.set(trackKey, data);
+        liveLyricsCache.set(cacheKey, data);
         setLyrics(data);
         setActiveIndex(
           data.synced
@@ -118,13 +308,17 @@ export function useLiveLyrics({
         setIsLoading(false);
       })
       .catch(() => {
-        if (requestSeqRef.current !== seq) {
+        if (requestSeqRef.current !== seq || controller.signal.aborted) {
           return;
         }
         setLyrics(null);
         setIsLoading(false);
       });
-  }, [enabled, trackKey, title, artist, album, durationMs]);
+
+    return () => {
+      controller.abort();
+    };
+  }, [enabled, trackKey, cacheKey, title, artist, album, durationMs]);
 
   useEffect(() => {
     if (!enabled || !isPlaying || !lyrics?.synced || lyrics.lines.length === 0) {
@@ -148,64 +342,39 @@ export function useLiveLyrics({
     return () => window.clearInterval(intervalId);
   }, [enabled, lyrics, isPlaying]);
 
-  if (!enabled || !trackKey) {
-    return {
-      isLoading: false,
-      hasLyrics: false,
-      isInstrumental: false,
-      prev2Line: null,
-      prevLine: null,
-      activeLine: null,
-      activeLineDurationMs: null,
-      nextLine: null,
-      next2Line: null,
-    };
+  if (!enabled || !title.trim()) {
+    return EMPTY_LYRICS_STATE;
   }
 
   if (isLoading) {
-    return {
-      isLoading: true,
-      hasLyrics: false,
-      isInstrumental: false,
-      prev2Line: null,
-      prevLine: null,
-      activeLine: null,
-      activeLineDurationMs: null,
-      nextLine: null,
-      next2Line: null,
-    };
+    return { ...EMPTY_LYRICS_STATE, isLoading: true };
   }
 
   if (!lyrics || lyrics.source === "NONE") {
-    return {
-      isLoading: false,
-      hasLyrics: false,
-      isInstrumental: false,
-      prev2Line: null,
-      prevLine: null,
-      activeLine: null,
-      activeLineDurationMs: null,
-      nextLine: null,
-      next2Line: null,
-    };
+    return EMPTY_LYRICS_STATE;
   }
 
   if (lyrics.source === "LRCLIB_INSTRUMENTAL") {
     return {
-      isLoading: false,
+      ...EMPTY_LYRICS_STATE,
       hasLyrics: true,
       isInstrumental: true,
-      prev2Line: null,
-      prevLine: null,
       activeLine: "♪ Instrumental ♪",
-      activeLineDurationMs: null,
-      nextLine: null,
-      next2Line: null,
     };
   }
 
   if (lyrics.lines.length > 0) {
-    const idx = lyrics.synced && activeIndex >= 0 ? activeIndex : 0;
+    if (!lyrics.synced) {
+      return {
+        ...EMPTY_LYRICS_STATE,
+        hasLyrics: true,
+        isSynced: false,
+        activeLine: lyrics.lines[0]?.text ?? null,
+        plainLines: lyrics.lines.map((l) => l.text),
+      };
+    }
+
+    const idx = activeIndex >= 0 ? activeIndex : 0;
     const tri = getTriLineLyricWindow(lyrics.lines, idx);
     const prev2Line = idx - 2 >= 0 ? (lyrics.lines[idx - 2]?.text ?? null) : null;
     const next2Line =
@@ -215,25 +384,17 @@ export function useLiveLyrics({
     return {
       isLoading: false,
       hasLyrics: true,
+      isSynced: true,
       isInstrumental: false,
       prev2Line,
       prevLine: tri.prev,
       activeLine: tri.active,
-      activeLineDurationMs: lyrics.synced ? tri.activeDurationMs : null,
+      activeLineDurationMs: tri.activeDurationMs,
       nextLine: tri.next,
       next2Line,
+      plainLines: lyrics.lines.map((l) => l.text),
     };
   }
 
-  return {
-    isLoading: false,
-    hasLyrics: false,
-    isInstrumental: false,
-    prev2Line: null,
-    prevLine: null,
-    activeLine: null,
-    activeLineDurationMs: null,
-    nextLine: null,
-    next2Line: null,
-  };
+  return EMPTY_LYRICS_STATE;
 }

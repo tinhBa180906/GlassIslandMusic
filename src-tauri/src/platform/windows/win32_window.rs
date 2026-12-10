@@ -38,6 +38,8 @@ use crate::platform::windows::hit_test::{
 };
 #[cfg(target_os = "windows")]
 use crate::platform::windows::monitors::{enumerate_physical_monitors, resolve_target_monitor};
+#[cfg(target_os = "windows")]
+use crate::platform::windows::taskbar::{compute_island_window_origin, IslandPosition, RectI32};
 
 pub const ISLAND_WINDOW_LOGICAL_WIDTH: f64 = 600.0;
 pub const ISLAND_WINDOW_LOGICAL_HEIGHT: f64 = 360.0;
@@ -214,6 +216,23 @@ pub fn configure_island_window_for_monitor(
     target_monitor_id: &str,
     top_margin_px: i32,
 ) -> Result<String, CoreError> {
+    configure_island_window_with_placement(
+        hwnd,
+        target_monitor_id,
+        top_margin_px,
+        IslandPosition::TopCenter,
+        0.0,
+    )
+}
+
+#[cfg(target_os = "windows")]
+pub fn configure_island_window_with_placement(
+    hwnd: HWND,
+    target_monitor_id: &str,
+    top_margin_px: i32,
+    position: IslandPosition,
+    horizontal_offset_logical_px: f64,
+) -> Result<String, CoreError> {
     // Install non-client message interceptor BEFORE SWP_FRAMECHANGED so WM_NCCALCSIZE,
     // WM_NCPAINT, and WM_NCACTIVATE never paint a top titlebar strip.
     let _ = install_frameless_nc_subclass(hwnd);
@@ -263,12 +282,28 @@ pub fn configure_island_window_for_monitor(
 
     if let Ok(monitors) = enumerate_physical_monitors() {
         if let Some(target) = resolve_target_monitor(&monitors, target_monitor_id) {
-            let (phys_x, phys_y, phys_w, phys_h) = compute_centered_top_origin(
-                target.left,
-                target.top,
-                target.info.width_px as i32,
-                target.info.dpi_scale,
-                top_margin_px,
+            let scale = if target.info.dpi_scale.is_finite() && target.info.dpi_scale > 0.0 {
+                target.info.dpi_scale
+            } else {
+                1.0
+            };
+            let phys_w = (ISLAND_WINDOW_LOGICAL_WIDTH * scale).round() as i32;
+            let phys_h = (ISLAND_WINDOW_LOGICAL_HEIGHT * scale).round() as i32;
+            let offset_phys = (horizontal_offset_logical_px * scale).round() as i32;
+            let top_margin_phys = (f64::from(top_margin_px) * scale).round() as i32;
+            let mon_rect = RectI32 {
+                left: target.left,
+                top: target.top,
+                right: target.left + target.info.width_px as i32,
+                bottom: target.top + target.info.height_px as i32,
+            };
+            let (phys_x, phys_y) = compute_island_window_origin(
+                mon_rect,
+                phys_w,
+                phys_h,
+                position,
+                offset_phys,
+                top_margin_phys,
             );
             // SAFETY: `hwnd` is valid; positioning with HWND_TOPMOST and SWP_NOACTIVATE avoids focus steal.
             unsafe {
@@ -514,7 +549,7 @@ pub fn get_cursor_pos() -> Result<(i32, i32), CoreError> {
 }
 
 #[cfg(target_os = "windows")]
-fn query_dpi_scale(hwnd: HWND) -> f64 {
+pub(crate) fn query_dpi_scale(hwnd: HWND) -> f64 {
     // SAFETY: `GetDpiForWindow` safely returns 0 if the handle is invalid, which we guard below.
     let dpi = unsafe { GetDpiForWindow(hwnd) };
     if dpi == 0 {

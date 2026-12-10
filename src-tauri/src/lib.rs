@@ -39,8 +39,11 @@ use crate::platform::windows::notification_monitor::spawn_notification_monitor;
 use crate::platform::windows::power::spawn_power_session_watcher;
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
+use crate::platform::windows::taskbar::spawn_taskbar_monitor;
+use crate::platform::windows::taskbar::IslandPlacementConfig;
+#[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
-    configure_island_window_for_monitor, configure_settings_window_chrome, hwnd_from_raw,
+    configure_island_window_with_placement, configure_settings_window_chrome, hwnd_from_raw,
 };
 use crate::playback::{PlaybackOrchestrator, TauriPlaybackEventSink};
 use crate::providers::{
@@ -60,6 +63,7 @@ pub struct AppState {
     pub dxgi_capture: Arc<DxgiCaptureController>,
     pub orchestrator: Arc<PlaybackOrchestrator>,
     pub island_bounds: Arc<AtomicIslandBounds>,
+    pub island_placement: Arc<RwLock<IslandPlacementConfig>>,
     pub runtime_flags: Arc<PlatformRuntimeFlags>,
     pub glass_mode: Arc<RwLock<GlassMode>>,
     pub hotkeys: Arc<HotkeyManager>,
@@ -174,6 +178,10 @@ pub fn run() {
             orchestrator.set_cross_matcher(cross_matcher);
 
             let island_bounds = Arc::new(AtomicIslandBounds::default());
+            let island_placement = Arc::new(RwLock::new(IslandPlacementConfig {
+                position: prefs.island_position,
+                horizontal_offset_px: prefs.island_horizontal_offset_px,
+            }));
             let runtime_flags = Arc::new(PlatformRuntimeFlags::new());
             let fullscreen_hide =
                 crate::storage::repositories::settings::SettingsRepository::new(&db)
@@ -225,6 +233,7 @@ pub fn run() {
                 dxgi_capture,
                 orchestrator,
                 island_bounds,
+                island_placement,
                 runtime_flags,
                 glass_mode,
                 hotkeys: Arc::clone(&hotkeys),
@@ -262,17 +271,25 @@ pub fn run() {
                 match island_window.hwnd() {
                     Ok(hwnd) => {
                         let hwnd_raw = hwnd.0 as isize;
-                        if let Err(err) = configure_island_window_for_monitor(
+                        if let Err(err) = configure_island_window_with_placement(
                             hwnd_from_raw(hwnd_raw),
                             &prefs.target_monitor_id,
                             commands::window::effective_top_margin_px(
                                 prefs.docked_mode,
                                 prefs.top_margin_px,
                             ),
+                            prefs.island_position,
+                            prefs.island_horizontal_offset_px,
                         ) {
                             error!(error = %err, "Failed to configure island Win32 styles");
                         }
                         let state = app.state::<AppState>();
+                        spawn_taskbar_monitor(
+                            app.handle().clone(),
+                            hwnd_raw,
+                            Arc::clone(&state.island_placement),
+                            state.shutdown_token.clone(),
+                        );
                         if let Err(err) = spawn_hit_test_worker(
                             hwnd_raw,
                             Arc::clone(&state.island_bounds),
@@ -321,6 +338,8 @@ pub fn run() {
             commands::ping,
             commands::window::update_island_bounds,
             commands::window::window_set_docked_mode,
+            commands::window::set_island_position,
+            commands::window::get_taskbar_state,
             commands::window::window_set_ghost_mode,
             commands::window::set_glass_mode,
             commands::window::list_monitors,

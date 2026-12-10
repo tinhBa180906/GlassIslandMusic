@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   BatteryCharging,
   CircleDot,
@@ -15,13 +16,25 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import { setGlassMode, windowSetDockedMode } from "../../ipc";
+import {
+  getTaskbarState,
+  setGlassMode,
+  setIslandPosition,
+  windowSetDockedMode,
+} from "../../ipc";
 import { useSettingsStore, useUiStore, type NotchStyle } from "../../store";
 import {
   MAX_IDLE_NOTE_CHARS,
   resolveActiveIdleWidgets,
   type IdleWidgetKind,
 } from "../../utils/idleDisplayLogic";
+import {
+  MAX_HORIZONTAL_OFFSET_PX,
+  MIN_HORIZONTAL_OFFSET_PX,
+  isBottomIslandPosition,
+  type IslandPosition,
+  type TaskbarAutoHideBehavior,
+} from "../../utils/notchBehavior";
 import {
   ACCENT_PRESETS,
   computeNotchSurfaceAppearance,
@@ -91,6 +104,10 @@ export function AppearanceTab() {
   const idleNoteText = useUiStore((s) => s.idleNoteText);
   const idleShowSeconds = useUiStore((s) => s.idleShowSeconds);
   const startupHelloEnabled = useUiStore((s) => s.startupHelloEnabled);
+  const islandPosition = useUiStore((s) => s.islandPosition);
+  const islandHorizontalOffsetPx = useUiStore((s) => s.islandHorizontalOffsetPx);
+  const taskbarAutoHideBehavior = useUiStore((s) => s.taskbarAutoHideBehavior);
+  const taskbarState = useUiStore((s) => s.taskbarState);
 
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const setLiquidWaveEnabled = useUiStore((s) => s.setLiquidWaveEnabled);
@@ -112,6 +129,36 @@ export function AppearanceTab() {
   const triggerStartupHelloReplay = useUiStore(
     (s) => s.triggerStartupHelloReplay,
   );
+  const setIslandPositionState = useUiStore((s) => s.setIslandPositionState);
+  const setIslandHorizontalOffsetPx = useUiStore(
+    (s) => s.setIslandHorizontalOffsetPx,
+  );
+  const setTaskbarAutoHideBehavior = useUiStore(
+    (s) => s.setTaskbarAutoHideBehavior,
+  );
+  const setTaskbarState = useUiStore((s) => s.setTaskbarState);
+
+  useEffect(() => {
+    void getTaskbarState()
+      .then((tb) => setTaskbarState(tb))
+      .catch(() => {});
+  }, [setTaskbarState]);
+
+  const handleSelectIslandPosition = (nextPos: IslandPosition) => {
+    setIslandPositionState(nextPos);
+    void setIslandPosition(nextPos, islandHorizontalOffsetPx)
+      .then((tb) => setTaskbarState(tb))
+      .catch(() => {});
+  };
+
+  const handleHorizontalOffsetChange = (nextOffset: number) => {
+    setIslandHorizontalOffsetPx(nextOffset);
+    void setIslandPosition(islandPosition, nextOffset)
+      .then((tb) => setTaskbarState(tb))
+      .catch(() => {});
+  };
+
+  const isBottomPlacement = isBottomIslandPosition(islandPosition);
 
   const isDocked = notchStyle === "docked";
   const isPitchBlack = surfaceStyle === "pitch_black";
@@ -787,6 +834,187 @@ export function AppearanceTab() {
             );
           })()}
         </div>
+      </section>
+
+      {/* Position & Taskbar Placement Studio (`FEAT-3.8.0`) */}
+      <section className="studio-card rounded-2xl p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-medium text-white">
+              Position &amp; Taskbar Placement
+            </h3>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+              Anchor GlassIsland along the top bezel or embed it on the left or
+              right side of the Windows Taskbar.
+            </p>
+          </div>
+          {isBottomPlacement && (
+            <span
+              className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                taskbarState.is_auto_hide
+                  ? "border-amber-300/35 bg-amber-400/12 text-amber-200"
+                  : "border-emerald-300/30 bg-emerald-400/12 text-emerald-200"
+              }`}
+            >
+              {taskbarState.is_auto_hide
+                ? "Auto-Hide Taskbar: Detected"
+                : "Standard Taskbar"}
+            </span>
+          )}
+        </div>
+
+        {/* Visual 5-Slot Mini Monitor Layout Picker */}
+        <div className="mt-3.5 flex flex-col justify-between rounded-xl border border-white/[0.10] bg-[#070B14] p-2.5">
+          {/* Top Monitor Edge Row */}
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: "top_left", label: "Top Left" },
+                { id: "top_center", label: "Top Center" },
+                { id: "top_right", label: "Top Right" },
+              ] as ReadonlyArray<{ id: IslandPosition; label: string }>
+            ).map((slot) => {
+              const active = islandPosition === slot.id;
+              return (
+                <button
+                  key={slot.id}
+                  type="button"
+                  onClick={() => handleSelectIslandPosition(slot.id)}
+                  className={`flex h-9 cursor-pointer items-center justify-center rounded-lg border text-[11px] font-medium transition-all ${
+                    active
+                      ? "border-sky-300/55 bg-sky-400/18 text-white shadow-[0_0_16px_-6px_rgba(56,189,248,0.65)]"
+                      : "border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]"
+                  }`}
+                >
+                  {slot.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="my-2.5 flex items-center justify-center">
+            <span className="font-mono text-[9.5px] tracking-widest uppercase text-slate-500">
+              Desktop Screen Area
+            </span>
+          </div>
+
+          {/* Bottom Windows Taskbar Row */}
+          <div className="grid grid-cols-2 gap-2 rounded-lg border border-white/[0.08] bg-white/[0.035] p-1.5">
+            {(
+              [
+                { id: "taskbar_left", label: "Taskbar Left" },
+                { id: "taskbar_right", label: "Taskbar Right" },
+              ] as ReadonlyArray<{ id: IslandPosition; label: string }>
+            ).map((slot) => {
+              const active = islandPosition === slot.id;
+              return (
+                <button
+                  key={slot.id}
+                  type="button"
+                  onClick={() => handleSelectIslandPosition(slot.id)}
+                  className={`flex h-9 cursor-pointer items-center justify-center rounded-md border text-[11px] font-medium transition-all ${
+                    active
+                      ? "border-sky-300/55 bg-sky-400/18 text-white shadow-[0_0_16px_-6px_rgba(56,189,248,0.65)]"
+                      : "border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]"
+                  }`}
+                >
+                  {slot.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Horizontal Offset Fine-Tuner */}
+        <div className="mt-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-white">Horizontal Offset</p>
+            <p className="mt-0.5 text-[10.5px] text-slate-400">
+              Fine-tune alignment around centered Windows 11 icons or wide system
+              trays.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="w-12 text-right font-mono text-[11px] tabular-nums text-slate-200">
+              {islandHorizontalOffsetPx > 0
+                ? `+${islandHorizontalOffsetPx}px`
+                : `${islandHorizontalOffsetPx}px`}
+            </span>
+            {islandHorizontalOffsetPx !== 0 && (
+              <button
+                type="button"
+                onClick={() => handleHorizontalOffsetChange(0)}
+                className="cursor-pointer rounded-full border border-white/12 bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-slate-200 hover:bg-white/15"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="mt-2">
+          <input
+            type="range"
+            min={MIN_HORIZONTAL_OFFSET_PX}
+            max={MAX_HORIZONTAL_OFFSET_PX}
+            step={2}
+            value={islandHorizontalOffsetPx}
+            onChange={(e) =>
+              handleHorizontalOffsetChange(Number(e.target.value))
+            }
+            aria-label="Island Horizontal Offset"
+            className="h-1.5 w-full cursor-pointer accent-sky-400"
+          />
+        </div>
+
+        {/* Contextual Auto-Hide Taskbar Behavior */}
+        {isBottomPlacement && (
+          <div className="mt-3.5 border-t border-white/[0.07] pt-3.5">
+            <p className="text-xs font-medium text-white">
+              Auto-Hide Taskbar Behavior
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {(
+                [
+                  {
+                    id: "float_dodge",
+                    title: "Smart Float & Lift",
+                    desc: "Rests 6px above bottom edge so hovering wakes the taskbar, then lifts neatly when revealed.",
+                  },
+                  {
+                    id: "sync_hide",
+                    title: "Sync Hide with Taskbar",
+                    desc: "Tucks away automatically whenever the auto-hide taskbar slides down, reappearing together.",
+                  },
+                ] as ReadonlyArray<{
+                  id: TaskbarAutoHideBehavior;
+                  title: string;
+                  desc: string;
+                }>
+              ).map((opt) => {
+                const active = taskbarAutoHideBehavior === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTaskbarAutoHideBehavior(opt.id)}
+                    className={`flex cursor-pointer flex-col rounded-xl border p-2.5 text-left transition-all ${
+                      active
+                        ? "border-sky-300/45 bg-sky-400/12 text-white"
+                        : "border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <span className="text-[11px] font-semibold">
+                      {opt.title}
+                    </span>
+                    <span className="mt-1 text-[10px] leading-snug text-slate-400">
+                      {opt.desc}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Notch Style: Floating Pill vs Hardware-Style Docked Notch */}

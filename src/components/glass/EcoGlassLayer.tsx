@@ -7,6 +7,8 @@ import {
 } from "react";
 import {
   DOCKED_FILLET_RADIUS_PX,
+  buildBottomDockedNotchClipPath,
+  buildBottomDockedNotchRimPath,
   buildDockedNotchClipPath,
   buildDockedNotchRimPath,
 } from "../../utils/notchBehavior";
@@ -24,6 +26,7 @@ interface EcoGlassLayerProps {
   width?: number;
   height?: number;
   docked?: boolean;
+  dockEdge?: "top" | "bottom";
   showDockedFillets?: boolean;
   isPeek?: boolean;
   isCompact?: boolean;
@@ -49,6 +52,7 @@ export function EcoGlassLayer({
   width = 256,
   height = 38,
   docked = false,
+  dockEdge = "top",
   showDockedFillets = false,
   isPeek = false,
   isCompact = false,
@@ -145,7 +149,9 @@ export function EcoGlassLayer({
   };
 
   const radiusStyle = docked
-    ? `0px 0px ${borderRadius}px ${borderRadius}px`
+    ? dockEdge === "bottom"
+      ? `${borderRadius}px ${borderRadius}px 0px 0px`
+      : `0px 0px ${borderRadius}px ${borderRadius}px`
     : `${borderRadius}px`;
   const resolvedPalette: EffectiveAccentPalette = effectivePalette ?? {
     primary: dominantColor,
@@ -178,8 +184,14 @@ export function EcoGlassLayer({
     const liveW = measuredSize.w > 1 ? measuredSize.w : width;
     const liveH = measuredSize.h > 1 ? measuredSize.h : height;
     const totalW = liveW + 2 * f;
-    const clipPathStr = buildDockedNotchClipPath(liveW, liveH, borderRadius, f);
-    const rimPathStr = buildDockedNotchRimPath(liveW, liveH, borderRadius, f);
+    const clipPathStr =
+      dockEdge === "bottom"
+        ? buildBottomDockedNotchClipPath(liveW, liveH, borderRadius, f)
+        : buildDockedNotchClipPath(liveW, liveH, borderRadius, f);
+    const rimPathStr =
+      dockEdge === "bottom"
+        ? buildBottomDockedNotchRimPath(liveW, liveH, borderRadius, f)
+        : buildDockedNotchRimPath(liveW, liveH, borderRadius, f);
 
     return (
       <div

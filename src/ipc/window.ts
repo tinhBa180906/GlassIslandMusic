@@ -4,7 +4,17 @@ import type {
   MonitorInfo,
   SetGlassModeResponse,
 } from "../types";
+import type { IslandPosition } from "../utils/notchBehavior";
 import { invokeCommand } from "./client";
+
+export const EVENT_TASKBAR_STATE = "taskbar:state";
+
+export interface TaskbarState {
+  is_auto_hide: boolean;
+  is_revealed: boolean;
+  edge: "bottom" | "top" | "left" | "right" | string;
+  thickness_logical: number;
+}
 
 export async function updateIslandBounds(bounds: IslandBounds): Promise<void> {
   return invokeCommand<void, Record<string, unknown>>("update_island_bounds", {
@@ -20,6 +30,23 @@ export async function windowSetDockedMode(docked: boolean): Promise<void> {
   return invokeCommand<void, { docked: boolean }>("window_set_docked_mode", {
     docked,
   });
+}
+
+export async function setIslandPosition(
+  position: IslandPosition,
+  horizontalOffsetPx: number,
+): Promise<TaskbarState> {
+  return invokeCommand<
+    TaskbarState,
+    { position: string; horizontal_offset_px: number }
+  >("set_island_position", {
+    position,
+    horizontal_offset_px: horizontalOffsetPx,
+  });
+}
+
+export async function getTaskbarState(): Promise<TaskbarState> {
+  return invokeCommand<TaskbarState>("get_taskbar_state");
 }
 
 export async function windowSetGhostMode(enabled: boolean): Promise<void> {

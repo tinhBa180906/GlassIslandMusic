@@ -34,9 +34,12 @@ import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
 import {
   DOCKED_FILLET_RADIUS_PX,
   TAB_SWITCH_BLUR_GUARD_MS,
+  computeBottomTaskbarInsetPx,
   computeNotchHoverIntentMs,
   getUnifiedPanelDimensions,
+  isBottomIslandPosition,
   shouldCollapseOnWindowBlur,
+  shouldSyncHideForTaskbar,
 } from "../../utils/notchBehavior";
 import {
   resolveEffectiveAccentPalette,
@@ -105,6 +108,9 @@ export function DynamicIsland() {
   const idleNoteText = useUiStore((s) => s.idleNoteText);
   const idleShowSeconds = useUiStore((s) => s.idleShowSeconds);
   const startupHelloReplayNonce = useUiStore((s) => s.startupHelloReplayNonce);
+  const islandPosition = useUiStore((s) => s.islandPosition);
+  const taskbarAutoHideBehavior = useUiStore((s) => s.taskbarAutoHideBehavior);
+  const taskbarState = useUiStore((s) => s.taskbarState);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
@@ -350,9 +356,10 @@ export function DynamicIsland() {
       isRecordingActive ||
       primaryActiveDownload,
   );
+  const isBottomPosition = isBottomIslandPosition(islandPosition);
   const notchBehavior = useNotchBehavior({
     notchStyle,
-    smartAutoTuck,
+    smartAutoTuck: smartAutoTuck && !isBottomPosition,
     ghostClickThrough,
     islandState,
     isHovered,
@@ -491,11 +498,31 @@ export function DynamicIsland() {
         activePanel === "NOTES")) ||
     isSearchFocused;
 
+  const bottomLayoutInput = {
+    position: islandPosition,
+    notchStyle,
+    islandState,
+    compactHeightPx: compactDims.height,
+    taskbarThicknessPx: taskbarState.thickness_logical,
+    isTaskbarAutoHide: taskbarState.is_auto_hide,
+    isTaskbarRevealed: taskbarState.is_revealed,
+    taskbarAutoHideBehavior,
+    isHovered,
+    hasUrgentOverlay: Boolean(activeHud || isRecordingActive || isHelloIntroActive),
+  };
+  const isTaskbarSyncHidden = shouldSyncHideForTaskbar(bottomLayoutInput);
+  const bottomInsetPx = computeBottomTaskbarInsetPx(bottomLayoutInput);
+
   const scheduleBoundsSync = useIslandBounds(
     pillRef,
     islandState,
     effectiveNeedsFocus,
+    isTaskbarSyncHidden,
   );
+
+  useEffect(() => {
+    scheduleBoundsSync();
+  }, [islandPosition, bottomInsetPx, isTaskbarSyncHidden, scheduleBoundsSync]);
 
   const syncPillGeometry = useCallback(() => {
     const el = pillRef.current;
@@ -830,8 +857,10 @@ export function DynamicIsland() {
         onPointerLeave={handlePointerLeave}
         onPointerDown={() => setPointerDownInsideIsland(true)}
         style={{
-          opacity: isGhostDodge ? 0.14 : 1,
-          transition: "opacity 150ms ease",
+          opacity: isTaskbarSyncHidden ? 0 : isGhostDodge ? 0.14 : 1,
+          pointerEvents: isTaskbarSyncHidden ? "none" : undefined,
+          marginBottom: isBottomPosition ? `${bottomInsetPx}px` : undefined,
+          transition: "opacity 180ms ease, margin-bottom 220ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
         className={`${
           islandState === "PEEK"
@@ -871,8 +900,9 @@ export function DynamicIsland() {
             borderRadius={dims.borderRadius}
             width={dims.width}
             height={dims.height}
-            docked={isDocked}
-            showDockedFillets={showDockedFillets}
+            docked={isDocked && (!isBottomPosition || (islandState === "COMPACT" && (!taskbarState.is_auto_hide || taskbarState.is_revealed)))}
+            dockEdge={isBottomPosition ? "bottom" : "top"}
+            showDockedFillets={showDockedFillets && (!isBottomPosition || (islandState === "COMPACT" && (!taskbarState.is_auto_hide || taskbarState.is_revealed)))}
             isPeek={islandState === "PEEK"}
             isCompact={islandState === "COMPACT"}
             transparentSurface={showLiquidSurface}

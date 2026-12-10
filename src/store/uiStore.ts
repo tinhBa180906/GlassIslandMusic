@@ -9,6 +9,15 @@ import {
   type IdleWidgetKind,
 } from "../utils/idleDisplayLogic";
 import {
+  DEFAULT_ISLAND_POSITION,
+  DEFAULT_TASKBAR_AUTO_HIDE_BEHAVIOR,
+  clampHorizontalOffsetPx,
+  isIslandPosition,
+  type IslandPosition,
+  type TaskbarAutoHideBehavior,
+} from "../utils/notchBehavior";
+import type { TaskbarState } from "../ipc/window";
+import {
   DEFAULT_APPEARANCE_CONFIG,
   clampGlowIntensity,
   nextSurfaceStyle,
@@ -79,6 +88,48 @@ const IDLE_NOTE_TEXT_STORAGE_KEY = "glassisland.ui.idle_note_text.v1";
 const IDLE_SHOW_SECONDS_STORAGE_KEY = "glassisland.ui.idle_show_seconds.v1";
 const STARTUP_HELLO_STORAGE_KEY = "glassisland.ui.startup_hello.v1";
 const STARTUP_HELLO_REPLAY_KEY = "glassisland.ui.startup_hello_replay.v1";
+const ISLAND_POSITION_STORAGE_KEY = "glassisland.ui.island_position.v1";
+const ISLAND_H_OFFSET_STORAGE_KEY = "glassisland.ui.island_h_offset.v1";
+const TASKBAR_AUTOHIDE_STORAGE_KEY = "glassisland.ui.taskbar_autohide_behavior.v1";
+
+function loadStoredIslandPosition(): IslandPosition {
+  try {
+    const raw = window.localStorage.getItem(ISLAND_POSITION_STORAGE_KEY);
+    if (isIslandPosition(raw)) return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_ISLAND_POSITION;
+}
+
+function loadStoredHorizontalOffset(): number {
+  try {
+    const raw = window.localStorage.getItem(ISLAND_H_OFFSET_STORAGE_KEY);
+    if (raw !== null) {
+      return clampHorizontalOffsetPx(Number(raw));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 0;
+}
+
+function loadStoredTaskbarAutoHideBehavior(): TaskbarAutoHideBehavior {
+  try {
+    const raw = window.localStorage.getItem(TASKBAR_AUTOHIDE_STORAGE_KEY);
+    if (raw === "sync_hide" || raw === "float_dodge") return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_TASKBAR_AUTO_HIDE_BEHAVIOR;
+}
+
+const DEFAULT_TASKBAR_STATE: TaskbarState = {
+  is_auto_hide: false,
+  is_revealed: true,
+  edge: "bottom",
+  thickness_logical: 48,
+};
 
 function loadStoredIdleWidgets(): IdleWidgetKind[] {
   try {
@@ -276,6 +327,10 @@ interface UiStoreState {
   idleShowSeconds: boolean;
   startupHelloEnabled: boolean;
   startupHelloReplayNonce: number;
+  islandPosition: IslandPosition;
+  islandHorizontalOffsetPx: number;
+  taskbarAutoHideBehavior: TaskbarAutoHideBehavior;
+  taskbarState: TaskbarState;
   eyedropperActive: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
@@ -320,6 +375,10 @@ interface UiStoreState {
   setIdleShowSeconds: (show: boolean) => void;
   setStartupHelloEnabled: (enabled: boolean) => void;
   triggerStartupHelloReplay: () => void;
+  setIslandPositionState: (position: IslandPosition) => void;
+  setIslandHorizontalOffsetPx: (offsetPx: number) => void;
+  setTaskbarAutoHideBehavior: (behavior: TaskbarAutoHideBehavior) => void;
+  setTaskbarState: (state: TaskbarState) => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
@@ -357,6 +416,10 @@ export const useUiStore = create<UiStoreState>((set) => ({
   idleShowSeconds: loadStoredBool(IDLE_SHOW_SECONDS_STORAGE_KEY, false),
   startupHelloEnabled: loadStoredBool(STARTUP_HELLO_STORAGE_KEY, true),
   startupHelloReplayNonce: 0,
+  islandPosition: loadStoredIslandPosition(),
+  islandHorizontalOffsetPx: loadStoredHorizontalOffset(),
+  taskbarAutoHideBehavior: loadStoredTaskbarAutoHideBehavior(),
+  taskbarState: DEFAULT_TASKBAR_STATE,
   eyedropperActive: false,
   isSearchFocused: false,
   ecoModeActive: false,
@@ -567,6 +630,24 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ startupHelloReplayNonce: nonce });
   },
 
+  setIslandPositionState: (islandPosition) => {
+    persistStorage(ISLAND_POSITION_STORAGE_KEY, islandPosition);
+    set({ islandPosition });
+  },
+
+  setIslandHorizontalOffsetPx: (offsetPx) => {
+    const clamped = clampHorizontalOffsetPx(offsetPx);
+    persistStorage(ISLAND_H_OFFSET_STORAGE_KEY, String(clamped));
+    set({ islandHorizontalOffsetPx: clamped });
+  },
+
+  setTaskbarAutoHideBehavior: (taskbarAutoHideBehavior) => {
+    persistStorage(TASKBAR_AUTOHIDE_STORAGE_KEY, taskbarAutoHideBehavior);
+    set({ taskbarAutoHideBehavior });
+  },
+
+  setTaskbarState: (taskbarState) => set({ taskbarState }),
+
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
@@ -716,6 +797,25 @@ if (typeof window !== "undefined") {
         }
         break;
       }
+      case ISLAND_POSITION_STORAGE_KEY:
+        if (isIslandPosition(event.newValue)) {
+          useUiStore.setState({ islandPosition: event.newValue });
+        }
+        break;
+      case ISLAND_H_OFFSET_STORAGE_KEY:
+        if (event.newValue !== null) {
+          useUiStore.setState({
+            islandHorizontalOffsetPx: clampHorizontalOffsetPx(
+              Number(event.newValue),
+            ),
+          });
+        }
+        break;
+      case TASKBAR_AUTOHIDE_STORAGE_KEY:
+        if (event.newValue === "sync_hide" || event.newValue === "float_dodge") {
+          useUiStore.setState({ taskbarAutoHideBehavior: event.newValue });
+        }
+        break;
     }
   });
 }

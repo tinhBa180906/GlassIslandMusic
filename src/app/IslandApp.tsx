@@ -5,9 +5,17 @@ import { DynamicIsland } from "../components/island/DynamicIsland";
 import { classifySystemEventToSplitPill } from "../components/island/splitPillLogic";
 import {
   EVENT_MEDIA_STATE,
+  EVENT_TASKBAR_STATE,
+  getTaskbarState,
+  setIslandPosition,
   subscribeEvent,
   type SystemMediaState,
+  type TaskbarState,
 } from "../ipc";
+import {
+  getIslandHorizontalAlign,
+  isBottomIslandPosition,
+} from "../utils/notchBehavior";
 import {
   EVENT_NOTCH_HUD,
   pushNotchHudEvent,
@@ -29,6 +37,9 @@ export function IslandApp() {
   const setIslandState = useUiStore((s) => s.setIslandState);
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
   const notchStyle = useUiStore((s) => s.notchStyle);
+  const islandPosition = useUiStore((s) => s.islandPosition);
+  const islandHorizontalOffsetPx = useUiStore((s) => s.islandHorizontalOffsetPx);
+  const setTaskbarState = useUiStore((s) => s.setTaskbarState);
 
   const hydrateMedia = useMediaStore((s) => s.hydrate);
   const applyMediaState = useMediaStore((s) => s.applyMediaState);
@@ -65,6 +76,16 @@ export function IslandApp() {
           pushNotchHudEvent(event.payload);
         }),
       );
+      register(
+        listen<TaskbarState>(EVENT_TASKBAR_STATE, (event) => {
+          setTaskbarState(event.payload);
+        }),
+      );
+      void getTaskbarState()
+        .then((tb) => {
+          if (!disposed) setTaskbarState(tb);
+        })
+        .catch(() => {});
     }
 
     register(
@@ -170,11 +191,26 @@ export function IslandApp() {
     setSystemNotice,
   ]);
 
+  useEffect(() => {
+    void setIslandPosition(islandPosition, islandHorizontalOffsetPx)
+      .then((tb) => setTaskbarState(tb))
+      .catch(() => {});
+  }, [islandPosition, islandHorizontalOffsetPx, setTaskbarState]);
+
+  const isBottom = isBottomIslandPosition(islandPosition);
+  const hAlign = getIslandHorizontalAlign(islandPosition);
+  const justifyClass =
+    hAlign === "left"
+      ? "justify-start"
+      : hAlign === "right"
+        ? "justify-end"
+        : "justify-center";
+
   return (
     <div
-      className={`pointer-events-none flex h-[360px] w-[600px] items-start justify-center overflow-hidden bg-transparent select-none ${
-        notchStyle === "docked" ? "pt-0" : "pt-[6px]"
-      }`}
+      className={`pointer-events-none flex h-[360px] w-[600px] overflow-hidden bg-transparent select-none ${
+        isBottom ? "items-end pb-0" : notchStyle === "docked" ? "items-start pt-0" : "items-start pt-[6px]"
+      } ${justifyClass}`}
     >
       <DynamicIsland />
     </div>

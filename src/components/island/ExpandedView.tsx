@@ -510,6 +510,7 @@ export function ExpandedView({
                 </p>
               </div>
             ) : liveLyrics.hasLyrics &&
+              liveLyrics.isSynced &&
               liveLyrics.activeLine &&
               !liveLyrics.isInstrumental ? (
               <div
@@ -562,6 +563,35 @@ export function ExpandedView({
                 >
                   {liveLyrics.next2Line ?? "\u00A0"}
                 </p>
+              </div>
+            ) : liveLyrics.hasLyrics &&
+              !liveLyrics.isSynced &&
+              liveLyrics.plainLines.length > 0 &&
+              !liveLyrics.isInstrumental ? (
+              <div className="flex h-full min-h-0 flex-col gap-1.5 pt-1 pr-4">
+                <div className="flex items-center">
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[9px] font-medium ${
+                      isLight
+                        ? "border-slate-900/12 bg-slate-900/[0.06] text-slate-600"
+                        : "border-white/12 bg-white/[0.06] text-white/60"
+                    }`}
+                  >
+                    Unsynced
+                  </span>
+                </div>
+                <div className="no-scrollbar flex-1 space-y-1.5 overflow-y-auto pr-1 pb-2">
+                  {liveLyrics.plainLines.map((line, idx) => (
+                    <p
+                      key={`${idx}-${line.slice(0, 16)}`}
+                      className={`text-[12px] leading-relaxed font-medium ${
+                        isLight ? "text-slate-800" : "text-white/84"
+                      }`}
+                    >
+                      {line}
+                    </p>
+                  ))}
+                </div>
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center gap-2 px-4 text-center">

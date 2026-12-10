@@ -25,7 +25,7 @@ pub const SOURCE_LRCLIB_INSTRUMENTAL: &str = "LRCLIB_INSTRUMENTAL";
 pub const SOURCE_NONE: &str = "NONE";
 
 const LRCLIB_TIMEOUT: Duration = Duration::from_secs(6);
-const MAX_SEARCH_DURATION_DELTA_SECS: f64 = 5.0;
+const MAX_SEARCH_DURATION_DELTA_SECS: f64 = 25.0;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -461,10 +461,14 @@ impl LrclibClient {
         target_duration_secs: f64,
     ) -> Result<Option<LrclibRecord>, CoreError> {
         let endpoint = format!("{}/api/search", self.api_base);
-        let url = Url::parse_with_params(
-            &endpoint,
-            &[("track_name", track_name), ("artist_name", artist_name)],
-        )
+        let url = if artist_name.trim().is_empty() {
+            Url::parse_with_params(&endpoint, &[("q", track_name)])
+        } else {
+            Url::parse_with_params(
+                &endpoint,
+                &[("track_name", track_name), ("artist_name", artist_name)],
+            )
+        }
         .map_err(|err| CoreError::Validation(format!("Invalid LRCLIB /api/search URL: {err}")))?;
 
         let resp = self

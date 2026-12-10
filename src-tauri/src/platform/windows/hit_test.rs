@@ -587,4 +587,91 @@ mod tests {
         assert_eq!(focused_style & NOACTIVATE, 0);
         assert_eq!(focused_style & TRANSPARENT, 0);
     }
+
+    #[test]
+    fn bottom_taskbar_pill_keeps_surrounding_void_and_6px_auto_hide_wake_strip_click_through() {
+        // 600x360 overlay anchored at bottom-right (x=1308, y=720 on 1920x1080 @ 100% DPI).
+        // Compact pill (220x36) sits at bottom-right with 6px bottom auto-hide wake strip:
+        // logical y = 360 - 6 - 36 = 318 .. 354, x = 600 - 220 = 380 .. 600.
+        let bottom_right_pill = IslandBounds {
+            x: 380.0,
+            y: 318.0,
+            width: 220.0,
+            height: 36.0,
+            needs_focus: false,
+        };
+        let win_x = 1308;
+        let win_y = 720;
+
+        // Cursor inside pill -> NOT click-through
+        let inside = is_cursor_inside_pill(
+            win_x + 480,
+            win_y + 335,
+            win_x,
+            win_y,
+            1.0,
+            &bottom_right_pill,
+            HIT_TEST_MARGIN_LOGICAL_PX,
+        );
+        assert!(inside);
+        assert!(!compute_desired_click_through(false, inside));
+
+        // Cursor in transparent void above pill (y=200) -> click-through
+        let above = is_cursor_inside_pill(
+            win_x + 480,
+            win_y + 200,
+            win_x,
+            win_y,
+            1.0,
+            &bottom_right_pill,
+            HIT_TEST_MARGIN_LOGICAL_PX,
+        );
+        assert!(!above);
+        assert!(compute_desired_click_through(false, above));
+
+        // Cursor in transparent void to the left of pill (x=120, y=335) -> click-through
+        let left_void = is_cursor_inside_pill(
+            win_x + 120,
+            win_y + 335,
+            win_x,
+            win_y,
+            1.0,
+            &bottom_right_pill,
+            HIT_TEST_MARGIN_LOGICAL_PX,
+        );
+        assert!(!left_void);
+        assert!(compute_desired_click_through(false, left_void));
+
+        // Cursor at very bottom 2px edge (y=359 -> screen y=1079) inside 6px auto-hide wake strip
+        // Must be strictly click-through so hovering the bottom screen edge wakes Windows Taskbar!
+        let bottom_wake_strip = is_cursor_inside_pill(
+            win_x + 480,
+            win_y + 359,
+            win_x,
+            win_y,
+            1.0,
+            &bottom_right_pill,
+            HIT_TEST_MARGIN_LOGICAL_PX,
+        );
+        assert!(!bottom_wake_strip);
+        assert!(compute_desired_click_through(false, bottom_wake_strip));
+
+        // Sync-hide empty rect (0,0,0,0) -> 100% click-through everywhere
+        let empty = IslandBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+            needs_focus: false,
+        };
+        assert!(!is_cursor_inside_pill(
+            win_x + 1,
+            win_y + 1,
+            win_x,
+            win_y,
+            1.0,
+            &empty,
+            HIT_TEST_MARGIN_LOGICAL_PX
+        ));
+    }
 }

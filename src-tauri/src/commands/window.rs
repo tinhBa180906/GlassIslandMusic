@@ -11,10 +11,15 @@ use crate::core::{
 #[cfg(target_os = "windows")]
 use crate::platform::windows::hit_test::{is_cursor_inside_pill, HIT_TEST_MARGIN_LOGICAL_PX};
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
+#[cfg(target_os = "windows")]
+use crate::platform::windows::taskbar::query_live_taskbar_state;
+use crate::platform::windows::taskbar::{
+    clamp_horizontal_offset, IslandPlacementConfig, IslandPosition, TaskbarState,
+};
 use crate::platform::windows::win32_window::DEFAULT_TOP_MARGIN_PX;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
-    configure_island_window_for_monitor, configure_settings_window_chrome, get_cursor_pos,
+    configure_island_window_with_placement, configure_settings_window_chrome, get_cursor_pos,
     get_window_rect_and_dpi, hwnd_from_raw, set_focusable, set_ghost_click_through,
 };
 use crate::storage::repositories::settings::SettingsRepository;
@@ -24,13 +29,15 @@ use crate::{tray, AppState};
 pub const MIN_TOP_MARGIN_PX: i32 = 0;
 pub const MAX_TOP_MARGIN_PX: i32 = 64;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StartupPreferences {
     pub top_margin_px: i32,
     pub docked_mode: bool,
     pub glass_mode: GlassMode,
     pub auto_start: bool,
     pub target_monitor_id: String,
+    pub island_position: IslandPosition,
+    pub island_horizontal_offset_px: f64,
 }
 
 /// Returns `0` when Docked Notch mode is active, or the clamped `saved_top_margin_px`
@@ -111,12 +118,29 @@ pub fn hydrate_startup_preferences(db: &Database) -> StartupPreferences {
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "PRIMARY".to_owned());
 
+    let island_position = repo
+        .get_by_key("island_position")
+        .ok()
+        .flatten()
+        .map(|s| IslandPosition::parse(&s.value))
+        .unwrap_or(IslandPosition::TopCenter);
+
+    let island_horizontal_offset_px = repo
+        .get_by_key("island_horizontal_offset_px")
+        .ok()
+        .flatten()
+        .and_then(|s| s.value.trim().trim_matches('"').parse::<f64>().ok())
+        .map(clamp_horizontal_offset)
+        .unwrap_or(0.0);
+
     StartupPreferences {
         top_margin_px,
         docked_mode,
         glass_mode,
         auto_start,
         target_monitor_id,
+        island_position,
+        island_horizontal_offset_px,
     }
 }
 
@@ -273,10 +297,17 @@ pub fn window_set_docked_mode(
     #[cfg(target_os = "windows")]
     if let Some(island) = app.get_webview_window("island") {
         if let Ok(hwnd) = island.hwnd() {
-            configure_island_window_for_monitor(
+            let placement = state
+                .island_placement
+                .read()
+                .map(|p| *p)
+                .unwrap_or_default();
+            configure_island_window_with_placement(
                 hwnd_from_raw(hwnd.0 as isize),
                 &prefs.target_monitor_id,
                 effective_margin,
+                placement.position,
+                placement.horizontal_offset_px,
             )
             .map_err(AppError::from)?;
         }
@@ -285,6 +316,82 @@ pub fn window_set_docked_mode(
     let _ = (&app, effective_margin);
 
     Ok(())
+}
+
+/// Persists `island_position` & `island_horizontal_offset_px`, updates the live taskbar monitor,
+/// repositions the `600x360` overlay envelope cleanly without stealing focus, and returns current `TaskbarState`.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_island_position(
+    position: String,
+    horizontal_offset_px: f64,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<TaskbarState> {
+    let parsed_pos = IslandPosition::parse(&position);
+    let clamped_offset = clamp_horizontal_offset(horizontal_offset_px);
+
+    let repo = SettingsRepository::new(&state.db);
+    repo.upsert("island_position", parsed_pos.as_str(), SettingCategory::Ui)
+        .map_err(AppError::from)?;
+    repo.upsert(
+        "island_horizontal_offset_px",
+        &format!("{clamped_offset:.0}"),
+        SettingCategory::Ui,
+    )
+    .map_err(AppError::from)?;
+
+    if let Ok(mut guard) = state.island_placement.write() {
+        *guard = IslandPlacementConfig {
+            position: parsed_pos,
+            horizontal_offset_px: clamped_offset,
+        };
+    }
+
+    let prefs = hydrate_startup_preferences(&state.db);
+    let effective_margin = effective_top_margin_px(prefs.docked_mode, prefs.top_margin_px);
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(island) = app.get_webview_window("island") {
+            if let Ok(hwnd) = island.hwnd() {
+                let native_hwnd = hwnd_from_raw(hwnd.0 as isize);
+                configure_island_window_with_placement(
+                    native_hwnd,
+                    &prefs.target_monitor_id,
+                    effective_margin,
+                    parsed_pos,
+                    clamped_offset,
+                )
+                .map_err(AppError::from)?;
+                return Ok(query_live_taskbar_state(native_hwnd));
+            }
+        }
+        Ok(TaskbarState::default())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (&app, effective_margin);
+        Ok(TaskbarState::default())
+    }
+}
+
+/// Returns the live Windows Taskbar auto-hide & thickness state for the Island's monitor.
+#[tauri::command(rename_all = "snake_case")]
+pub fn get_taskbar_state(app: AppHandle) -> AppResult<TaskbarState> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(island) = app.get_webview_window("island") {
+            if let Ok(hwnd) = island.hwnd() {
+                return Ok(query_live_taskbar_state(hwnd_from_raw(hwnd.0 as isize)));
+            }
+        }
+        Ok(TaskbarState::default())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        Ok(TaskbarState::default())
+    }
 }
 
 /// Toggles Ghost Click-Through mode (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`) on the Island HWND,

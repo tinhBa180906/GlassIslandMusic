@@ -37,13 +37,16 @@ export function useIslandBounds(
   containerRef: RefObject<HTMLElement | null>,
   islandState: VisibleIslandState,
   needsFocus: boolean,
+  forceEmptyBounds = false,
 ): () => void {
   const lastSentRef = useRef<LastSentSnapshot | null>(null);
   const rafRef = useRef<number | null>(null);
 
   const sendBoundsImmediate = useCallback(() => {
     let nextBounds: IslandBounds;
-    if (islandState === "PEEK") {
+    if (forceEmptyBounds) {
+      nextBounds = { x: 0, y: 0, width: 0, height: 0, needs_focus: false };
+    } else if (islandState === "PEEK") {
       nextBounds = clampBounds({
         ...PEEK_HIT_BOUNDS,
         needs_focus: false,
@@ -80,7 +83,7 @@ export function useIslandBounds(
     updateIslandBounds(nextBounds).catch(() => {
       // Running in browser dev mode without Tauri runtime
     });
-  }, [containerRef, islandState, needsFocus]);
+  }, [containerRef, islandState, needsFocus, forceEmptyBounds]);
 
   const scheduleSync = useCallback(() => {
     if (rafRef.current !== null) {

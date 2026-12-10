@@ -19,4 +19,5 @@ pub mod runtime_flags;
 pub mod shelf;
 pub mod smtc;
 pub mod system_controls;
+pub mod taskbar;
 pub mod win32_window;
