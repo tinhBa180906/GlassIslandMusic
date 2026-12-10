@@ -30,6 +30,7 @@ import {
   type CompactDisplayMode,
   type IdleWidgetKind,
 } from "../../utils/idleDisplayLogic";
+import { isSideDockEdge, type DockEdge } from "../../utils/notchBehavior";
 import {
   computeVinylProgressRingMetrics,
   getSourceAccentColor,
@@ -55,6 +56,7 @@ export interface CompactIdleBatteryInfo {
 
 interface CompactViewProps {
   compactMode: CompactDisplayMode;
+  dockEdge?: DockEdge;
   helloIntroRunKey?: number;
   media: SystemMediaState;
   isPlaying: boolean;
@@ -98,6 +100,7 @@ interface CompactViewProps {
 
 export function CompactView({
   compactMode,
+  dockEdge = "top",
   helloIntroRunKey = 0,
   media,
   isPlaying,
@@ -152,8 +155,9 @@ export function CompactView({
   );
 
   const isLight = themeMode === "light";
+  const isSideEdge = isSideDockEdge(dockEdge);
 
-  // Smart Auto-Tuck Micro-Notch (132x10px) OR Slim Idle Horizontal Line (132x8 / 120x6 when Pet & Widgets are OFF)
+  // Smart Auto-Tuck / Maximized Silent Bar (horizontal on top/bottom, vertical on left/right)
   if (isTucked || compactMode === "thin_line") {
     return (
       <div
@@ -176,10 +180,144 @@ export function CompactView({
                 ? "0 0 0 1px rgba(255, 255, 255, 0.65)"
                 : undefined,
           }}
-          className={`h-[3px] w-[42px] rounded-full transition-colors duration-300 ${
+          className={`${
+            isSideEdge ? "h-[42px] w-[3px]" : "h-[3px] w-[42px]"
+          } rounded-full transition-colors duration-300 ${
             isPlaying ? "animate-pulse" : ""
           }`}
         />
+      </div>
+    );
+  }
+
+  // Dedicated Vertical Side-Edge Compact Pill (`left` / `right` monitor edge)
+  if (isSideEdge) {
+    const countdown =
+      compactMode === "timer" ? formatCompactCountdown(timerRemainingMs) : null;
+    return (
+      <div
+        onClick={onExpand}
+        className="flex h-full w-full cursor-pointer flex-col items-center justify-between px-1 py-2.5"
+      >
+        {compactMode === "recording" ? (
+          <>
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)]" />
+            <span
+              className={`font-mono text-[9px] font-bold ${
+                isLight ? "text-rose-600" : "text-rose-300"
+              }`}
+            >
+              REC
+            </span>
+            <span
+              className={`font-mono text-[9px] font-semibold tabular-nums ${
+                isLight ? "text-slate-900" : "text-white"
+              }`}
+            >
+              {formatRecordingDuration(recordingElapsedMs)}
+            </span>
+          </>
+        ) : compactMode === "timer" && countdown ? (
+          <>
+            <Timer
+              className="h-4 w-4"
+              style={{ color: countdown.isUrgent ? "#FB7185" : primaryColor }}
+            />
+            <span
+              className={`font-mono text-[10px] font-bold tabular-nums ${
+                countdown.isUrgent
+                  ? "animate-pulse text-rose-500"
+                  : isLight
+                    ? "text-slate-900"
+                    : "text-white"
+              }`}
+            >
+              {countdown.text}
+            </span>
+            <span
+              className={`h-1 w-4 rounded-full ${
+                isLight ? "bg-slate-900/20" : "bg-white/25"
+              }`}
+            />
+          </>
+        ) : compactMode === "pet" ? (
+          <>
+            <span className="h-1 w-4 rounded-full bg-white/15" />
+            <MiniPetEmblem
+              primaryColor={primaryColor}
+              secondaryColor={secondaryColor}
+              themeMode={themeMode}
+              active={isHovered}
+            />
+            <span
+              className={`font-mono text-[9px] tabular-nums ${
+                isLight ? "text-slate-600" : "text-white/60"
+              }`}
+            >
+              {clock.time}
+            </span>
+          </>
+        ) : compactMode === "music" ? (
+          <>
+            <CompactVinylWithProgressRing
+              media={media}
+              hasTrack={hasTrack}
+              isPlaying={isPlaying}
+              primaryColor={primaryColor}
+              ringColor={ringColor ?? primaryColor}
+              ringGlowRgba={ringGlowRgba}
+              artGradient={artGradient}
+              themeMode={themeMode}
+            />
+            <span
+              aria-hidden="true"
+              style={{ backgroundColor: sourceColor }}
+              className="h-1.5 w-1.5 rounded-full"
+            />
+            {visualizerEnabled && isPlaying ? (
+              <FftVisualizer
+                variant="compact"
+                colorHex={primaryColor}
+                secondaryColorHex={secondaryColor}
+                isPlaying={isPlaying}
+                bandsRef={bandsRef}
+                hasLiveSignalRef={hasLiveSignalRef}
+              />
+            ) : (
+              <span
+                className={`font-mono text-[9px] tabular-nums ${
+                  isLight ? "text-slate-700" : "text-white/70"
+                }`}
+              >
+                {clock.time}
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            <span
+              className={`font-mono text-[10px] font-bold tabular-nums ${
+                isLight ? "text-slate-900" : "text-white"
+              }`}
+            >
+              {clock.time}
+            </span>
+            {weatherBadge && (
+              <span
+                className={`font-mono text-[9.5px] ${
+                  isLight ? "text-slate-700" : "text-white/80"
+                }`}
+              >
+                {weatherBadge}
+              </span>
+            )}
+            <span
+              className={`h-1 w-4 rounded-full ${
+                isLight ? "bg-slate-900/20" : "bg-white/25"
+              }`}
+            />
+          </>
+        )}
       </div>
     );
   }

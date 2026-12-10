@@ -188,6 +188,32 @@ test("computeCompactShellDimensions returns exact slim thin_line, timer, and cus
     computeCompactShellDimensions({ mode: "hello", notchStyle: "floating" }),
     HELLO_INTRO_DIMENSIONS.floating,
   );
+
+  // Left/Right side-edge vertical Silent Bar & vertical compact music pill
+  assert.deepEqual(
+    computeCompactShellDimensions({
+      mode: "thin_line",
+      notchStyle: "docked",
+      dockEdge: "left",
+    }),
+    { width: 8, height: 132, borderRadius: 8, isThinLine: true },
+  );
+  assert.deepEqual(
+    computeCompactShellDimensions({
+      mode: "thin_line",
+      notchStyle: "floating",
+      dockEdge: "right",
+    }),
+    { width: 6, height: 120, borderRadius: 6, isThinLine: true },
+  );
+  assert.deepEqual(
+    computeCompactShellDimensions({
+      mode: "music",
+      notchStyle: "docked",
+      dockEdge: "right",
+    }),
+    { width: 44, height: 148, borderRadius: 22, isThinLine: false },
+  );
 });
 
 test("formatCompactCountdown formats MM:SS, H:MM:SS, and flags final 10s urgency", () => {

@@ -19,6 +19,7 @@ import {
 import {
   getTaskbarState,
   setGlassMode,
+  setIslandAnchor,
   setIslandPosition,
   windowSetDockedMode,
 } from "../../ipc";
@@ -31,7 +32,7 @@ import {
 import {
   MAX_HORIZONTAL_OFFSET_PX,
   MIN_HORIZONTAL_OFFSET_PX,
-  isBottomIslandPosition,
+  type DockEdge,
   type IslandPosition,
   type TaskbarAutoHideBehavior,
 } from "../../utils/notchBehavior";
@@ -108,6 +109,11 @@ export function AppearanceTab() {
   const islandHorizontalOffsetPx = useUiStore((s) => s.islandHorizontalOffsetPx);
   const taskbarAutoHideBehavior = useUiStore((s) => s.taskbarAutoHideBehavior);
   const taskbarState = useUiStore((s) => s.taskbarState);
+  const dockEdge = useUiStore((s) => s.dockEdge);
+  const edgeOffsetRatio = useUiStore((s) => s.edgeOffsetRatio);
+  const autoSilentBarOnMaximized = useUiStore(
+    (s) => s.autoSilentBarOnMaximized,
+  );
 
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const setLiquidWaveEnabled = useUiStore((s) => s.setLiquidWaveEnabled);
@@ -137,6 +143,11 @@ export function AppearanceTab() {
     (s) => s.setTaskbarAutoHideBehavior,
   );
   const setTaskbarState = useUiStore((s) => s.setTaskbarState);
+  const setIslandAnchorState = useUiStore((s) => s.setIslandAnchorState);
+  const setAutoSilentBarOnMaximized = useUiStore(
+    (s) => s.setAutoSilentBarOnMaximized,
+  );
+  const resetIslandPlacement = useUiStore((s) => s.resetIslandPlacement);
 
   useEffect(() => {
     void getTaskbarState()
@@ -151,6 +162,20 @@ export function AppearanceTab() {
       .catch(() => {});
   };
 
+  const handleSelectEdgeAnchor = (edge: DockEdge, ratio: number) => {
+    setIslandAnchorState(edge, ratio, null);
+    void setIslandAnchor(edge, ratio, false, 0.5, 0.5)
+      .then((tb) => setTaskbarState(tb))
+      .catch(() => {});
+  };
+
+  const handleResetPlacement = () => {
+    resetIslandPlacement();
+    void setIslandAnchor("top", 0.5, false, 0.5, 0.04)
+      .then((tb) => setTaskbarState(tb))
+      .catch(() => {});
+  };
+
   const handleHorizontalOffsetChange = (nextOffset: number) => {
     setIslandHorizontalOffsetPx(nextOffset);
     void setIslandPosition(islandPosition, nextOffset)
@@ -158,7 +183,7 @@ export function AppearanceTab() {
       .catch(() => {});
   };
 
-  const isBottomPlacement = isBottomIslandPosition(islandPosition);
+  const isBottomPlacement = dockEdge === "bottom";
 
   const isDocked = notchStyle === "docked";
   const isPitchBlack = surfaceStyle === "pitch_black";
@@ -836,51 +861,66 @@ export function AppearanceTab() {
         </div>
       </section>
 
-      {/* Position & Taskbar Placement Studio (`FEAT-3.8.0`) */}
+      {/* Position & 4-Edge Placement Studio (`FEAT-3.9.0`) */}
       <section className="studio-card rounded-2xl p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-medium text-white">
-              Position &amp; Taskbar Placement
+              Position &amp; Edge Placement
             </h3>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
-              Anchor GlassIsland along the top bezel or embed it on the left or
-              right side of the Windows Taskbar.
+              Anchor GlassIsland along any of the 4 screen edges or embed it on
+              the Windows Taskbar.
             </p>
           </div>
-          {isBottomPlacement && (
-            <span
-              className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] ${
-                taskbarState.is_auto_hide
-                  ? "border-amber-300/35 bg-amber-400/12 text-amber-200"
-                  : "border-emerald-300/30 bg-emerald-400/12 text-emerald-200"
-              }`}
+          <div className="flex shrink-0 items-center gap-2">
+            {isBottomPlacement && (
+              <span
+                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                  taskbarState.is_auto_hide
+                    ? "border-amber-300/35 bg-amber-400/12 text-amber-200"
+                    : "border-emerald-300/30 bg-emerald-400/12 text-emerald-200"
+                }`}
+              >
+                {taskbarState.is_auto_hide
+                  ? "Auto-Hide Taskbar: Detected"
+                  : "Standard Taskbar"}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleResetPlacement}
+              className="cursor-pointer rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-medium text-slate-200 transition-colors hover:bg-white/15"
             >
-              {taskbarState.is_auto_hide
-                ? "Auto-Hide Taskbar: Detected"
-                : "Standard Taskbar"}
-            </span>
-          )}
+              Reset to Top Center
+            </button>
+          </div>
         </div>
 
-        {/* Visual 5-Slot Mini Monitor Layout Picker */}
-        <div className="mt-3.5 flex flex-col justify-between rounded-xl border border-white/[0.10] bg-[#070B14] p-2.5">
+        {/* Visual 4-Edge Monitor Diagram */}
+        <div className="mt-3.5 flex flex-col justify-between gap-2 rounded-xl border border-white/[0.10] bg-[#070B14] p-2.5">
           {/* Top Monitor Edge Row */}
           <div className="grid grid-cols-3 gap-2">
             {(
               [
-                { id: "top_left", label: "Top Left" },
-                { id: "top_center", label: "Top Center" },
-                { id: "top_right", label: "Top Right" },
-              ] as ReadonlyArray<{ id: IslandPosition; label: string }>
+                { id: "top_left", label: "Top Left", ratio: 0.12 },
+                { id: "top_center", label: "Top Center", ratio: 0.5 },
+                { id: "top_right", label: "Top Right", ratio: 0.88 },
+              ] as ReadonlyArray<{
+                id: IslandPosition;
+                label: string;
+                ratio: number;
+              }>
             ).map((slot) => {
-              const active = islandPosition === slot.id;
+              const active =
+                dockEdge === "top" &&
+                Math.abs(edgeOffsetRatio - slot.ratio) < 0.18;
               return (
                 <button
                   key={slot.id}
                   type="button"
                   onClick={() => handleSelectIslandPosition(slot.id)}
-                  className={`flex h-9 cursor-pointer items-center justify-center rounded-lg border text-[11px] font-medium transition-all ${
+                  className={`flex h-8 cursor-pointer items-center justify-center rounded-lg border text-[11px] font-medium transition-all ${
                     active
                       ? "border-sky-300/55 bg-sky-400/18 text-white shadow-[0_0_16px_-6px_rgba(56,189,248,0.65)]"
                       : "border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]"
@@ -892,27 +932,58 @@ export function AppearanceTab() {
             })}
           </div>
 
-          <div className="my-2.5 flex items-center justify-center">
+          {/* Middle Row: Left Edge | Desktop | Right Edge */}
+          <div className="flex items-center justify-between gap-2 py-1">
+            <button
+              type="button"
+              onClick={() => handleSelectEdgeAnchor("left", 0.5)}
+              className={`flex h-12 w-24 cursor-pointer items-center justify-center rounded-lg border text-[11px] font-medium transition-all ${
+                dockEdge === "left"
+                  ? "border-sky-300/55 bg-sky-400/18 text-white shadow-[0_0_16px_-6px_rgba(56,189,248,0.65)]"
+                  : "border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]"
+              }`}
+            >
+              Left Edge
+            </button>
             <span className="font-mono text-[9.5px] tracking-widest uppercase text-slate-500">
-              Desktop Screen Area
+              4-Edge Monitor
             </span>
+            <button
+              type="button"
+              onClick={() => handleSelectEdgeAnchor("right", 0.5)}
+              className={`flex h-12 w-24 cursor-pointer items-center justify-center rounded-lg border text-[11px] font-medium transition-all ${
+                dockEdge === "right"
+                  ? "border-sky-300/55 bg-sky-400/18 text-white shadow-[0_0_16px_-6px_rgba(56,189,248,0.65)]"
+                  : "border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]"
+              }`}
+            >
+              Right Edge
+            </button>
           </div>
 
           {/* Bottom Windows Taskbar Row */}
           <div className="grid grid-cols-2 gap-2 rounded-lg border border-white/[0.08] bg-white/[0.035] p-1.5">
             {(
               [
-                { id: "taskbar_left", label: "Taskbar Left" },
-                { id: "taskbar_right", label: "Taskbar Right" },
-              ] as ReadonlyArray<{ id: IslandPosition; label: string }>
+                { id: "taskbar_left", label: "Taskbar Left", maxRatio: 0.5 },
+                { id: "taskbar_right", label: "Taskbar Right", maxRatio: 1.0 },
+              ] as ReadonlyArray<{
+                id: IslandPosition;
+                label: string;
+                maxRatio: number;
+              }>
             ).map((slot) => {
-              const active = islandPosition === slot.id;
+              const active =
+                dockEdge === "bottom" &&
+                (slot.id === "taskbar_left"
+                  ? edgeOffsetRatio < 0.5
+                  : edgeOffsetRatio >= 0.5);
               return (
                 <button
                   key={slot.id}
                   type="button"
                   onClick={() => handleSelectIslandPosition(slot.id)}
-                  className={`flex h-9 cursor-pointer items-center justify-center rounded-md border text-[11px] font-medium transition-all ${
+                  className={`flex h-8 cursor-pointer items-center justify-center rounded-md border text-[11px] font-medium transition-all ${
                     active
                       ? "border-sky-300/55 bg-sky-400/18 text-white shadow-[0_0_16px_-6px_rgba(56,189,248,0.65)]"
                       : "border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]"
@@ -922,6 +993,48 @@ export function AppearanceTab() {
                 </button>
               );
             })}
+          </div>
+        </div>
+
+        <p className="mt-2 text-[10.5px] text-slate-400">
+          Tip: You can also click and drag the Notch or Pill directly to move or
+          snap it to any edge.
+        </p>
+
+        {/* Auto Silent Bar on Maximized Windows */}
+        <div className="mt-3.5 border-t border-white/[0.07] pt-3">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-white">
+                Auto Silent Bar on Maximized Windows
+              </p>
+              <p className="mt-0.5 text-[10.5px] text-slate-400">
+                Collapse compact Notch and Floating Pill into a sleek Silent Bar
+                across all 4 edges when a window is maximized.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoSilentBarOnMaximized}
+              aria-label="Toggle Auto Silent Bar on Maximized Windows"
+              onClick={() =>
+                setAutoSilentBarOnMaximized(!autoSilentBarOnMaximized)
+              }
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                autoSilentBarOnMaximized
+                  ? "bg-sky-400"
+                  : "border border-white/15 bg-white/10"
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                  autoSilentBarOnMaximized
+                    ? "translate-x-[18px]"
+                    : "translate-x-1"
+                }`}
+              />
+            </button>
           </div>
         </div>
 

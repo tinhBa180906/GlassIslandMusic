@@ -11,8 +11,13 @@ import {
 import {
   DEFAULT_ISLAND_POSITION,
   DEFAULT_TASKBAR_AUTO_HIDE_BEHAVIOR,
+  clampEdgeOffsetRatio,
   clampHorizontalOffsetPx,
+  isDockEdge,
   isIslandPosition,
+  islandPositionToAnchor,
+  type DockEdge,
+  type FloatingAnchorPos,
   type IslandPosition,
   type TaskbarAutoHideBehavior,
 } from "../utils/notchBehavior";
@@ -91,6 +96,54 @@ const STARTUP_HELLO_REPLAY_KEY = "glassisland.ui.startup_hello_replay.v1";
 const ISLAND_POSITION_STORAGE_KEY = "glassisland.ui.island_position.v1";
 const ISLAND_H_OFFSET_STORAGE_KEY = "glassisland.ui.island_h_offset.v1";
 const TASKBAR_AUTOHIDE_STORAGE_KEY = "glassisland.ui.taskbar_autohide_behavior.v1";
+const DOCK_EDGE_STORAGE_KEY = "glassisland.ui.dock_edge.v1";
+const EDGE_OFFSET_RATIO_STORAGE_KEY = "glassisland.ui.edge_offset_ratio.v1";
+const FLOATING_POS_STORAGE_KEY = "glassisland.ui.floating_pos.v1";
+const AUTO_SILENT_BAR_STORAGE_KEY = "glassisland.ui.auto_silent_bar_max.v1";
+
+function loadStoredDockEdge(): DockEdge {
+  try {
+    const raw = window.localStorage.getItem(DOCK_EDGE_STORAGE_KEY);
+    if (isDockEdge(raw)) return raw;
+  } catch {
+    // Ignore
+  }
+  return islandPositionToAnchor(loadStoredIslandPosition()).dockEdge;
+}
+
+function loadStoredEdgeOffsetRatio(): number {
+  try {
+    const raw = window.localStorage.getItem(EDGE_OFFSET_RATIO_STORAGE_KEY);
+    if (raw !== null) return clampEdgeOffsetRatio(Number(raw));
+  } catch {
+    // Ignore
+  }
+  return islandPositionToAnchor(loadStoredIslandPosition()).edgeOffsetRatio;
+}
+
+function loadStoredFloatingPos(): FloatingAnchorPos | null {
+  try {
+    const raw = window.localStorage.getItem(FLOATING_POS_STORAGE_KEY);
+    if (!raw || raw === "null") return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "xRatio" in parsed &&
+      "yRatio" in parsed &&
+      typeof (parsed as FloatingAnchorPos).xRatio === "number" &&
+      typeof (parsed as FloatingAnchorPos).yRatio === "number"
+    ) {
+      return {
+        xRatio: (parsed as FloatingAnchorPos).xRatio,
+        yRatio: (parsed as FloatingAnchorPos).yRatio,
+      };
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
 
 function loadStoredIslandPosition(): IslandPosition {
   try {
@@ -331,6 +384,10 @@ interface UiStoreState {
   islandHorizontalOffsetPx: number;
   taskbarAutoHideBehavior: TaskbarAutoHideBehavior;
   taskbarState: TaskbarState;
+  dockEdge: DockEdge;
+  edgeOffsetRatio: number;
+  floatingPos: FloatingAnchorPos | null;
+  autoSilentBarOnMaximized: boolean;
   eyedropperActive: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
@@ -379,6 +436,13 @@ interface UiStoreState {
   setIslandHorizontalOffsetPx: (offsetPx: number) => void;
   setTaskbarAutoHideBehavior: (behavior: TaskbarAutoHideBehavior) => void;
   setTaskbarState: (state: TaskbarState) => void;
+  setIslandAnchorState: (
+    dockEdge: DockEdge,
+    edgeOffsetRatio: number,
+    floatingPos: FloatingAnchorPos | null,
+  ) => void;
+  setAutoSilentBarOnMaximized: (enabled: boolean) => void;
+  resetIslandPlacement: () => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
@@ -420,6 +484,10 @@ export const useUiStore = create<UiStoreState>((set) => ({
   islandHorizontalOffsetPx: loadStoredHorizontalOffset(),
   taskbarAutoHideBehavior: loadStoredTaskbarAutoHideBehavior(),
   taskbarState: DEFAULT_TASKBAR_STATE,
+  dockEdge: loadStoredDockEdge(),
+  edgeOffsetRatio: loadStoredEdgeOffsetRatio(),
+  floatingPos: loadStoredFloatingPos(),
+  autoSilentBarOnMaximized: loadStoredBool(AUTO_SILENT_BAR_STORAGE_KEY, true),
   eyedropperActive: false,
   isSearchFocused: false,
   ecoModeActive: false,
@@ -631,8 +699,17 @@ export const useUiStore = create<UiStoreState>((set) => ({
   },
 
   setIslandPositionState: (islandPosition) => {
+    const mapped = islandPositionToAnchor(islandPosition);
     persistStorage(ISLAND_POSITION_STORAGE_KEY, islandPosition);
-    set({ islandPosition });
+    persistStorage(DOCK_EDGE_STORAGE_KEY, mapped.dockEdge);
+    persistStorage(EDGE_OFFSET_RATIO_STORAGE_KEY, String(mapped.edgeOffsetRatio));
+    persistStorage(FLOATING_POS_STORAGE_KEY, "null");
+    set({
+      islandPosition,
+      dockEdge: mapped.dockEdge,
+      edgeOffsetRatio: mapped.edgeOffsetRatio,
+      floatingPos: null,
+    });
   },
 
   setIslandHorizontalOffsetPx: (offsetPx) => {
@@ -647,6 +724,58 @@ export const useUiStore = create<UiStoreState>((set) => ({
   },
 
   setTaskbarState: (taskbarState) => set({ taskbarState }),
+
+  setIslandAnchorState: (dockEdge, edgeOffsetRatio, floatingPos) => {
+    const clampedRatio = clampEdgeOffsetRatio(edgeOffsetRatio);
+    persistStorage(DOCK_EDGE_STORAGE_KEY, dockEdge);
+    persistStorage(EDGE_OFFSET_RATIO_STORAGE_KEY, String(clampedRatio));
+    persistStorage(
+      FLOATING_POS_STORAGE_KEY,
+      floatingPos ? JSON.stringify(floatingPos) : "null",
+    );
+    const derivedPos: IslandPosition =
+      dockEdge === "bottom"
+        ? clampedRatio < 0.5
+          ? "taskbar_left"
+          : "taskbar_right"
+        : dockEdge === "top"
+          ? clampedRatio < 0.33
+            ? "top_left"
+            : clampedRatio > 0.67
+              ? "top_right"
+              : "top_center"
+          : "top_center";
+    persistStorage(ISLAND_POSITION_STORAGE_KEY, derivedPos);
+    set({
+      dockEdge,
+      edgeOffsetRatio: clampedRatio,
+      floatingPos,
+      islandPosition: derivedPos,
+    });
+  },
+
+  setAutoSilentBarOnMaximized: (autoSilentBarOnMaximized) => {
+    persistStorage(
+      AUTO_SILENT_BAR_STORAGE_KEY,
+      String(autoSilentBarOnMaximized),
+    );
+    set({ autoSilentBarOnMaximized });
+  },
+
+  resetIslandPlacement: () => {
+    persistStorage(ISLAND_POSITION_STORAGE_KEY, "top_center");
+    persistStorage(ISLAND_H_OFFSET_STORAGE_KEY, "0");
+    persistStorage(DOCK_EDGE_STORAGE_KEY, "top");
+    persistStorage(EDGE_OFFSET_RATIO_STORAGE_KEY, "0.5");
+    persistStorage(FLOATING_POS_STORAGE_KEY, "null");
+    set({
+      islandPosition: "top_center",
+      islandHorizontalOffsetPx: 0,
+      dockEdge: "top",
+      edgeOffsetRatio: 0.5,
+      floatingPos: null,
+    });
+  },
 
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
 
@@ -815,6 +944,26 @@ if (typeof window !== "undefined") {
         if (event.newValue === "sync_hide" || event.newValue === "float_dodge") {
           useUiStore.setState({ taskbarAutoHideBehavior: event.newValue });
         }
+        break;
+      case DOCK_EDGE_STORAGE_KEY:
+        if (isDockEdge(event.newValue)) {
+          useUiStore.setState({ dockEdge: event.newValue });
+        }
+        break;
+      case EDGE_OFFSET_RATIO_STORAGE_KEY:
+        if (event.newValue !== null) {
+          useUiStore.setState({
+            edgeOffsetRatio: clampEdgeOffsetRatio(Number(event.newValue)),
+          });
+        }
+        break;
+      case FLOATING_POS_STORAGE_KEY:
+        useUiStore.setState({ floatingPos: loadStoredFloatingPos() });
+        break;
+      case AUTO_SILENT_BAR_STORAGE_KEY:
+        useUiStore.setState({
+          autoSilentBarOnMaximized: event.newValue !== "false",
+        });
         break;
     }
   });

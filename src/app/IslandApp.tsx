@@ -7,15 +7,11 @@ import {
   EVENT_MEDIA_STATE,
   EVENT_TASKBAR_STATE,
   getTaskbarState,
-  setIslandPosition,
+  setIslandAnchor,
   subscribeEvent,
   type SystemMediaState,
   type TaskbarState,
 } from "../ipc";
-import {
-  getIslandHorizontalAlign,
-  isBottomIslandPosition,
-} from "../utils/notchBehavior";
 import {
   EVENT_NOTCH_HUD,
   pushNotchHudEvent,
@@ -37,8 +33,9 @@ export function IslandApp() {
   const setIslandState = useUiStore((s) => s.setIslandState);
   const setSearchFocused = useUiStore((s) => s.setSearchFocused);
   const notchStyle = useUiStore((s) => s.notchStyle);
-  const islandPosition = useUiStore((s) => s.islandPosition);
-  const islandHorizontalOffsetPx = useUiStore((s) => s.islandHorizontalOffsetPx);
+  const dockEdge = useUiStore((s) => s.dockEdge);
+  const edgeOffsetRatio = useUiStore((s) => s.edgeOffsetRatio);
+  const floatingPos = useUiStore((s) => s.floatingPos);
   const setTaskbarState = useUiStore((s) => s.setTaskbarState);
 
   const hydrateMedia = useMediaStore((s) => s.hydrate);
@@ -192,25 +189,42 @@ export function IslandApp() {
   ]);
 
   useEffect(() => {
-    void setIslandPosition(islandPosition, islandHorizontalOffsetPx)
+    void setIslandAnchor(
+      dockEdge,
+      edgeOffsetRatio,
+      floatingPos !== null,
+      floatingPos?.xRatio ?? 0.5,
+      floatingPos?.yRatio ?? 0.04,
+    )
       .then((tb) => setTaskbarState(tb))
       .catch(() => {});
-  }, [islandPosition, islandHorizontalOffsetPx, setTaskbarState]);
+  }, [dockEdge, edgeOffsetRatio, floatingPos, setTaskbarState]);
 
-  const isBottom = isBottomIslandPosition(islandPosition);
-  const hAlign = getIslandHorizontalAlign(islandPosition);
-  const justifyClass =
-    hAlign === "left"
-      ? "justify-start"
-      : hAlign === "right"
-        ? "justify-end"
-        : "justify-center";
+  const alignClass = (() => {
+    if (floatingPos !== null) {
+      return "items-center justify-center";
+    }
+    if (dockEdge === "left") {
+      return `items-center justify-start ${notchStyle === "docked" ? "pl-0" : "pl-[6px]"}`;
+    }
+    if (dockEdge === "right") {
+      return `items-center justify-end ${notchStyle === "docked" ? "pr-0" : "pr-[6px]"}`;
+    }
+    const horiz =
+      edgeOffsetRatio < 0.3
+        ? "justify-start px-3"
+        : edgeOffsetRatio > 0.7
+          ? "justify-end px-3"
+          : "justify-center";
+    if (dockEdge === "bottom") {
+      return `items-end pb-0 ${horiz}`;
+    }
+    return `items-start ${notchStyle === "docked" ? "pt-0" : "pt-[6px]"} ${horiz}`;
+  })();
 
   return (
     <div
-      className={`pointer-events-none flex h-[360px] w-[600px] overflow-hidden bg-transparent select-none ${
-        isBottom ? "items-end pb-0" : notchStyle === "docked" ? "items-start pt-0" : "items-start pt-[6px]"
-      } ${justifyClass}`}
+      className={`pointer-events-none flex h-[360px] w-[600px] overflow-hidden bg-transparent select-none ${alignClass}`}
     >
       <DynamicIsland />
     </div>

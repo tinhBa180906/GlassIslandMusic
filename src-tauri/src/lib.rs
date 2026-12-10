@@ -181,6 +181,7 @@ pub fn run() {
             let island_placement = Arc::new(RwLock::new(IslandPlacementConfig {
                 position: prefs.island_position,
                 horizontal_offset_px: prefs.island_horizontal_offset_px,
+                anchor: None,
             }));
             let runtime_flags = Arc::new(PlatformRuntimeFlags::new());
             let fullscreen_hide =
@@ -339,6 +340,8 @@ pub fn run() {
             commands::window::update_island_bounds,
             commands::window::window_set_docked_mode,
             commands::window::set_island_position,
+            commands::window::set_island_anchor,
+            commands::window::get_cursor_and_monitor_geometry,
             commands::window::get_taskbar_state,
             commands::window::window_set_ghost_mode,
             commands::window::set_glass_mode,

@@ -15,11 +15,13 @@ const NOTCH_ENV_POLL_MS = 120;
 interface UseNotchBehaviorOptions {
   notchStyle: NotchStyle;
   smartAutoTuck: boolean;
+  autoSilentBarOnMaximized?: boolean;
   ghostClickThrough: boolean;
   islandState: VisibleIslandState;
   isHovered: boolean;
   hasActiveToast: boolean;
   hasActiveCountdown?: boolean;
+  isDragging?: boolean;
   pointerDownInsideIsland: boolean;
 }
 
@@ -47,11 +49,13 @@ const DEFAULT_ENV: NotchEnvironment = {
 export function useNotchBehavior({
   notchStyle,
   smartAutoTuck,
+  autoSilentBarOnMaximized = true,
   ghostClickThrough,
   islandState,
   isHovered,
   hasActiveToast,
   hasActiveCountdown = false,
+  isDragging = false,
   pointerDownInsideIsland,
 }: UseNotchBehaviorOptions): NotchBehaviorState {
   const [env, setEnv] = useState<NotchEnvironment>(DEFAULT_ENV);
@@ -62,7 +66,8 @@ export function useNotchBehavior({
   const lastGhostSyncedRef = useRef<boolean>(false);
 
   const shouldPoll =
-    islandState === "COMPACT" && (notchStyle === "docked" || ghostClickThrough);
+    islandState === "COMPACT" &&
+    (autoSilentBarOnMaximized || smartAutoTuck || ghostClickThrough);
 
   useEffect(() => {
     if (!shouldPoll) {
@@ -124,23 +129,27 @@ export function useNotchBehavior({
     };
   }, [shouldPoll]);
 
-  const isGhostDodge = shouldActivateGhostDodge({
-    ghostClickThrough,
-    islandState,
-    altHeldMs,
-    leftButtonHeldMs,
-    pointerDownInsideIsland,
-  });
+  const isGhostDodge =
+    !isDragging &&
+    shouldActivateGhostDodge({
+      ghostClickThrough,
+      islandState,
+      altHeldMs,
+      leftButtonHeldMs,
+      pointerDownInsideIsland,
+    });
 
   const isTucked = shouldAutoTuckNotch({
     notchStyle,
     smartAutoTuck,
+    autoSilentBarOnMaximized,
     islandState,
     foregroundMaximized: env.foreground_maximized,
     isHovered,
     cursorAtTopReveal: env.cursor_at_top_reveal,
     hasActiveToast,
     hasActiveCountdown,
+    isDragging,
   });
 
   // Deduplicated Win32 ghost click-through sync

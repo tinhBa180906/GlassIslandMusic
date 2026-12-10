@@ -8,6 +8,8 @@ import { useNotchBehavior } from "../../hooks/useNotchBehavior";
 import { usePetTelemetry } from "../../hooks/usePetTelemetry";
 import {
   FFT_BAND_COUNT,
+  getCursorAndMonitorGeometry,
+  setIslandAnchor,
   subscribeFftChannel,
   systemGetPcTelemetry,
   windowSetDockedMode,
@@ -37,9 +39,9 @@ import {
   computeBottomTaskbarInsetPx,
   computeNotchHoverIntentMs,
   getUnifiedPanelDimensions,
-  isBottomIslandPosition,
   shouldCollapseOnWindowBlur,
   shouldSyncHideForTaskbar,
+  snapDragPointToAnchor,
 } from "../../utils/notchBehavior";
 import {
   resolveEffectiveAccentPalette,
@@ -109,8 +111,13 @@ export function DynamicIsland() {
   const idleShowSeconds = useUiStore((s) => s.idleShowSeconds);
   const startupHelloReplayNonce = useUiStore((s) => s.startupHelloReplayNonce);
   const islandPosition = useUiStore((s) => s.islandPosition);
+  const dockEdge = useUiStore((s) => s.dockEdge);
   const taskbarAutoHideBehavior = useUiStore((s) => s.taskbarAutoHideBehavior);
   const taskbarState = useUiStore((s) => s.taskbarState);
+  const autoSilentBarOnMaximized = useUiStore(
+    (s) => s.autoSilentBarOnMaximized,
+  );
+  const setIslandAnchorState = useUiStore((s) => s.setIslandAnchorState);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
@@ -166,6 +173,12 @@ export function DynamicIsland() {
   }, []);
 
   const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
+  const [isDraggingIsland, setIsDraggingIsland] = useState(false);
+  const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressNextExpandClickRef = useRef(false);
+  const latestDragSnapRef = useRef<ReturnType<typeof snapDragPointToAnchor> | null>(
+    null,
+  );
   const [isHelloIntroActive, setIsHelloIntroActive] = useState<boolean>(() =>
     useUiStore.getState().startupHelloEnabled,
   );
@@ -356,15 +369,17 @@ export function DynamicIsland() {
       isRecordingActive ||
       primaryActiveDownload,
   );
-  const isBottomPosition = isBottomIslandPosition(islandPosition);
+  const isBottomPosition = dockEdge === "bottom";
   const notchBehavior = useNotchBehavior({
     notchStyle,
-    smartAutoTuck: smartAutoTuck && !isBottomPosition,
+    smartAutoTuck,
+    autoSilentBarOnMaximized,
     ghostClickThrough,
     islandState,
     isHovered,
     hasActiveToast,
     hasActiveCountdown,
+    isDragging: isDraggingIsland,
     pointerDownInsideIsland,
   });
   const { isTucked, isGhostDodge } = notchBehavior;
@@ -429,8 +444,9 @@ export function DynamicIsland() {
   const baseDims = ISLAND_DIMENSIONS[islandState];
   const unifiedPanelDims = getUnifiedPanelDimensions(isDockDrawerOpen, isDocked);
   const compactDims = computeCompactShellDimensions({
-    mode: compactMode,
+    mode: isTucked ? "thin_line" : compactMode,
     notchStyle,
+    dockEdge,
     hudWidthPx: activeHud
       ? getHudBehaviorSpec(activeHud.kind).compactWidthPx
       : undefined,
@@ -446,11 +462,9 @@ export function DynamicIsland() {
   const dims =
     islandState === "EXPANDED" || islandState === "EXTENDED"
       ? unifiedPanelDims
-      : isTucked
-        ? { width: 132, height: 10, borderRadius: 9 }
-        : islandState === "COMPACT"
-          ? compactDims
-          : baseDims;
+      : islandState === "COMPACT"
+        ? compactDims
+        : baseDims;
 
   const isSlimCompactBar =
     isTucked || (islandState === "COMPACT" && compactDims.isThinLine);
@@ -499,7 +513,11 @@ export function DynamicIsland() {
     isSearchFocused;
 
   const bottomLayoutInput = {
-    position: islandPosition,
+    position: isBottomPosition
+      ? islandPosition === "taskbar_left"
+        ? ("taskbar_left" as const)
+        : ("taskbar_right" as const)
+      : islandPosition,
     notchStyle,
     islandState,
     compactHeightPx: compactDims.height,
@@ -508,7 +526,9 @@ export function DynamicIsland() {
     isTaskbarRevealed: taskbarState.is_revealed,
     taskbarAutoHideBehavior,
     isHovered,
-    hasUrgentOverlay: Boolean(activeHud || isRecordingActive || isHelloIntroActive),
+    hasUrgentOverlay: Boolean(
+      activeHud || isRecordingActive || isHelloIntroActive || isDraggingIsland,
+    ),
   };
   const isTaskbarSyncHidden = shouldSyncHideForTaskbar(bottomLayoutInput);
   const bottomInsetPx = computeBottomTaskbarInsetPx(bottomLayoutInput);
@@ -522,7 +542,108 @@ export function DynamicIsland() {
 
   useEffect(() => {
     scheduleBoundsSync();
-  }, [islandPosition, bottomInsetPx, isTaskbarSyncHidden, scheduleBoundsSync]);
+  }, [
+    dockEdge,
+    islandPosition,
+    bottomInsetPx,
+    isTaskbarSyncHidden,
+    isDraggingIsland,
+    scheduleBoundsSync,
+  ]);
+
+  // Direct mouse drag-to-move with 6px threshold & live 4-edge snapping (`FEAT-3.9.0`)
+  const handleIslandDragStart = (event: PointerEvent<HTMLDivElement>) => {
+    setPointerDownInsideIsland(true);
+    if (event.button !== 0 || islandState !== "COMPACT") {
+      return;
+    }
+    dragOriginRef.current = { x: event.clientX, y: event.clientY };
+    latestDragSnapRef.current = null;
+  };
+
+  useEffect(() => {
+    if (!pointerDownInsideIsland || islandState !== "COMPACT") {
+      return;
+    }
+    let dragging = false;
+    let inFlight = false;
+
+    const onMove = (e: globalThis.PointerEvent) => {
+      const origin = dragOriginRef.current;
+      if (!origin) return;
+      if (!dragging) {
+        const dist = Math.hypot(e.clientX - origin.x, e.clientY - origin.y);
+        if (dist < 6) return;
+        dragging = true;
+        suppressNextExpandClickRef.current = true;
+        clearCollapseTimer();
+        setIsDraggingIsland(true);
+      }
+      if (inFlight) return;
+      inFlight = true;
+      void getCursorAndMonitorGeometry()
+        .then((geom) => {
+          const snapped = snapDragPointToAnchor(
+            geom.cursor_x,
+            geom.cursor_y,
+            {
+              left: geom.monitor_left,
+              top: geom.monitor_top,
+              right: geom.monitor_right,
+              bottom: geom.monitor_bottom,
+            },
+            notchStyle,
+          );
+          latestDragSnapRef.current = snapped;
+          void setIslandAnchor(
+            snapped.dockEdge,
+            snapped.edgeOffsetRatio,
+            snapped.floatingPos !== null,
+            snapped.floatingPos?.xRatio ?? 0.5,
+            snapped.floatingPos?.yRatio ?? 0.04,
+          ).catch(() => {});
+        })
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+
+    const onUp = () => {
+      dragOriginRef.current = null;
+      if (dragging) {
+        dragging = false;
+        setIsDraggingIsland(false);
+        const finalSnap = latestDragSnapRef.current;
+        if (finalSnap) {
+          setIslandAnchorState(
+            finalSnap.dockEdge,
+            finalSnap.edgeOffsetRatio,
+            finalSnap.floatingPos,
+          );
+        }
+        window.setTimeout(() => {
+          suppressNextExpandClickRef.current = false;
+          scheduleBoundsSync();
+        }, 120);
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [
+    pointerDownInsideIsland,
+    islandState,
+    notchStyle,
+    setIslandAnchorState,
+    scheduleBoundsSync,
+  ]);
 
   const syncPillGeometry = useCallback(() => {
     const el = pillRef.current;
@@ -855,12 +976,14 @@ export function DynamicIsland() {
         onPointerEnter={handlePointerEnter}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
-        onPointerDown={() => setPointerDownInsideIsland(true)}
+        onPointerDown={handleIslandDragStart}
         style={{
           opacity: isTaskbarSyncHidden ? 0 : isGhostDodge ? 0.14 : 1,
           pointerEvents: isTaskbarSyncHidden ? "none" : undefined,
           marginBottom: isBottomPosition ? `${bottomInsetPx}px` : undefined,
-          transition: "opacity 180ms ease, margin-bottom 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+          cursor: isDraggingIsland ? "grabbing" : undefined,
+          transition:
+            "opacity 180ms ease, margin-bottom 220ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
         className={`${
           islandState === "PEEK"
@@ -900,9 +1023,11 @@ export function DynamicIsland() {
             borderRadius={dims.borderRadius}
             width={dims.width}
             height={dims.height}
-            docked={isDocked && (!isBottomPosition || (islandState === "COMPACT" && (!taskbarState.is_auto_hide || taskbarState.is_revealed)))}
-            dockEdge={isBottomPosition ? "bottom" : "top"}
-            showDockedFillets={showDockedFillets && (!isBottomPosition || (islandState === "COMPACT" && (!taskbarState.is_auto_hide || taskbarState.is_revealed)))}
+            docked={isDocked && (!isBottomPosition || islandState === "COMPACT")}
+            dockEdge={dockEdge}
+            showDockedFillets={
+              showDockedFillets && (!isBottomPosition || islandState === "COMPACT")
+            }
             isPeek={islandState === "PEEK"}
             isCompact={islandState === "COMPACT"}
             transparentSurface={showLiquidSurface}
@@ -917,6 +1042,7 @@ export function DynamicIsland() {
             {islandState === "COMPACT" && (
               <CompactView
                 compactMode={compactMode}
+                dockEdge={dockEdge}
                 helloIntroRunKey={helloIntroRunKey}
                 media={media}
                 isPlaying={isPlaying}
@@ -954,6 +1080,7 @@ export function DynamicIsland() {
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
                 onExpand={() => {
+                  if (suppressNextExpandClickRef.current) return;
                   clearHoverIntentTimer();
                   setIslandState("EXPANDED");
                 }}

@@ -7,6 +7,7 @@ import {
   UNIFIED_PANEL_WIDTH_PX,
   buildBottomDockedNotchClipPath,
   buildDockedNotchClipPath,
+  buildDockedNotchClipPathForEdge,
   buildDockedNotchRimPath,
   clampHorizontalOffsetPx,
   computeBottomTaskbarInsetPx,
@@ -19,25 +20,33 @@ import {
   shouldAutoTuckNotch,
   shouldCollapseOnWindowBlur,
   shouldSyncHideForTaskbar,
+  snapDragPointToAnchor,
 } from "./notchBehavior.ts";
 
-test("shouldAutoTuckNotch tucks only when docked, maximized, compact, and unhovered", () => {
+test("shouldAutoTuckNotch collapses both docked and floating into Silent Bar when maximized", () => {
   const base = {
     notchStyle: "docked" as const,
     smartAutoTuck: true,
+    autoSilentBarOnMaximized: true,
     islandState: "COMPACT" as const,
     foregroundMaximized: true,
     isHovered: false,
     cursorAtTopReveal: false,
     hasActiveToast: false,
+    isDragging: false,
     isGhostDodge: false,
   };
   assert.equal(shouldAutoTuckNotch(base), true);
+  // Both docked AND floating collapse into Silent Bar on maximized windows (`FEAT-3.9.0`)
   assert.equal(
     shouldAutoTuckNotch({ ...base, notchStyle: "floating" }),
+    true,
+  );
+  assert.equal(
+    shouldAutoTuckNotch({ ...base, autoSilentBarOnMaximized: false }),
     false,
   );
-  assert.equal(shouldAutoTuckNotch({ ...base, smartAutoTuck: false }), false);
+  assert.equal(shouldAutoTuckNotch({ ...base, isDragging: true }), false);
   assert.equal(
     shouldAutoTuckNotch({ ...base, islandState: "EXPANDED" }),
     false,
@@ -273,4 +282,45 @@ test("bottom taskbar layout computes exact insets, wake-strip clearance, and syn
   const bottomClip = buildBottomDockedNotchClipPath(220, 32, 20, 12);
   assert.ok(bottomClip.startsWith("M 0 32 A 12 12"));
   assert.ok(bottomClip.endsWith("Z"));
+});
+
+test("snapDragPointToAnchor snaps docked notch to 4 edges with center detent and preserves floating pos", () => {
+  const mon = { left: 0, top: 0, right: 1920, bottom: 1080 };
+
+  // Docked near top center (within 24px detent -> 0.5)
+  const topSnap = snapDragPointToAnchor(972, 40, mon, "docked");
+  assert.equal(topSnap.dockEdge, "top");
+  assert.equal(topSnap.edgeOffsetRatio, 0.5);
+  assert.equal(topSnap.floatingPos, null);
+
+  // Docked near bottom right
+  const bottomSnap = snapDragPointToAnchor(1600, 1050, mon, "docked");
+  assert.equal(bottomSnap.dockEdge, "bottom");
+  assert.ok(bottomSnap.edgeOffsetRatio > 0.75);
+  assert.equal(bottomSnap.floatingPos, null);
+
+  // Docked near left center
+  const leftSnap = snapDragPointToAnchor(30, 548, mon, "docked");
+  assert.equal(leftSnap.dockEdge, "left");
+  assert.equal(leftSnap.edgeOffsetRatio, 0.5);
+
+  // Docked near right edge
+  const rightSnap = snapDragPointToAnchor(1890, 320, mon, "docked");
+  assert.equal(rightSnap.dockEdge, "right");
+  assert.ok(rightSnap.edgeOffsetRatio > 0.25 && rightSnap.edgeOffsetRatio < 0.35);
+
+  // Floating pill preserves free (xRatio, yRatio)
+  const floatSnap = snapDragPointToAnchor(1440, 720, mon, "floating");
+  assert.ok(floatSnap.floatingPos !== null);
+  assert.ok(Math.abs(floatSnap.floatingPos.xRatio - 0.75) < 0.01);
+  assert.ok(Math.abs(floatSnap.floatingPos.yRatio - 0.667) < 0.01);
+});
+
+test("buildDockedNotchClipPathForEdge emits valid closed paths for all 4 edges", () => {
+  for (const edge of ["top", "bottom", "left", "right"] as const) {
+    const path = buildDockedNotchClipPathForEdge(edge, 180, 44, 18, 12);
+    assert.ok(path.startsWith("M "));
+    assert.ok(path.endsWith("Z"));
+    assert.ok(!path.includes("NaN"));
+  }
 });

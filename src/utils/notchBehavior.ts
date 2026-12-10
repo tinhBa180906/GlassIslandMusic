@@ -189,29 +189,32 @@ export function buildDockedNotchRimPath(
 export interface AutoTuckInput {
   notchStyle: NotchStyleMode;
   smartAutoTuck: boolean;
+  autoSilentBarOnMaximized?: boolean;
   islandState: "PEEK" | "COMPACT" | "EXPANDED" | "EXTENDED";
   foregroundMaximized: boolean;
   isHovered: boolean;
   cursorAtTopReveal: boolean;
   hasActiveToast: boolean;
   hasActiveCountdown?: boolean;
+  isDragging?: boolean;
   isGhostDodge?: boolean;
 }
 
 /**
- * Determines whether the Docked Notch should smoothly tuck into the slim `132x10px`
- * hardware indicator bar so maximized apps (Chrome, VS Code, etc.) have unobstructed top chrome.
- * - Never auto-tucks away an active running/paused countdown timer (`FEAT-3.7.0`).
- * - Intentionally independent of `isGhostDodge` so Ghost Mode never causes a tucked notch to drop down.
+ * Determines whether the compact Notch or Floating Pill should collapse into the sleek
+ * Silent Bar (`thin_line`) when a workspace window is maximized (`FEAT-3.9.0`).
+ * - Applies uniformly to BOTH `"docked"` and `"floating"` across ALL 4 edges (`top`, `bottom`, `left`, `right`).
+ * - Never collapses while hovered, dragging, or showing a priority overlay (HUD, hello, recording, countdown).
  */
 export function shouldAutoTuckNotch(input: AutoTuckInput): boolean {
+  const enabled = input.autoSilentBarOnMaximized ?? input.smartAutoTuck;
   return (
-    input.notchStyle === "docked" &&
-    input.smartAutoTuck &&
+    enabled &&
     input.islandState === "COMPACT" &&
     input.foregroundMaximized &&
     !input.isHovered &&
     !input.cursorAtTopReveal &&
+    !input.isDragging &&
     !input.hasActiveToast &&
     !input.hasActiveCountdown
   );
@@ -420,4 +423,230 @@ export function buildBottomDockedNotchRimPath(
     `L ${f + w} ${h - f} ` +
     `A ${f} ${f} 0 0 0 ${totalW} ${h}`
   );
+}
+
+// --- 4-Edge Docked Notch & Direct Drag Snapping (`FEAT-3.9.0`) ---
+
+export type DockEdge = "top" | "bottom" | "left" | "right";
+
+export interface FloatingAnchorPos {
+  xRatio: number;
+  yRatio: number;
+}
+
+export interface MonitorRectPx {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface DragSnapResult {
+  dockEdge: DockEdge;
+  edgeOffsetRatio: number;
+  floatingPos: FloatingAnchorPos | null;
+}
+
+export function isDockEdge(value: unknown): value is DockEdge {
+  return (
+    value === "top" ||
+    value === "bottom" ||
+    value === "left" ||
+    value === "right"
+  );
+}
+
+export function isSideDockEdge(edge: DockEdge): boolean {
+  return edge === "left" || edge === "right";
+}
+
+export function clampEdgeOffsetRatio(ratio: number): number {
+  if (!Number.isFinite(ratio)) return 0.5;
+  return Math.max(0.06, Math.min(0.94, Math.round(ratio * 1000) / 1000));
+}
+
+export function islandPositionToAnchor(pos: IslandPosition): {
+  dockEdge: DockEdge;
+  edgeOffsetRatio: number;
+} {
+  switch (pos) {
+    case "top_left":
+      return { dockEdge: "top", edgeOffsetRatio: 0.12 };
+    case "top_right":
+      return { dockEdge: "top", edgeOffsetRatio: 0.88 };
+    case "taskbar_left":
+      return { dockEdge: "bottom", edgeOffsetRatio: 0.12 };
+    case "taskbar_right":
+      return { dockEdge: "bottom", edgeOffsetRatio: 0.82 };
+    default:
+      return { dockEdge: "top", edgeOffsetRatio: 0.5 };
+  }
+}
+
+/**
+ * Pure 4-edge drag snap solver:
+ * - `docked`: snaps strictly flush to the nearest of the 4 monitor edges with a 24px center detent.
+ * - `floating`: preserves free `(xRatio, yRatio)` with gentle 20px magnetic snap to edge lanes & center line,
+ *   while selecting the nearest edge as the inward expansion anchor.
+ */
+export function snapDragPointToAnchor(
+  cursorX: number,
+  cursorY: number,
+  monitorRect: MonitorRectPx,
+  notchStyle: NotchStyleMode,
+): DragSnapResult {
+  const monW = Math.max(1, monitorRect.right - monitorRect.left);
+  const monH = Math.max(1, monitorRect.bottom - monitorRect.top);
+  const cx = Math.max(monitorRect.left, Math.min(monitorRect.right, cursorX));
+  const cy = Math.max(monitorRect.top, Math.min(monitorRect.bottom, cursorY));
+
+  const distTop = cy - monitorRect.top;
+  const distBottom = monitorRect.bottom - cy;
+  const distLeft = cx - monitorRect.left;
+  const distRight = monitorRect.right - cx;
+
+  let dockEdge: DockEdge = "top";
+  let minDist = distTop;
+  if (distBottom < minDist) {
+    minDist = distBottom;
+    dockEdge = "bottom";
+  }
+  if (distLeft < minDist) {
+    minDist = distLeft;
+    dockEdge = "left";
+  }
+  if (distRight < minDist) {
+    dockEdge = "right";
+  }
+
+  let rawXRatio = (cx - monitorRect.left) / monW;
+  let rawYRatio = (cy - monitorRect.top) / monH;
+
+  // Center magnetic detent (24px)
+  const centerDetentX = 24 / monW;
+  const centerDetentY = 24 / monH;
+  if (Math.abs(rawXRatio - 0.5) <= centerDetentX) {
+    rawXRatio = 0.5;
+  }
+  if (Math.abs(rawYRatio - 0.5) <= centerDetentY) {
+    rawYRatio = 0.5;
+  }
+
+  const edgeOffsetRatio = clampEdgeOffsetRatio(
+    dockEdge === "top" || dockEdge === "bottom" ? rawXRatio : rawYRatio,
+  );
+
+  if (notchStyle === "docked") {
+    return {
+      dockEdge,
+      edgeOffsetRatio,
+      floatingPos: null,
+    };
+  }
+
+  // Floating Pill: gentle 20px magnetic snap to screen edge lanes
+  const laneSnapX = 20 / monW;
+  const laneSnapY = 20 / monH;
+  if (rawXRatio <= laneSnapX) rawXRatio = 0.04;
+  else if (rawXRatio >= 1 - laneSnapX) rawXRatio = 0.96;
+  if (rawYRatio <= laneSnapY) rawYRatio = 0.04;
+  else if (rawYRatio >= 1 - laneSnapY) rawYRatio = 0.96;
+
+  return {
+    dockEdge,
+    edgeOffsetRatio,
+    floatingPos: {
+      xRatio: Math.max(0.02, Math.min(0.98, Math.round(rawXRatio * 1000) / 1000)),
+      yRatio: Math.max(0.02, Math.min(0.98, Math.round(rawYRatio * 1000) / 1000)),
+    },
+  };
+}
+
+/**
+ * Unified 4-edge concave-filleted SVG clip path builder (`top`, `bottom`, `left`, `right`).
+ * - `top` / `bottom`: spans `[0 .. W + 2*F] x [0 .. H]`
+ * - `left` / `right`: spans `[0 .. W] x [0 .. H + 2*F]`
+ */
+export function buildDockedNotchClipPathForEdge(
+  dockEdge: DockEdge,
+  bodyWidth: number,
+  bodyHeight: number,
+  cornerRadius: number,
+  filletRadius: number = DOCKED_FILLET_RADIUS_PX,
+): string {
+  if (dockEdge === "top") {
+    return buildDockedNotchClipPath(bodyWidth, bodyHeight, cornerRadius, filletRadius);
+  }
+  if (dockEdge === "bottom") {
+    return buildBottomDockedNotchClipPath(
+      bodyWidth,
+      bodyHeight,
+      cornerRadius,
+      filletRadius,
+    );
+  }
+
+  const w = Math.max(2, Math.round(bodyWidth * 10) / 10);
+  const h = Math.max(2, Math.round(bodyHeight * 10) / 10);
+  const f = Math.max(0, Math.min(filletRadius, w / 2, h / 4));
+  const r = Math.max(0, Math.min(cornerRadius, h / 2, Math.max(0, w - f)));
+  const totalH = Math.round((h + 2 * f) * 10) / 10;
+
+  if (dockEdge === "left") {
+    return (
+      `M 0 0 ` +
+      `A ${f} ${f} 0 0 0 ${f} ${f} ` +
+      `L ${w - r} ${f} ` +
+      `A ${r} ${r} 0 0 1 ${w} ${f + r} ` +
+      `L ${w} ${f + h - r} ` +
+      `A ${r} ${r} 0 0 1 ${w - r} ${f + h} ` +
+      `L ${f} ${f + h} ` +
+      `A ${f} ${f} 0 0 0 0 ${totalH} ` +
+      `Z`
+    );
+  }
+
+  // dockEdge === "right"
+  return (
+    `M ${w} 0 ` +
+    `A ${f} ${f} 0 0 1 ${w - f} ${f} ` +
+    `L ${r} ${f} ` +
+    `A ${r} ${r} 0 0 0 0 ${f + r} ` +
+    `L 0 ${f + h - r} ` +
+    `A ${r} ${r} 0 0 0 ${r} ${f + h} ` +
+    `L ${w - f} ${f + h} ` +
+    `A ${f} ${f} 0 0 1 ${w} ${totalH} ` +
+    `Z`
+  );
+}
+
+/**
+ * Open contour stroke path matching `buildDockedNotchClipPathForEdge` (omits the flat bezel edge).
+ */
+export function buildDockedNotchRimPathForEdge(
+  dockEdge: DockEdge,
+  bodyWidth: number,
+  bodyHeight: number,
+  cornerRadius: number,
+  filletRadius: number = DOCKED_FILLET_RADIUS_PX,
+): string {
+  if (dockEdge === "top") {
+    return buildDockedNotchRimPath(bodyWidth, bodyHeight, cornerRadius, filletRadius);
+  }
+  if (dockEdge === "bottom") {
+    return buildBottomDockedNotchRimPath(
+      bodyWidth,
+      bodyHeight,
+      cornerRadius,
+      filletRadius,
+    );
+  }
+  const closed = buildDockedNotchClipPathForEdge(
+    dockEdge,
+    bodyWidth,
+    bodyHeight,
+    cornerRadius,
+    filletRadius,
+  );
+  return closed.endsWith(" Z") ? closed.slice(0, -2) : closed;
 }

@@ -674,4 +674,62 @@ mod tests {
             HIT_TEST_MARGIN_LOGICAL_PX
         ));
     }
+
+    #[test]
+    fn side_edge_vertical_pill_and_silent_bar_keep_surrounding_void_click_through() {
+        // Left-edge vertical music pill (44x148) vertically centered in 600x360: x=0..44, y=106..254
+        let left_pill = IslandBounds {
+            x: 0.0,
+            y: 106.0,
+            width: 44.0,
+            height: 148.0,
+            needs_focus: false,
+        };
+        assert!(is_cursor_inside_pill(
+            20,
+            180,
+            0,
+            0,
+            1.0,
+            &left_pill,
+            HIT_TEST_MARGIN_LOGICAL_PX
+        ));
+        // Transparent void to the right of left-edge pill -> click-through
+        assert!(!is_cursor_inside_pill(
+            120,
+            180,
+            0,
+            0,
+            1.0,
+            &left_pill,
+            HIT_TEST_MARGIN_LOGICAL_PX
+        ));
+
+        // Right-edge vertical Silent Bar (8x132) flush right: x=592..600, y=114..246
+        let right_bar = IslandBounds {
+            x: 592.0,
+            y: 114.0,
+            width: 8.0,
+            height: 132.0,
+            needs_focus: false,
+        };
+        assert!(is_cursor_inside_pill(
+            1320 + 596,
+            360 + 180,
+            1320,
+            360,
+            1.0,
+            &right_bar,
+            HIT_TEST_MARGIN_LOGICAL_PX
+        ));
+        assert!(!is_cursor_inside_pill(
+            1320 + 540,
+            360 + 180,
+            1320,
+            360,
+            1.0,
+            &right_bar,
+            HIT_TEST_MARGIN_LOGICAL_PX
+        ));
+    }
 }

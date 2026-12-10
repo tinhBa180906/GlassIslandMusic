@@ -18,14 +18,20 @@ use tracing::warn;
 #[cfg(target_os = "windows")]
 use windows::core::w;
 #[cfg(target_os = "windows")]
+use windows::Win32::Foundation::POINT;
+#[cfg(target_os = "windows")]
 use windows::Win32::Foundation::{HWND, RECT};
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
+    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    MONITOR_DEFAULTTOPRIMARY,
 };
 #[cfg(target_os = "windows")]
+use windows::Win32::UI::Shell::{SHAppBarMessage, ABM_GETSTATE, ABS_AUTOHIDE, APPBARDATA};
+#[cfg(target_os = "windows")]
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    FindWindowW, GetCursorPos, GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE,
 };
 
 #[cfg(target_os = "windows")]
@@ -102,10 +108,135 @@ impl Default for TaskbarState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DockEdge {
+    #[default]
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl DockEdge {
+    pub fn parse(raw: &str) -> Self {
+        match raw.trim().trim_matches('"').to_ascii_lowercase().as_str() {
+            "bottom" => Self::Bottom,
+            "left" => Self::Left,
+            "right" => Self::Right,
+            _ => Self::Top,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IslandAnchorConfig {
+    pub dock_edge: DockEdge,
+    pub edge_offset_ratio: f64,
+    pub is_floating_free: bool,
+    pub x_ratio: f64,
+    pub y_ratio: f64,
+}
+
+impl Default for IslandAnchorConfig {
+    fn default() -> Self {
+        Self {
+            dock_edge: DockEdge::Top,
+            edge_offset_ratio: 0.5,
+            is_floating_free: false,
+            x_ratio: 0.5,
+            y_ratio: 0.04,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct CursorAndMonitorGeometry {
+    pub cursor_x: i32,
+    pub cursor_y: i32,
+    pub monitor_left: i32,
+    pub monitor_top: i32,
+    pub monitor_right: i32,
+    pub monitor_bottom: i32,
+    pub dpi_scale: f64,
+}
+
+pub fn clamp_ratio(value: f64, min: f64, max: f64) -> f64 {
+    if !value.is_finite() {
+        return 0.5;
+    }
+    value.clamp(min, max)
+}
+
+/// Pure 4-edge & free-floating physical window origin calculator (`FEAT-3.9.0`),
+/// strictly clamped inside `monitor_rect` across any DPI (`100%`–`200%`).
+pub fn compute_island_anchor_origin(
+    monitor_rect: RectI32,
+    envelope_w_phys: i32,
+    envelope_h_phys: i32,
+    anchor: IslandAnchorConfig,
+    top_margin_phys: i32,
+) -> (i32, i32) {
+    let mon_w = (monitor_rect.right - monitor_rect.left).max(envelope_w_phys);
+    let mon_h = (monitor_rect.bottom - monitor_rect.top).max(envelope_h_phys);
+    let ratio = clamp_ratio(anchor.edge_offset_ratio, 0.0, 1.0);
+
+    let (raw_x, raw_y) = if anchor.is_floating_free {
+        let xr = clamp_ratio(anchor.x_ratio, 0.0, 1.0);
+        let yr = clamp_ratio(anchor.y_ratio, 0.0, 1.0);
+        let cx = monitor_rect.left + (f64::from(mon_w) * xr).round() as i32;
+        let cy = monitor_rect.top + (f64::from(mon_h) * yr).round() as i32;
+        (cx - envelope_w_phys / 2, cy - envelope_h_phys / 2)
+    } else {
+        match anchor.dock_edge {
+            DockEdge::Top => {
+                let x =
+                    monitor_rect.left + (f64::from(mon_w - envelope_w_phys) * ratio).round() as i32;
+                let y = monitor_rect.top + top_margin_phys.max(0);
+                (x, y)
+            }
+            DockEdge::Bottom => {
+                let x =
+                    monitor_rect.left + (f64::from(mon_w - envelope_w_phys) * ratio).round() as i32;
+                let y = monitor_rect.bottom - envelope_h_phys;
+                (x, y)
+            }
+            DockEdge::Left => {
+                let x = monitor_rect.left;
+                let y =
+                    monitor_rect.top + (f64::from(mon_h - envelope_h_phys) * ratio).round() as i32;
+                (x, y)
+            }
+            DockEdge::Right => {
+                let x = monitor_rect.right - envelope_w_phys;
+                let y =
+                    monitor_rect.top + (f64::from(mon_h - envelope_h_phys) * ratio).round() as i32;
+                (x, y)
+            }
+        }
+    };
+
+    let max_x = (monitor_rect.right - envelope_w_phys).max(monitor_rect.left);
+    let max_y = (monitor_rect.bottom - envelope_h_phys).max(monitor_rect.top);
+    (
+        raw_x.clamp(monitor_rect.left, max_x),
+        raw_y.clamp(monitor_rect.top, max_y),
+    )
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IslandPlacementConfig {
     pub position: IslandPosition,
     pub horizontal_offset_px: f64,
+    pub anchor: Option<IslandAnchorConfig>,
 }
 
 impl Default for IslandPlacementConfig {
@@ -113,6 +244,17 @@ impl Default for IslandPlacementConfig {
         Self {
             position: IslandPosition::TopCenter,
             horizontal_offset_px: 0.0,
+            anchor: None,
+        }
+    }
+}
+
+impl IslandPlacementConfig {
+    pub fn is_bottom(&self) -> bool {
+        if let Some(a) = self.anchor {
+            a.dock_edge == DockEdge::Bottom
+        } else {
+            self.position.is_bottom()
         }
     }
 }
@@ -310,7 +452,62 @@ pub fn query_live_taskbar_state(hwnd: HWND) -> TaskbarState {
         }
     };
 
-    classify_taskbar_state(mon, work, taskbar_rect, dpi_scale)
+    // SAFETY: `SHAppBarMessage(ABM_GETSTATE)` reads the OS taskbar auto-hide state flag safely.
+    let shell_auto_hide = unsafe {
+        let mut abd = APPBARDATA {
+            cbSize: size_of::<APPBARDATA>() as u32,
+            ..Default::default()
+        };
+        (SHAppBarMessage(ABM_GETSTATE, &mut abd) & (ABS_AUTOHIDE as usize)) != 0
+    };
+
+    let mut state = classify_taskbar_state(mon, work, taskbar_rect, dpi_scale);
+    if shell_auto_hide && !state.is_auto_hide {
+        state.is_auto_hide = true;
+    }
+    state
+}
+
+/// Returns live cursor screen coordinates and the active monitor rect under the cursor
+/// for smooth full-screen drag-to-reposition (`FEAT-3.9.0`).
+#[cfg(target_os = "windows")]
+pub fn query_cursor_and_monitor_geometry(hwnd: HWND) -> CursorAndMonitorGeometry {
+    let dpi_scale = query_dpi_scale(hwnd);
+    let mut pt = POINT::default();
+    // SAFETY: `GetCursorPos` writes to a valid stack-allocated `POINT`.
+    let _ = unsafe { GetCursorPos(&mut pt) };
+
+    let mut monitor_info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `MonitorFromPoint` and `GetMonitorInfoW` operate on valid stack structs.
+    let mon_ok = unsafe {
+        let hmon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(hmon, &mut monitor_info).as_bool()
+    };
+
+    if mon_ok {
+        CursorAndMonitorGeometry {
+            cursor_x: pt.x,
+            cursor_y: pt.y,
+            monitor_left: monitor_info.rcMonitor.left,
+            monitor_top: monitor_info.rcMonitor.top,
+            monitor_right: monitor_info.rcMonitor.right,
+            monitor_bottom: monitor_info.rcMonitor.bottom,
+            dpi_scale,
+        }
+    } else {
+        CursorAndMonitorGeometry {
+            cursor_x: pt.x,
+            cursor_y: pt.y,
+            monitor_left: 0,
+            monitor_top: 0,
+            monitor_right: 1920,
+            monitor_bottom: 1080,
+            dpi_scale,
+        }
+    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -335,10 +532,7 @@ pub fn spawn_taskbar_monitor(
             let mut last_state: Option<TaskbarState> = None;
 
             while !shutdown.is_cancelled() {
-                let is_bottom = placement
-                    .read()
-                    .map(|p| p.position.is_bottom())
-                    .unwrap_or(false);
+                let is_bottom = placement.read().map(|p| p.is_bottom()).unwrap_or(false);
 
                 if !is_bottom {
                     last_state = None;
@@ -472,5 +666,103 @@ mod tests {
         let (clamped_right_x, clamped_right_y) =
             compute_island_window_origin(mon, 900, 540, IslandPosition::TaskbarRight, 500, 0);
         assert_eq!((clamped_right_x, clamped_right_y), (1020, 540));
+    }
+
+    #[test]
+    fn computes_and_clamps_4_edge_anchor_origins_at_100_and_150_dpi() {
+        let mon = RectI32 {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+        };
+
+        // 100% DPI (600x360)
+        assert_eq!(
+            compute_island_anchor_origin(
+                mon,
+                600,
+                360,
+                IslandAnchorConfig {
+                    dock_edge: DockEdge::Top,
+                    edge_offset_ratio: 0.5,
+                    ..Default::default()
+                },
+                0
+            ),
+            (660, 0)
+        );
+        assert_eq!(
+            compute_island_anchor_origin(
+                mon,
+                600,
+                360,
+                IslandAnchorConfig {
+                    dock_edge: DockEdge::Bottom,
+                    edge_offset_ratio: 0.5,
+                    ..Default::default()
+                },
+                0
+            ),
+            (660, 720)
+        );
+        assert_eq!(
+            compute_island_anchor_origin(
+                mon,
+                600,
+                360,
+                IslandAnchorConfig {
+                    dock_edge: DockEdge::Left,
+                    edge_offset_ratio: 0.5,
+                    ..Default::default()
+                },
+                0
+            ),
+            (0, 360)
+        );
+        assert_eq!(
+            compute_island_anchor_origin(
+                mon,
+                600,
+                360,
+                IslandAnchorConfig {
+                    dock_edge: DockEdge::Right,
+                    edge_offset_ratio: 0.5,
+                    ..Default::default()
+                },
+                0
+            ),
+            (1320, 360)
+        );
+
+        // 150% DPI (900x540) clamped strictly inside monitor bounds
+        assert_eq!(
+            compute_island_anchor_origin(
+                mon,
+                900,
+                540,
+                IslandAnchorConfig {
+                    dock_edge: DockEdge::Right,
+                    edge_offset_ratio: 1.5,
+                    ..Default::default()
+                },
+                0
+            ),
+            (1020, 540)
+        );
+        assert_eq!(
+            compute_island_anchor_origin(
+                mon,
+                900,
+                540,
+                IslandAnchorConfig {
+                    dock_edge: DockEdge::Left,
+                    edge_offset_ratio: -0.5,
+                    ..Default::default()
+                },
+                0
+            ),
+            (0, 0)
+        );
     }
 }

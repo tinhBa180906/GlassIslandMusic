@@ -4,7 +4,7 @@
  * DOM-free TypeScript module verified directly via Node `node --test`.
  */
 
-import type { NotchStyleMode } from "./notchBehavior";
+import type { DockEdge, NotchStyleMode } from "./notchBehavior";
 
 export type IdleWidgetKind = "clock" | "weather" | "note" | "system";
 
@@ -114,6 +114,7 @@ export function resolveCompactDisplayMode(
 export interface CompactShellDimensionsInput {
   mode: CompactDisplayMode;
   notchStyle: NotchStyleMode;
+  dockEdge?: DockEdge;
   hudWidthPx?: number;
   hasTimerLabel?: boolean;
   isTimerPaused?: boolean;
@@ -132,16 +133,42 @@ export interface CompactShellDimensions {
   isThinLine: boolean;
 }
 
+export const MAX_COMPACT_WIDTH_PX = 576;
+
 /**
- * Computes exact compact shell dimensions for both Docked Notch (`32px`) and Floating Pill (`38px`),
- * including the slim horizontal `thin_line` bar (`132x8` Docked, `120x6` Floating).
+ * Computes exact compact shell dimensions for all 4 edges (`top`, `bottom`, `left`, `right`),
+ * both Docked Notch (`32px`) and Floating Pill (`38px`), and horizontal/vertical Silent Bars.
  */
 export function computeCompactShellDimensions(
   input: CompactShellDimensionsInput,
 ): CompactShellDimensions {
   const isDocked = input.notchStyle === "docked";
+  const edge: DockEdge = input.dockEdge ?? "top";
+  const isSideEdge = edge === "left" || edge === "right";
   const standardHeight = isDocked ? 32 : 38;
   const standardRadius = isDocked ? 20 : 19;
+
+  if (isSideEdge) {
+    if (input.mode === "thin_line") {
+      return isDocked
+        ? { width: 8, height: 132, borderRadius: 8, isThinLine: true }
+        : { width: 6, height: 120, borderRadius: 6, isThinLine: true };
+    }
+    if (input.mode === "music") {
+      return {
+        width: 44,
+        height: 148,
+        borderRadius: 22,
+        isThinLine: false,
+      };
+    }
+    return {
+      width: 46,
+      height: input.mode === "pet" ? 116 : 138,
+      borderRadius: 22,
+      isThinLine: false,
+    };
+  }
 
   switch (input.mode) {
     case "thin_line":
@@ -150,7 +177,7 @@ export function computeCompactShellDimensions(
         : { width: 120, height: 6, borderRadius: 6, isThinLine: true };
     case "hud":
       return {
-        width: input.hudWidthPx ?? 240,
+        width: Math.min(MAX_COMPACT_WIDTH_PX, input.hudWidthPx ?? 240),
         height: isDocked ? 34 : 38,
         borderRadius: standardRadius,
         isThinLine: false,

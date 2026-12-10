@@ -39,7 +39,10 @@ use crate::platform::windows::hit_test::{
 #[cfg(target_os = "windows")]
 use crate::platform::windows::monitors::{enumerate_physical_monitors, resolve_target_monitor};
 #[cfg(target_os = "windows")]
-use crate::platform::windows::taskbar::{compute_island_window_origin, IslandPosition, RectI32};
+use crate::platform::windows::taskbar::{
+    compute_island_anchor_origin, compute_island_window_origin, IslandAnchorConfig, IslandPosition,
+    RectI32,
+};
 
 pub const ISLAND_WINDOW_LOGICAL_WIDTH: f64 = 600.0;
 pub const ISLAND_WINDOW_LOGICAL_HEIGHT: f64 = 360.0;
@@ -208,6 +211,52 @@ pub fn hwnd_from_raw(hwnd_raw: isize) -> HWND {
 #[cfg(target_os = "windows")]
 pub fn configure_island_window(hwnd: HWND, top_margin_px: i32) -> Result<(), CoreError> {
     configure_island_window_for_monitor(hwnd, "PRIMARY", top_margin_px).map(|_| ())
+}
+
+#[cfg(target_os = "windows")]
+pub fn configure_island_window_with_anchor(
+    hwnd: HWND,
+    target_monitor_id: &str,
+    top_margin_px: i32,
+    anchor: IslandAnchorConfig,
+) -> Result<String, CoreError> {
+    let _ = install_frameless_nc_subclass(hwnd);
+
+    if let Ok(monitors) = enumerate_physical_monitors() {
+        if let Some(target) = resolve_target_monitor(&monitors, target_monitor_id) {
+            let scale = if target.info.dpi_scale.is_finite() && target.info.dpi_scale > 0.0 {
+                target.info.dpi_scale
+            } else {
+                1.0
+            };
+            let phys_w = (ISLAND_WINDOW_LOGICAL_WIDTH * scale).round() as i32;
+            let phys_h = (ISLAND_WINDOW_LOGICAL_HEIGHT * scale).round() as i32;
+            let top_margin_phys = (f64::from(top_margin_px) * scale).round() as i32;
+            let mon_rect = RectI32 {
+                left: target.left,
+                top: target.top,
+                right: target.left + target.info.width_px as i32,
+                bottom: target.top + target.info.height_px as i32,
+            };
+            let (phys_x, phys_y) =
+                compute_island_anchor_origin(mon_rect, phys_w, phys_h, anchor, top_margin_phys);
+            // SAFETY: `hwnd` is valid; `SWP_NOACTIVATE` repositions smoothly without stealing focus.
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    Some(HWND_TOPMOST),
+                    phys_x,
+                    phys_y,
+                    phys_w,
+                    phys_h,
+                    SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                )
+            }
+            .map_err(|err| CoreError::Win32(format!("SetWindowPos failed: {err}")))?;
+            return Ok(target.info.monitor_id.clone());
+        }
+    }
+    Ok(target_monitor_id.to_owned())
 }
 
 #[cfg(target_os = "windows")]

@@ -4,7 +4,7 @@ import type {
   MonitorInfo,
   SetGlassModeResponse,
 } from "../types";
-import type { IslandPosition } from "../utils/notchBehavior";
+import type { DockEdge, IslandPosition } from "../utils/notchBehavior";
 import { invokeCommand } from "./client";
 
 export const EVENT_TASKBAR_STATE = "taskbar:state";
@@ -14,6 +14,16 @@ export interface TaskbarState {
   is_revealed: boolean;
   edge: "bottom" | "top" | "left" | "right" | string;
   thickness_logical: number;
+}
+
+export interface CursorAndMonitorGeometry {
+  cursor_x: number;
+  cursor_y: number;
+  monitor_left: number;
+  monitor_top: number;
+  monitor_right: number;
+  monitor_bottom: number;
+  dpi_scale: number;
 }
 
 export async function updateIslandBounds(bounds: IslandBounds): Promise<void> {
@@ -47,6 +57,37 @@ export async function setIslandPosition(
 
 export async function getTaskbarState(): Promise<TaskbarState> {
   return invokeCommand<TaskbarState>("get_taskbar_state");
+}
+
+export async function getCursorAndMonitorGeometry(): Promise<CursorAndMonitorGeometry> {
+  return invokeCommand<CursorAndMonitorGeometry>(
+    "get_cursor_and_monitor_geometry",
+  );
+}
+
+export async function setIslandAnchor(
+  dockEdge: DockEdge,
+  edgeOffsetRatio: number,
+  isFloatingFree: boolean,
+  xRatio: number,
+  yRatio: number,
+): Promise<TaskbarState> {
+  return invokeCommand<
+    TaskbarState,
+    {
+      dock_edge: string;
+      edge_offset_ratio: number;
+      is_floating_free: boolean;
+      x_ratio: number;
+      y_ratio: number;
+    }
+  >("set_island_anchor", {
+    dock_edge: dockEdge,
+    edge_offset_ratio: edgeOffsetRatio,
+    is_floating_free: isFloatingFree,
+    x_ratio: xRatio,
+    y_ratio: yRatio,
+  });
 }
 
 export async function windowSetGhostMode(enabled: boolean): Promise<void> {

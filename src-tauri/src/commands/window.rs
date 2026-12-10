@@ -11,16 +11,20 @@ use crate::core::{
 #[cfg(target_os = "windows")]
 use crate::platform::windows::hit_test::{is_cursor_inside_pill, HIT_TEST_MARGIN_LOGICAL_PX};
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
-#[cfg(target_os = "windows")]
-use crate::platform::windows::taskbar::query_live_taskbar_state;
 use crate::platform::windows::taskbar::{
-    clamp_horizontal_offset, IslandPlacementConfig, IslandPosition, TaskbarState,
+    clamp_horizontal_offset, clamp_ratio, CursorAndMonitorGeometry, DockEdge, IslandAnchorConfig,
+    IslandPlacementConfig, IslandPosition, TaskbarState,
+};
+#[cfg(target_os = "windows")]
+use crate::platform::windows::taskbar::{
+    query_cursor_and_monitor_geometry, query_live_taskbar_state,
 };
 use crate::platform::windows::win32_window::DEFAULT_TOP_MARGIN_PX;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
-    configure_island_window_with_placement, configure_settings_window_chrome, get_cursor_pos,
-    get_window_rect_and_dpi, hwnd_from_raw, set_focusable, set_ghost_click_through,
+    configure_island_window_with_anchor, configure_island_window_with_placement,
+    configure_settings_window_chrome, get_cursor_pos, get_window_rect_and_dpi, hwnd_from_raw,
+    set_focusable, set_ghost_click_through,
 };
 use crate::storage::repositories::settings::SettingsRepository;
 use crate::storage::Database;
@@ -344,6 +348,7 @@ pub fn set_island_position(
         *guard = IslandPlacementConfig {
             position: parsed_pos,
             horizontal_offset_px: clamped_offset,
+            anchor: None,
         };
     }
 
@@ -390,6 +395,95 @@ pub fn get_taskbar_state(app: AppHandle) -> AppResult<TaskbarState> {
     #[cfg(not(target_os = "windows"))]
     {
         let _ = app;
+        Ok(TaskbarState::default())
+    }
+}
+
+/// Returns live screen cursor coordinates & active monitor bounds for smooth drag-to-move (`FEAT-3.9.0`).
+#[tauri::command(rename_all = "snake_case")]
+pub fn get_cursor_and_monitor_geometry(app: AppHandle) -> AppResult<CursorAndMonitorGeometry> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(island) = app.get_webview_window("island") {
+            if let Ok(hwnd) = island.hwnd() {
+                return Ok(query_cursor_and_monitor_geometry(hwnd_from_raw(
+                    hwnd.0 as isize,
+                )));
+            }
+        }
+        Ok(CursorAndMonitorGeometry {
+            cursor_x: 0,
+            cursor_y: 0,
+            monitor_left: 0,
+            monitor_top: 0,
+            monitor_right: 1920,
+            monitor_bottom: 1080,
+            dpi_scale: 1.0,
+        })
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        Ok(CursorAndMonitorGeometry {
+            cursor_x: 0,
+            cursor_y: 0,
+            monitor_left: 0,
+            monitor_top: 0,
+            monitor_right: 1920,
+            monitor_bottom: 1080,
+            dpi_scale: 1.0,
+        })
+    }
+}
+
+/// Repositions the Island HWND smoothly to any 4-edge anchor (`top`, `bottom`, `left`, `right`)
+/// or free-floating coordinate ratio (`FEAT-3.9.0`) without stealing focus or breaking `HOTFIX-1.3.2`.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_island_anchor(
+    dock_edge: String,
+    edge_offset_ratio: f64,
+    is_floating_free: bool,
+    x_ratio: f64,
+    y_ratio: f64,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<TaskbarState> {
+    let parsed_edge = DockEdge::parse(&dock_edge);
+    let anchor = IslandAnchorConfig {
+        dock_edge: parsed_edge,
+        edge_offset_ratio: clamp_ratio(edge_offset_ratio, 0.0, 1.0),
+        is_floating_free,
+        x_ratio: clamp_ratio(x_ratio, 0.0, 1.0),
+        y_ratio: clamp_ratio(y_ratio, 0.0, 1.0),
+    };
+
+    if let Ok(mut guard) = state.island_placement.write() {
+        guard.anchor = Some(anchor);
+    }
+
+    let prefs = hydrate_startup_preferences(&state.db);
+    let effective_margin = effective_top_margin_px(prefs.docked_mode, prefs.top_margin_px);
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(island) = app.get_webview_window("island") {
+            if let Ok(hwnd) = island.hwnd() {
+                let native_hwnd = hwnd_from_raw(hwnd.0 as isize);
+                configure_island_window_with_anchor(
+                    native_hwnd,
+                    &prefs.target_monitor_id,
+                    effective_margin,
+                    anchor,
+                )
+                .map_err(AppError::from)?;
+                return Ok(query_live_taskbar_state(native_hwnd));
+            }
+        }
+        Ok(TaskbarState::default())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (&app, effective_margin);
         Ok(TaskbarState::default())
     }
 }

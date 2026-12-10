@@ -7,10 +7,10 @@ import {
 } from "react";
 import {
   DOCKED_FILLET_RADIUS_PX,
-  buildBottomDockedNotchClipPath,
-  buildBottomDockedNotchRimPath,
-  buildDockedNotchClipPath,
-  buildDockedNotchRimPath,
+  buildDockedNotchClipPathForEdge,
+  buildDockedNotchRimPathForEdge,
+  isSideDockEdge,
+  type DockEdge,
 } from "../../utils/notchBehavior";
 import {
   DEFAULT_APPEARANCE_CONFIG,
@@ -26,7 +26,7 @@ interface EcoGlassLayerProps {
   width?: number;
   height?: number;
   docked?: boolean;
-  dockEdge?: "top" | "bottom";
+  dockEdge?: DockEdge;
   showDockedFillets?: boolean;
   isPeek?: boolean;
   isCompact?: boolean;
@@ -151,7 +151,11 @@ export function EcoGlassLayer({
   const radiusStyle = docked
     ? dockEdge === "bottom"
       ? `${borderRadius}px ${borderRadius}px 0px 0px`
-      : `0px 0px ${borderRadius}px ${borderRadius}px`
+      : dockEdge === "left"
+        ? `0px ${borderRadius}px ${borderRadius}px 0px`
+        : dockEdge === "right"
+          ? `${borderRadius}px 0px 0px ${borderRadius}px`
+          : `0px 0px ${borderRadius}px ${borderRadius}px`
     : `${borderRadius}px`;
   const resolvedPalette: EffectiveAccentPalette = effectivePalette ?? {
     primary: dominantColor,
@@ -178,20 +182,30 @@ export function EcoGlassLayer({
         ? surface.primaryBloomGradient
         : `${surface.primaryBloomGradient}, ${surface.secondaryBloomGradient}`;
 
-  // Unified zero-seam Docked Notch silhouette (ONE surface, ONE clip-path, ONE rim path)
+  // Unified zero-seam 4-Edge Docked Notch silhouette (ONE surface, ONE clip-path, ONE rim path)
   if (unifiedDockedSilhouette) {
     const f = DOCKED_FILLET_RADIUS_PX;
     const liveW = measuredSize.w > 1 ? measuredSize.w : width;
     const liveH = measuredSize.h > 1 ? measuredSize.h : height;
-    const totalW = liveW + 2 * f;
-    const clipPathStr =
-      dockEdge === "bottom"
-        ? buildBottomDockedNotchClipPath(liveW, liveH, borderRadius, f)
-        : buildDockedNotchClipPath(liveW, liveH, borderRadius, f);
-    const rimPathStr =
-      dockEdge === "bottom"
-        ? buildBottomDockedNotchRimPath(liveW, liveH, borderRadius, f)
-        : buildDockedNotchRimPath(liveW, liveH, borderRadius, f);
+    const isSide = isSideDockEdge(dockEdge);
+    const totalW = isSide ? liveW : liveW + 2 * f;
+    const totalH = isSide ? liveH + 2 * f : liveH;
+    const offsetLeft = isSide ? 0 : -f;
+    const offsetTop = isSide ? -f : 0;
+    const clipPathStr = buildDockedNotchClipPathForEdge(
+      dockEdge,
+      liveW,
+      liveH,
+      borderRadius,
+      f,
+    );
+    const rimPathStr = buildDockedNotchRimPathForEdge(
+      dockEdge,
+      liveW,
+      liveH,
+      borderRadius,
+      f,
+    );
 
     return (
       <div
@@ -202,14 +216,14 @@ export function EcoGlassLayer({
           isLight ? "text-slate-900" : "text-white"
         }`}
       >
-        {/* Single unified clipped surface spanning [-F .. W + F] (zero fillet seam!) */}
+        {/* Single unified clipped surface spanning outward fillets (zero seam!) */}
         <div
           aria-hidden="true"
           style={{
-            left: `-${f}px`,
-            top: 0,
+            left: `${offsetLeft}px`,
+            top: `${offsetTop}px`,
             width: `${totalW}px`,
-            height: `${liveH}px`,
+            height: `${totalH}px`,
             backgroundColor: surface.bodyBackground,
             backdropFilter: surface.backdropFilter,
             WebkitBackdropFilter: surface.backdropFilter,
@@ -251,9 +265,9 @@ export function EcoGlassLayer({
           <svg
             aria-hidden="true"
             width={totalW}
-            height={liveH}
-            viewBox={`0 0 ${totalW} ${liveH}`}
-            style={{ left: `-${f}px`, top: 0 }}
+            height={totalH}
+            viewBox={`0 0 ${totalW} ${totalH}`}
+            style={{ left: `${offsetLeft}px`, top: `${offsetTop}px` }}
             className="pointer-events-none absolute z-20 overflow-visible"
           >
             <path
