@@ -37,6 +37,7 @@ import {
 import { interpolatePlaybackPositionMs } from "../panels/lyricsSync";
 import { FftVisualizer } from "../player/FftVisualizer";
 import { ActionNotchHud } from "./ActionNotchHud";
+import { HelloIntroView } from "./HelloIntroView";
 import { IdlePetFace } from "./IdlePetFace";
 import { MiniPetEmblem } from "./MiniPetEmblem";
 import { ScrollingLyricText } from "./ScrollingLyricText";
@@ -54,6 +55,7 @@ export interface CompactIdleBatteryInfo {
 
 interface CompactViewProps {
   compactMode: CompactDisplayMode;
+  helloIntroRunKey?: number;
   media: SystemMediaState;
   isPlaying: boolean;
   visualizerEnabled?: boolean;
@@ -96,6 +98,7 @@ interface CompactViewProps {
 
 export function CompactView({
   compactMode,
+  helloIntroRunKey = 0,
   media,
   isPlaying,
   visualizerEnabled = true,
@@ -189,6 +192,22 @@ export function CompactView({
         onExpand={onExpand}
         onOpenNotifications={onOpenNotifications}
       />
+    );
+  }
+
+  // Apple-style calligraphic cursive "hello" startup greeting (`FEAT-3.7.2`)
+  if (compactMode === "hello") {
+    return (
+      <div
+        onClick={onExpand}
+        className="flex h-full w-full cursor-pointer items-center justify-center"
+      >
+        <HelloIntroView
+          key={helloIntroRunKey}
+          isLight={isLight}
+          accentColor={primaryColor}
+        />
+      </div>
     );
   }
 

@@ -1,0 +1,271 @@
+<svg width="1200" height="620" viewBox="0 0 1200 620" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Atmospheric Studio Backdrop -->
+    <linearGradient id="studioBg" x1="0" y1="0" x2="1200" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#04050A"/>
+      <stop offset="52%" stop-color="#080B14"/>
+      <stop offset="100%" stop-color="#05060C"/>
+    </linearGradient>
+    <radialGradient id="auroraCrimson" cx="30%" cy="28%" r="54%">
+      <stop offset="0%" stop-color="#BE123C" stop-opacity="0.28"/>
+      <stop offset="52%" stop-color="#881337" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#881337" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="auroraIndigo" cx="78%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#312E81" stop-opacity="0.26"/>
+      <stop offset="55%" stop-color="#1E1B4B" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#1E1B4B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="horizonGlow" cx="50%" cy="0%" r="58%">
+      <stop offset="0%" stop-color="#FDA4AF" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#FDA4AF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="frameSheen" x1="0" y1="0" x2="1200" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.20"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="70%" stop-color="#FDA4AF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="bezelTop" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="25%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="75%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </linearGradient>
+
+    <!-- Architectural Micro-Grid -->
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#FFFFFF" stroke-opacity="0.032" stroke-width="1"/>
+    </pattern>
+
+    <!-- Notch Surface: Solid #050507 Top 50% -> Velvety Crimson Bottom 50% -->
+    <linearGradient id="notchSurface" x1="0" y1="0" x2="0" y2="352" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#050507"/>
+      <stop offset="48%" stop-color="#050507"/>
+      <stop offset="74%" stop-color="#2D0B14"/>
+      <stop offset="100%" stop-color="#5B1325"/>
+    </linearGradient>
+    <linearGradient id="notchRim" x1="0" y1="0" x2="0" y2="352" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FDA4AF" stop-opacity="0.32"/>
+    </linearGradient>
+    <linearGradient id="vinylLabel" x1="0" y1="0" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB7185"/>
+      <stop offset="52%" stop-color="#9F1239"/>
+      <stop offset="100%" stop-color="#3B0764"/>
+    </linearGradient>
+    <linearGradient id="vinylSpecular" x1="12" y1="10" x2="92" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="32%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="68%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="tonearmMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="50%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="progressBar" x1="0" y1="0" x2="180" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB7185"/>
+      <stop offset="100%" stop-color="#FFE4E6"/>
+    </linearGradient>
+    <linearGradient id="headlineGrad" x1="0" y1="0" x2="0" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="roseAccent" x1="0" y1="0" x2="120" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDA4AF"/>
+      <stop offset="100%" stop-color="#F43F5E"/>
+    </linearGradient>
+    <filter id="notchShadow" x="-12%" y="-5%" width="124%" height="135%">
+      <feDropShadow dx="0" dy="26" stdDeviation="24" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Studio Canvas -->
+  <rect width="1200" height="620" rx="24" fill="url(#studioBg)"/>
+  <rect width="1200" height="620" rx="24" fill="url(#grid)"/>
+  <rect width="1200" height="620" rx="24" fill="url(#auroraCrimson)"/>
+  <rect width="1200" height="620" rx="24" fill="url(#auroraIndigo)"/>
+  <rect width="1200" height="620" rx="24" fill="url(#horizonGlow)"/>
+
+  <!-- Realistic Top Metallic Screen Bezel Line -->
+  <line x1="24" y1="1" x2="1176" y2="1" stroke="url(#bezelTop)" stroke-width="1.5"/>
+
+  <!-- Soft Ambient Glow Under Notch -->
+  <ellipse cx="600" cy="348" rx="270" ry="34" fill="#E11D48" fill-opacity="0.18" filter="url(#softGlow)"/>
+
+  <!-- Docked Obsidian Pitch-Black Notch Shell (Centered at x=284, width=632 with 14px concave fillets) -->
+  <g transform="translate(284, 0)" filter="url(#notchShadow)">
+    <path d="M0 0 A14 14 0 0 1 14 14 L14 324 A30 30 0 0 0 44 354 L588 354 A30 30 0 0 0 618 324 L618 14 A14 14 0 0 1 632 0 Z" fill="url(#notchSurface)"/>
+    <path d="M0 0 A14 14 0 0 1 14 14 L14 324 A30 30 0 0 0 44 354 L588 354 A30 30 0 0 0 618 324 L618 14 A14 14 0 0 1 632 0" stroke="url(#notchRim)" stroke-width="1.2"/>
+
+    <!-- Top Status Header -->
+    <text x="38" y="29" fill="#FFFFFF" fill-opacity="0.94" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="600" letter-spacing="-0.1">Music</text>
+    <rect x="84" y="15" width="72" height="20" rx="10" fill="#1DB954" fill-opacity="0.16" stroke="#1DB954" stroke-opacity="0.42"/>
+    <circle cx="96" cy="25" r="3" fill="#22C55E"/>
+    <text x="105" y="28.5" fill="#F8FAFC" fill-opacity="0.92" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="500">Spotify</text>
+
+    <!-- Right Header Pill + Crisp Micro-Icons -->
+    <rect x="372" y="15" width="114" height="20" rx="10" fill="#FFFFFF" fill-opacity="0.055" stroke="#FFFFFF" stroke-opacity="0.09"/>
+    <text x="429" y="28.5" text-anchor="middle" fill="#E2E8F0" fill-opacity="0.82" font-family="'JetBrains Mono','Cascadia Code',ui-monospace,monospace" font-size="10">Thu 10 · 09:42</text>
+
+    <!-- Bell Icon -->
+    <g transform="translate(498, 17)" stroke="#CBD5E1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M8 2.5A3.2 3.2 0 0 0 4.8 5.7v2.4L3.6 9.8h8.8l-1.2-1.7V5.7A3.2 3.2 0 0 0 8 2.5Z"/>
+      <path d="M6.8 11.4a1.4 1.4 0 0 0 2.4 0"/>
+      <circle cx="11.5" cy="3" r="2.2" fill="#38BDF8" stroke="none"/>
+    </g>
+    <!-- Sun Icon (Theme Toggle) -->
+    <g transform="translate(524, 17)" stroke="#CBD5E1" stroke-width="1.35" stroke-linecap="round" fill="none">
+      <circle cx="8" cy="8" r="2.6"/>
+      <path d="M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.9.9M11.2 11.2l.9.9M12.1 3.9l-.9.9M4.8 11.2l-.9.9"/>
+    </g>
+    <!-- Chevron Up (Collapse) -->
+    <g transform="translate(550, 17)" stroke="#CBD5E1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M4.5 9.8 8 6.3l3.5 3.5"/>
+    </g>
+    <!-- Settings Gear -->
+    <g transform="translate(574, 17)" stroke="#CBD5E1" stroke-width="1.35" stroke-linecap="round" fill="none">
+      <circle cx="8" cy="8" r="2.2"/>
+      <path d="M8 2.8v1.2M8 12v1.2M2.8 8H4M12 8h1.2M4.3 4.3l.85.85M10.85 10.85l.85.85M11.7 4.3l-.85.85M5.15 10.85l-.85.85"/>
+    </g>
+
+    <!-- LEFT COLUMN: Grooved Vinyl + Metadata + Weather Micro-Strip + Progress + Real Transport Icons -->
+    <g transform="translate(38, 56)">
+      <!-- Realistic Vinyl Disc + Micro-Grooves + Specular Arc + Tonearm -->
+      <g>
+        <circle cx="52" cy="52" r="50" fill="#090A0F" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.2"/>
+        <circle cx="52" cy="52" r="44" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="0.9"/>
+        <circle cx="52" cy="52" r="38" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="0.9"/>
+        <circle cx="52" cy="52" r="32" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="0.9"/>
+        <circle cx="52" cy="52" r="49" fill="url(#vinylSpecular)"/>
+        <circle cx="52" cy="52" r="24" fill="url(#vinylLabel)"/>
+        <circle cx="52" cy="52" r="7.5" fill="#07080C" stroke="#E2E8F0" stroke-opacity="0.35" stroke-width="1.1"/>
+        <circle cx="52" cy="52" r="2.2" fill="#E2E8F0"/>
+        <!-- Minimal Silver Tonearm -->
+        <circle cx="96" cy="14" r="4.5" fill="#1E293B" stroke="#CBD5E1" stroke-width="1.2"/>
+        <path d="M96 14 L85 45 L79 52" stroke="url(#tonearmMetal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="75" y="49" width="6" height="3.2" rx="1.2" transform="rotate(-48 78 50.6)" fill="#F8FAFC"/>
+      </g>
+
+      <!-- Track Metadata (Generous clearance before 5-bar FFT) -->
+      <text x="118" y="28" fill="#FFFFFF" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="16.5" font-weight="700" letter-spacing="-0.3">Midnight City</text>
+      <text x="118" y="50" fill="#E2E8F0" fill-opacity="0.82" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="13" font-weight="500">M83</text>
+      <text x="118" y="69" fill="#CBD5E1" fill-opacity="0.50" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="11">Hurry Up, We&apos;re Dreaming</text>
+
+      <!-- 5-Bar Live FFT Spectrum (Clear gap from title) -->
+      <g transform="translate(232, 13)" filter="url(#softGlow)">
+        <rect x="0" y="9" width="3" height="10" rx="1.5" fill="#FB7185"/>
+        <rect x="5" y="4" width="3" height="15" rx="1.5" fill="#FDA4AF"/>
+        <rect x="10" y="7" width="3" height="12" rx="1.5" fill="#F43F5E"/>
+        <rect x="15" y="2" width="3" height="17" rx="1.5" fill="#FFE4E6"/>
+        <rect x="20" y="8" width="3" height="11" rx="1.5" fill="#FB7185"/>
+      </g>
+
+      <!-- Frosted Weather Micro-Strip (Strictly below Vinyl) -->
+      <g transform="translate(0, 122)">
+        <rect width="194" height="27" rx="13.5" fill="#FFFFFF" fill-opacity="0.055" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <!-- Mini Sun & Cloud Icon -->
+        <circle cx="17" cy="12" r="3.4" fill="#FBBF24"/>
+        <path d="M13 17.5h8.2a2.6 2.6 0 0 0 .3-5.2 3.6 3.6 0 0 0-6.8-1 2.4 2.4 0 0 0-1.7 4.2Z" fill="#F1F5F9"/>
+        <text x="30" y="17.5" fill="#F8FAFC" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="11" font-weight="600">26°</text>
+        <text x="58" y="17.5" fill="#CBD5E1" fill-opacity="0.72" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="11">Partly Cloudy · Hanoi</text>
+      </g>
+
+      <!-- Glowing Progress Bar -->
+      <g transform="translate(0, 174)">
+        <rect width="256" height="4.5" rx="2.25" fill="#FFFFFF" fill-opacity="0.16"/>
+        <rect width="162" height="4.5" rx="2.25" fill="url(#progressBar)"/>
+        <circle cx="162" cy="2.25" r="5" fill="#FFFFFF" filter="url(#softGlow)"/>
+        <text x="0" y="19" fill="#CBD5E1" fill-opacity="0.62" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="9.5">02:24</text>
+        <text x="256" y="19" text-anchor="end" fill="#CBD5E1" fill-opacity="0.62" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="9.5">-01:39</text>
+      </g>
+
+      <!-- Real Vector Transport Controls Row (Stationary Far-Left Lyrics Toggle) -->
+      <g transform="translate(0, 206)">
+        <!-- Stationary Far-Left Lyrics Toggle (Active White Pill) -->
+        <circle cx="14" cy="18" r="13" fill="#FFFFFF"/>
+        <path d="M9.5 14.5h9a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5.2L10.5 24v-2.5h-1a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z" fill="none" stroke="#050507" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M12 17.5h4.2M12 19.6h2.6" stroke="#050507" stroke-width="1.3" stroke-linecap="round"/>
+
+        <!-- Shuffle -->
+        <g transform="translate(38, 10)" stroke="#CBD5E1" stroke-opacity="0.78" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+          <path d="M2 12h2.4l6.2-8H14M12 2l2 2-2 2M2 4h2.4l1.9 2.5M9.8 10.6 10.6 12H14M12 10l2 2-2 2"/>
+        </g>
+
+        <!-- Previous -->
+        <g transform="translate(76, 10)" fill="#F8FAFC" fill-opacity="0.92">
+          <rect x="2" y="3" width="2" height="10" rx="1"/>
+          <path d="M13 3.4v9.2a.8.8 0 0 1-1.2.68L4.8 8.68a.8.8 0 0 1 0-1.36l7-4.6A.8.8 0 0 1 13 3.4Z"/>
+        </g>
+
+        <!-- Play/Pause Hero Pill -->
+        <circle cx="128" cy="18" r="18" fill="#FFFFFF" filter="url(#softGlow)"/>
+        <rect x="122" y="11.5" width="4" height="13" rx="1.6" fill="#050507"/>
+        <rect x="130" y="11.5" width="4" height="13" rx="1.6" fill="#050507"/>
+
+        <!-- Next -->
+        <g transform="translate(164, 10)" fill="#F8FAFC" fill-opacity="0.92">
+          <rect x="12" y="3" width="2" height="10" rx="1"/>
+          <path d="M3 3.4v9.2a.8.8 0 0 0 1.2.68l7-4.6a.8.8 0 0 0 0-1.36l-7-4.6A.8.8 0 0 0 3 3.4Z"/>
+        </g>
+
+        <!-- Repeat (Active Rose-Tint) -->
+        <g transform="translate(202, 10)" stroke="#FDA4AF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+          <path d="M11 2l2.2 2.2L11 6.4"/>
+          <path d="M2.5 8V6.2A2 2 0 0 1 4.5 4.2h8.5"/>
+          <path d="M5 14l-2.2-2.2L5 9.6"/>
+          <path d="M13.5 8v1.8a2 2 0 0 1-2 2H3"/>
+        </g>
+      </g>
+    </g>
+
+    <!-- Subtle Vertical Divider -->
+    <line x1="318" y1="62" x2="318" y2="296" stroke="#FFFFFF" stroke-opacity="0.11"/>
+
+    <!-- RIGHT COLUMN: 5-Line Synced Lyrics -->
+    <g transform="translate(342, 92)">
+      <text x="0" y="20" fill="#FFFFFF" fill-opacity="0.22" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="500">Waiting in a car</text>
+      <text x="0" y="54" fill="#FFFFFF" fill-opacity="0.46" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="13.5" font-weight="500">Waiting for a ride in the dark</text>
+      <text x="0" y="94" fill="#FFFFFF" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="18.5" font-weight="700" letter-spacing="-0.3" filter="url(#softGlow)">The night city grows</text>
+      <text x="0" y="130" fill="#FFFFFF" fill-opacity="0.48" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="13.5" font-weight="500">Look and see her eyes, they glow</text>
+      <text x="0" y="164" fill="#FFFFFF" fill-opacity="0.24" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="500">Waiting in a car</text>
+    </g>
+
+    <!-- Auto-Hide Bottom Dock Indicator Pill -->
+    <rect x="296" y="338" width="40" height="3.5" rx="1.75" fill="#FFFFFF" fill-opacity="0.46"/>
+  </g>
+
+  <!-- Editorial Typography Footer (Bottom-Left + Right Metadata Pill) -->
+  <g transform="translate(64, 462)">
+    <rect x="0" y="-18" width="24" height="2" rx="1" fill="url(#roseAccent)"/>
+    <text x="34" y="-13" fill="#CBD5E1" fill-opacity="0.68" font-family="'JetBrains Mono','Cascadia Code',ui-monospace,monospace" font-size="11" letter-spacing="3.2">GLASSISLAND MUSIC  ·  V3.7</text>
+
+    <text x="0" y="34" font-size="40" letter-spacing="-0.8">
+      <tspan fill="url(#headlineGrad)" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-weight="700">Pitch-black hardware, </tspan>
+      <tspan fill="url(#roseAccent)" font-family="'Georgia','Instrument Serif','Playfair Display',serif" font-style="italic" font-weight="400">alive</tspan>
+      <tspan fill="url(#headlineGrad)" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-weight="700"> with sound.</tspan>
+    </text>
+
+    <text x="0" y="72" fill="#94A3B8" fill-opacity="0.82" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="15.5" font-weight="400">A floating glass notch for Windows — tuned to every beat, lyric, and quiet moment.</text>
+  </g>
+
+  <!-- Right Hairline Tech Pill -->
+  <g transform="translate(838, 514)">
+    <rect width="298" height="32" rx="16" fill="#FFFFFF" fill-opacity="0.045" stroke="#FFFFFF" stroke-opacity="0.11"/>
+    <text x="149" y="20" text-anchor="middle" fill="#CBD5E1" fill-opacity="0.78" font-family="'JetBrains Mono','Cascadia Code',ui-monospace,monospace" font-size="10.5" letter-spacing="0.6">Tauri v2 · Native Win32 · Zero Telemetry</text>
+  </g>
+
+  <!-- Specular Outer Frame -->
+  <rect x="0.75" y="0.75" width="1198.5" height="618.5" rx="23.25" stroke="url(#frameSheen)" stroke-width="1.5"/>
+</svg>

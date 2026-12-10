@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  HELLO_INTRO_DIMENSIONS,
+  HELLO_INTRO_DURATION_MS,
   computeCompactShellDimensions,
   formatCompactCountdown,
   resolveActiveIdleWidgets,
@@ -94,6 +96,26 @@ test("resolveCompactDisplayMode follows strict priority hierarchy down to custom
     }),
     "hud",
   );
+
+  // Hello intro takes priority over recording/music/pet/thin_line while active, right below hud
+  assert.equal(HELLO_INTRO_DURATION_MS, 2900);
+  assert.equal(
+    resolveCompactDisplayMode({
+      ...idleBase,
+      isHelloIntroActive: true,
+      hasActiveMusicSession: true,
+      idlePetEnabled: true,
+    }),
+    "hello",
+  );
+  assert.equal(
+    resolveCompactDisplayMode({
+      ...idleBase,
+      hasHudOverride: true,
+      isHelloIntroActive: true,
+    }),
+    "hud",
+  );
 });
 
 test("computeCompactShellDimensions returns exact slim thin_line, timer, and custom_idle widths", () => {
@@ -155,6 +177,16 @@ test("computeCompactShellDimensions returns exact slim thin_line, timer, and cus
   assert.deepEqual(
     resolveActiveIdleWidgets(["system", "clock", "note"], ""),
     ["clock", "system"],
+  );
+
+  // Hello intro exact pill dimensions for Docked Notch & Floating Pill
+  assert.deepEqual(
+    computeCompactShellDimensions({ mode: "hello", notchStyle: "docked" }),
+    HELLO_INTRO_DIMENSIONS.docked,
+  );
+  assert.deepEqual(
+    computeCompactShellDimensions({ mode: "hello", notchStyle: "floating" }),
+    HELLO_INTRO_DIMENSIONS.floating,
   );
 });
 

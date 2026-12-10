@@ -8,6 +8,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  Play,
   RefreshCw,
   Sparkles,
   StickyNote,
@@ -89,6 +90,7 @@ export function AppearanceTab() {
   const idleWidgets = useUiStore((s) => s.idleWidgets);
   const idleNoteText = useUiStore((s) => s.idleNoteText);
   const idleShowSeconds = useUiStore((s) => s.idleShowSeconds);
+  const startupHelloEnabled = useUiStore((s) => s.startupHelloEnabled);
 
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const setLiquidWaveEnabled = useUiStore((s) => s.setLiquidWaveEnabled);
@@ -106,6 +108,10 @@ export function AppearanceTab() {
   const toggleIdleWidget = useUiStore((s) => s.toggleIdleWidget);
   const setIdleNoteText = useUiStore((s) => s.setIdleNoteText);
   const setIdleShowSeconds = useUiStore((s) => s.setIdleShowSeconds);
+  const setStartupHelloEnabled = useUiStore((s) => s.setStartupHelloEnabled);
+  const triggerStartupHelloReplay = useUiStore(
+    (s) => s.triggerStartupHelloReplay,
+  );
 
   const isDocked = notchStyle === "docked";
   const isPitchBlack = surfaceStyle === "pitch_black";
@@ -542,6 +548,45 @@ export function AppearanceTab() {
           checked={autoHideBottomDock}
           onChange={setAutoHideBottomDock}
         />
+        <div className="flex items-center justify-between gap-4 p-4">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-white">
+              Startup &ldquo;hello&rdquo; Greeting
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              Play an Apple-style handwritten cursive welcome animation on the
+              notch when GlassIsland launches.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={triggerStartupHelloReplay}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:border-sky-300/40 hover:bg-sky-400/15 hover:text-white active:scale-95"
+            >
+              <Play className="h-2.5 w-2.5 fill-current" />
+              <span>Replay</span>
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={startupHelloEnabled}
+              aria-label='Toggle Startup "hello" Greeting'
+              onClick={() => setStartupHelloEnabled(!startupHelloEnabled)}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                startupHelloEnabled
+                  ? "bg-sky-400"
+                  : "border border-white/15 bg-white/10"
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                  startupHelloEnabled ? "translate-x-[18px]" : "translate-x-1"
+                }`}
+              />
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Idle Notch & Pill Display Studio (`FEAT-3.7.0`) */}
