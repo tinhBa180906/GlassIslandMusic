@@ -15,7 +15,8 @@ use crate::platform::windows::win32_window::DEFAULT_TOP_MARGIN_PX;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
     configure_island_window_for_monitor, configure_settings_window_chrome, get_cursor_pos,
-    get_window_rect_and_dpi, hwnd_from_raw, set_focusable, set_ghost_click_through,
+    get_window_rect_and_dpi, hwnd_from_raw, move_island_top_edge_horizontal, set_focusable,
+    set_ghost_click_through,
 };
 use crate::storage::repositories::settings::SettingsRepository;
 use crate::storage::Database;
@@ -285,6 +286,35 @@ pub fn window_set_docked_mode(
     let _ = (&app, effective_margin);
 
     Ok(())
+}
+
+/// Repositions the Island HWND strictly horizontally along the top edge (`monitor_top`)
+/// with monitor-edge clamping, center-snap (`±12px`), and `SWP_NOACTIVATE` (`FEAT-3.7.3`).
+/// Returns the final clamped & snapped logical `offset_x`.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_island_top_edge_offset(
+    offset_x: f64,
+    visible_width: f64,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<f64> {
+    let prefs = hydrate_startup_preferences(&state.db);
+    #[cfg(target_os = "windows")]
+    if let Some(island) = app.get_webview_window("island") {
+        if let Ok(hwnd) = island.hwnd() {
+            return move_island_top_edge_horizontal(
+                hwnd_from_raw(hwnd.0 as isize),
+                &prefs.target_monitor_id,
+                offset_x,
+                visible_width,
+            )
+            .map_err(AppError::from);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (&app, &prefs, visible_width);
+
+    Ok(if offset_x.is_finite() { offset_x } else { 0.0 })
 }
 
 /// Toggles Ghost Click-Through mode (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`) on the Island HWND,

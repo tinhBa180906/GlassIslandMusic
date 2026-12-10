@@ -10,12 +10,17 @@ import {
   Palette,
   Play,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   StickyNote,
   Sun,
   X,
 } from "lucide-react";
-import { setGlassMode, windowSetDockedMode } from "../../ipc";
+import {
+  setGlassMode,
+  setIslandTopEdgeOffset,
+  windowSetDockedMode,
+} from "../../ipc";
 import { useSettingsStore, useUiStore, type NotchStyle } from "../../store";
 import {
   MAX_IDLE_NOTE_CHARS,
@@ -91,6 +96,8 @@ export function AppearanceTab() {
   const idleNoteText = useUiStore((s) => s.idleNoteText);
   const idleShowSeconds = useUiStore((s) => s.idleShowSeconds);
   const startupHelloEnabled = useUiStore((s) => s.startupHelloEnabled);
+  const topEdgeDragEnabled = useUiStore((s) => s.topEdgeDragEnabled);
+  const topEdgeOffsetX = useUiStore((s) => s.topEdgeOffsetX);
 
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const setLiquidWaveEnabled = useUiStore((s) => s.setLiquidWaveEnabled);
@@ -112,6 +119,8 @@ export function AppearanceTab() {
   const triggerStartupHelloReplay = useUiStore(
     (s) => s.triggerStartupHelloReplay,
   );
+  const setTopEdgeDragEnabled = useUiStore((s) => s.setTopEdgeDragEnabled);
+  const resetTopEdgePosition = useUiStore((s) => s.resetTopEdgePosition);
 
   const isDocked = notchStyle === "docked";
   const isPitchBlack = surfaceStyle === "pitch_black";
@@ -907,6 +916,57 @@ export function AppearanceTab() {
             checked={ghostClickThrough}
             onChange={setGhostClickThrough}
           />
+          <div className="flex items-center justify-between gap-4 p-4">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-medium text-white">
+                  Top-Edge Horizontal Drag
+                </p>
+                <span className="rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] tabular-nums text-slate-200">
+                  {topEdgeOffsetX === 0
+                    ? "Centered"
+                    : `${topEdgeOffsetX > 0 ? "+" : ""}${topEdgeOffsetX} px`}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Drag GlassIsland left or right along the top screen edge
+                (vertically locked to the top bezel).
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2.5">
+              {topEdgeOffsetX !== 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetTopEdgePosition();
+                    void setIslandTopEdgeOffset(0, 280).catch(() => {});
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:border-sky-300/40 hover:bg-sky-400/15 hover:text-white active:scale-95"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Reset Center</span>
+                </button>
+              )}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={topEdgeDragEnabled}
+                aria-label="Toggle Top-Edge Horizontal Drag"
+                onClick={() => setTopEdgeDragEnabled(!topEdgeDragEnabled)}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  topEdgeDragEnabled
+                    ? "bg-sky-400"
+                    : "border border-white/15 bg-white/10"
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                    topEdgeDragEnabled ? "translate-x-[18px]" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 

@@ -8,6 +8,7 @@ import { useNotchBehavior } from "../../hooks/useNotchBehavior";
 import { usePetTelemetry } from "../../hooks/usePetTelemetry";
 import {
   FFT_BAND_COUNT,
+  setIslandTopEdgeOffset,
   subscribeFftChannel,
   systemGetPcTelemetry,
   windowSetDockedMode,
@@ -36,6 +37,8 @@ import {
   TAB_SWITCH_BLUR_GUARD_MS,
   computeNotchHoverIntentMs,
   getUnifiedPanelDimensions,
+  hasExceededHorizontalDragThreshold,
+  isInteractiveDragExclusionTag,
   shouldCollapseOnWindowBlur,
 } from "../../utils/notchBehavior";
 import {
@@ -105,6 +108,9 @@ export function DynamicIsland() {
   const idleNoteText = useUiStore((s) => s.idleNoteText);
   const idleShowSeconds = useUiStore((s) => s.idleShowSeconds);
   const startupHelloReplayNonce = useUiStore((s) => s.startupHelloReplayNonce);
+  const topEdgeDragEnabled = useUiStore((s) => s.topEdgeDragEnabled);
+  const topEdgeOffsetX = useUiStore((s) => s.topEdgeOffsetX);
+  const setTopEdgeOffsetX = useUiStore((s) => s.setTopEdgeOffsetX);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
@@ -225,6 +231,18 @@ export function DynamicIsland() {
   );
   const [isHovered, setIsHovered] = useState(false);
   const [pointerDownInsideIsland, setPointerDownInsideIsland] = useState(false);
+  const [isDraggingTopEdge, setIsDraggingTopEdge] = useState(false);
+  const dragSessionRef = useRef<{
+    pointerId: number;
+    startScreenX: number;
+    baseOffsetX: number;
+    active: boolean;
+    latestOffsetX: number;
+    visibleWidth: number;
+  } | null>(null);
+  const dragRafRef = useRef<number | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<number | null>(null);
   const [dockRevealed, setDockRevealed] = useState(false);
 
   const isDocked = notchStyle === "docked";
@@ -347,6 +365,7 @@ export function DynamicIsland() {
       systemNotice ||
       activeHud ||
       isHelloIntroActive ||
+      isDraggingTopEdge ||
       isRecordingActive ||
       primaryActiveDownload,
   );
@@ -358,7 +377,7 @@ export function DynamicIsland() {
     isHovered,
     hasActiveToast,
     hasActiveCountdown,
-    pointerDownInsideIsland,
+    pointerDownInsideIsland: pointerDownInsideIsland || isDraggingTopEdge,
   });
   const { isTucked, isGhostDodge } = notchBehavior;
 
@@ -551,6 +570,7 @@ export function DynamicIsland() {
   useEffect(() => {
     if (
       eyedropperActive ||
+      isDraggingTopEdge ||
       (islandState !== "EXPANDED" && islandState !== "EXTENDED")
     ) {
       return;
@@ -730,7 +750,152 @@ export function DynamicIsland() {
     pointerRef.current.active = true;
   };
 
+  // Sync persisted horizontal top-edge offset on startup & whenever Settings resets/changes it
+  useEffect(() => {
+    if (isDraggingTopEdge) {
+      return;
+    }
+    void setIslandTopEdgeOffset(topEdgeOffsetX, dims.width).catch(() => {});
+  }, [topEdgeOffsetX, isDraggingTopEdge]);
+
+  // Cleanup drag RAF & click suppression timer on unmount
+  useEffect(() => {
+    return () => {
+      if (dragRafRef.current !== null) {
+        window.cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
+      if (suppressClickTimerRef.current !== null) {
+        window.clearTimeout(suppressClickTimerRef.current);
+        suppressClickTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleTopEdgePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    setPointerDownInsideIsland(true);
+    if (!topEdgeDragEnabled || event.button !== 0 || isGhostDodge) {
+      return;
+    }
+    // Check interactive exclusion walking up from event target
+    let node: Element | null =
+      event.target instanceof Element ? event.target : null;
+    let insideHeaderHandle = false;
+    while (node) {
+      if (
+        isInteractiveDragExclusionTag(
+          node.tagName,
+          node.getAttribute("role"),
+          node.getAttribute("data-no-drag") === "true",
+        )
+      ) {
+        return;
+      }
+      if (node.getAttribute("data-top-edge-drag-handle") === "true") {
+        insideHeaderHandle = true;
+      }
+      node = node.parentElement;
+    }
+    if (islandState !== "COMPACT" && !insideHeaderHandle) {
+      return;
+    }
+
+    const startOffset = useUiStore.getState().topEdgeOffsetX;
+    dragSessionRef.current = {
+      pointerId: event.pointerId,
+      startScreenX: event.screenX,
+      baseOffsetX: startOffset,
+      active: false,
+      latestOffsetX: startOffset,
+      visibleWidth: dims.width,
+    };
+
+    const onWindowMove = (moveEvt: globalThis.PointerEvent) => {
+      const session = dragSessionRef.current;
+      if (!session || moveEvt.pointerId !== session.pointerId) {
+        return;
+      }
+      if (!session.active) {
+        if (
+          !hasExceededHorizontalDragThreshold(
+            session.startScreenX,
+            moveEvt.screenX,
+          )
+        ) {
+          return;
+        }
+        session.active = true;
+        clearHoverIntentTimer();
+        clearCollapseTimer();
+        setIsDraggingTopEdge(true);
+      }
+
+      session.latestOffsetX =
+        session.baseOffsetX + (moveEvt.screenX - session.startScreenX);
+      if (dragRafRef.current === null) {
+        dragRafRef.current = window.requestAnimationFrame(() => {
+          dragRafRef.current = null;
+          const activeSession = dragSessionRef.current;
+          if (!activeSession || !activeSession.active) {
+            return;
+          }
+          void setIslandTopEdgeOffset(
+            activeSession.latestOffsetX,
+            activeSession.visibleWidth,
+          ).catch(() => {});
+        });
+      }
+    };
+
+    const finishDrag = (endEvt: globalThis.PointerEvent) => {
+      const session = dragSessionRef.current;
+      if (!session || endEvt.pointerId !== session.pointerId) {
+        return;
+      }
+      window.removeEventListener("pointermove", onWindowMove);
+      window.removeEventListener("pointerup", finishDrag);
+      window.removeEventListener("pointercancel", finishDrag);
+      dragSessionRef.current = null;
+
+      if (dragRafRef.current !== null) {
+        window.cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
+
+      if (session.active) {
+        suppressNextClickRef.current = true;
+        if (suppressClickTimerRef.current !== null) {
+          window.clearTimeout(suppressClickTimerRef.current);
+        }
+        suppressClickTimerRef.current = window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+          suppressClickTimerRef.current = null;
+        }, 140);
+
+        const finalRequested = session.latestOffsetX;
+        const visW = session.visibleWidth;
+        void setIslandTopEdgeOffset(finalRequested, visW)
+          .then((snappedOffset) => {
+            setTopEdgeOffsetX(snappedOffset);
+          })
+          .catch(() => {
+            setTopEdgeOffsetX(Math.round(finalRequested));
+          })
+          .finally(() => {
+            setIsDraggingTopEdge(false);
+          });
+      }
+    };
+
+    window.addEventListener("pointermove", onWindowMove);
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
+  };
+
   const handlePointerLeave = () => {
+    if (isDraggingTopEdge) {
+      return;
+    }
     setIsHovered(false);
     pointerRef.current.active = false;
     clearPeekWakeTimer();
@@ -828,7 +993,7 @@ export function DynamicIsland() {
         onPointerEnter={handlePointerEnter}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
-        onPointerDown={() => setPointerDownInsideIsland(true)}
+        onPointerDown={handleTopEdgePointerDown}
         style={{
           opacity: isGhostDodge ? 0.14 : 1,
           transition: "opacity 150ms ease",
@@ -837,7 +1002,13 @@ export function DynamicIsland() {
           islandState === "PEEK"
             ? "relative z-10 flex h-[16px] w-[112px] items-start justify-center pt-[2px]"
             : "relative z-10 inline-flex items-start justify-center"
-        } ${isGhostDodge ? "pointer-events-none" : "pointer-events-auto"}`}
+        } ${isGhostDodge ? "pointer-events-none" : "pointer-events-auto"} ${
+          topEdgeDragEnabled && islandState === "COMPACT"
+            ? isDraggingTopEdge
+              ? "cursor-grabbing select-none"
+              : "cursor-grab select-none"
+            : ""
+        }`}
       >
         <motion.div
           ref={pillRef}
@@ -924,6 +1095,9 @@ export function DynamicIsland() {
                 bandsRef={fftBandsRef}
                 hasLiveSignalRef={hasLiveFftRef}
                 onExpand={() => {
+                  if (suppressNextClickRef.current) {
+                    return;
+                  }
                   clearHoverIntentTimer();
                   setIslandState("EXPANDED");
                 }}
@@ -962,6 +1136,8 @@ export function DynamicIsland() {
                   themeMode={effectiveThemeMode}
                   petEnabled={petEnabled}
                   splitActivity={splitActivity}
+                  topEdgeDragEnabled={topEdgeDragEnabled}
+                  isDraggingTopEdge={isDraggingTopEdge}
                   onToggleThemeMode={toggleThemeMode}
                   onTogglePetEnabled={togglePetEnabled}
                   onCollapse={() => {

@@ -16,6 +16,52 @@ export const GHOST_DRAG_HOLD_MS = 180;
 export const DOCKED_HOVER_INTENT_MS = 240;
 export const FLOATING_HOVER_INTENT_MS = 0;
 export const TAB_SWITCH_BLUR_GUARD_MS = 450;
+export const TOP_EDGE_DRAG_THRESHOLD_PX = 5;
+
+/**
+ * Pure horizontal drag activation guard (`FEAT-3.7.3`):
+ * Requires at least `thresholdPx` (`5px`) of horizontal pointer travel before switching from a
+ * normal click/hover into top-edge horizontal drag mode.
+ */
+export function hasExceededHorizontalDragThreshold(
+  startScreenX: number,
+  currentScreenX: number,
+  thresholdPx: number = TOP_EDGE_DRAG_THRESHOLD_PX,
+): boolean {
+  if (!Number.isFinite(startScreenX) || !Number.isFinite(currentScreenX)) {
+    return false;
+  }
+  const safeThreshold = Number.isFinite(thresholdPx) && thresholdPx > 0 ? thresholdPx : 0;
+  return Math.abs(currentScreenX - startScreenX) >= safeThreshold;
+}
+
+const INTERACTIVE_DRAG_EXCLUDE_TAGS = new Set([
+  "BUTTON",
+  "INPUT",
+  "TEXTAREA",
+  "SELECT",
+  "A",
+]);
+
+/**
+ * Pure interactive-element exclusion guard (`FEAT-3.7.3`):
+ * Returns `true` when a pointerdown target (or one of its ancestors) is an interactive control
+ * (`button`, `input`, `textarea`, `select`, `a`, `[role="slider"]`, or `[data-no-drag="true"]`)
+ * so dragging along the top edge never conflicts with buttons, sliders, or dock tabs.
+ */
+export function isInteractiveDragExclusionTag(
+  tagName: string,
+  role: string | null,
+  hasNoDragAttr: boolean,
+): boolean {
+  if (hasNoDragAttr) {
+    return true;
+  }
+  if (role && role.trim().toLowerCase() === "slider") {
+    return true;
+  }
+  return INTERACTIVE_DRAG_EXCLUDE_TAGS.has(tagName.trim().toUpperCase());
+}
 
 /**
  * Pure guard deciding whether a `window.blur` event should collapse an open notch to `COMPACT`

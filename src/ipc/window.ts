@@ -22,6 +22,19 @@ export async function windowSetDockedMode(docked: boolean): Promise<void> {
   });
 }
 
+export async function setIslandTopEdgeOffset(
+  offsetX: number,
+  visibleWidth: number,
+): Promise<number> {
+  return invokeCommand<number, { offset_x: number; visible_width: number }>(
+    "set_island_top_edge_offset",
+    {
+      offset_x: offsetX,
+      visible_width: visibleWidth,
+    },
+  );
+}
+
 export async function windowSetGhostMode(enabled: boolean): Promise<void> {
   return invokeCommand<void, { enabled: boolean }>("window_set_ghost_mode", {
     enabled,

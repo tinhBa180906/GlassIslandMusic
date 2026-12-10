@@ -321,6 +321,7 @@ pub fn run() {
             commands::ping,
             commands::window::update_island_bounds,
             commands::window::window_set_docked_mode,
+            commands::window::set_island_top_edge_offset,
             commands::window::window_set_ghost_mode,
             commands::window::set_glass_mode,
             commands::window::list_monitors,

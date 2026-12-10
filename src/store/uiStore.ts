@@ -79,6 +79,19 @@ const IDLE_NOTE_TEXT_STORAGE_KEY = "glassisland.ui.idle_note_text.v1";
 const IDLE_SHOW_SECONDS_STORAGE_KEY = "glassisland.ui.idle_show_seconds.v1";
 const STARTUP_HELLO_STORAGE_KEY = "glassisland.ui.startup_hello.v1";
 const STARTUP_HELLO_REPLAY_KEY = "glassisland.ui.startup_hello_replay.v1";
+const TOP_EDGE_DRAG_ENABLED_KEY = "glassisland.ui.top_edge_drag_enabled.v1";
+const TOP_EDGE_OFFSET_X_KEY = "glassisland.ui.top_edge_offset_x.v1";
+
+function loadStoredTopEdgeOffsetX(): number {
+  try {
+    const raw = window.localStorage.getItem(TOP_EDGE_OFFSET_X_KEY);
+    if (raw === null) return 0;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? Math.round(parsed) : 0;
+  } catch {
+    return 0;
+  }
+}
 
 function loadStoredIdleWidgets(): IdleWidgetKind[] {
   try {
@@ -276,6 +289,8 @@ interface UiStoreState {
   idleShowSeconds: boolean;
   startupHelloEnabled: boolean;
   startupHelloReplayNonce: number;
+  topEdgeDragEnabled: boolean;
+  topEdgeOffsetX: number;
   eyedropperActive: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
@@ -320,6 +335,9 @@ interface UiStoreState {
   setIdleShowSeconds: (show: boolean) => void;
   setStartupHelloEnabled: (enabled: boolean) => void;
   triggerStartupHelloReplay: () => void;
+  setTopEdgeDragEnabled: (enabled: boolean) => void;
+  setTopEdgeOffsetX: (offsetX: number) => void;
+  resetTopEdgePosition: () => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
@@ -357,6 +375,8 @@ export const useUiStore = create<UiStoreState>((set) => ({
   idleShowSeconds: loadStoredBool(IDLE_SHOW_SECONDS_STORAGE_KEY, false),
   startupHelloEnabled: loadStoredBool(STARTUP_HELLO_STORAGE_KEY, true),
   startupHelloReplayNonce: 0,
+  topEdgeDragEnabled: loadStoredBool(TOP_EDGE_DRAG_ENABLED_KEY, false),
+  topEdgeOffsetX: loadStoredTopEdgeOffsetX(),
   eyedropperActive: false,
   isSearchFocused: false,
   ecoModeActive: false,
@@ -567,6 +587,22 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ startupHelloReplayNonce: nonce });
   },
 
+  setTopEdgeDragEnabled: (topEdgeDragEnabled) => {
+    persistStorage(TOP_EDGE_DRAG_ENABLED_KEY, String(topEdgeDragEnabled));
+    set({ topEdgeDragEnabled });
+  },
+
+  setTopEdgeOffsetX: (offsetX) => {
+    const clean = Number.isFinite(offsetX) ? Math.round(offsetX) : 0;
+    persistStorage(TOP_EDGE_OFFSET_X_KEY, String(clean));
+    set({ topEdgeOffsetX: clean });
+  },
+
+  resetTopEdgePosition: () => {
+    persistStorage(TOP_EDGE_OFFSET_X_KEY, "0");
+    set({ topEdgeOffsetX: 0 });
+  },
+
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
@@ -714,6 +750,18 @@ if (typeof window !== "undefined") {
         if (Number.isFinite(parsed) && parsed > 0) {
           useUiStore.setState({ startupHelloReplayNonce: parsed });
         }
+        break;
+      }
+      case TOP_EDGE_DRAG_ENABLED_KEY:
+        useUiStore.setState({
+          topEdgeDragEnabled: event.newValue === "true",
+        });
+        break;
+      case TOP_EDGE_OFFSET_X_KEY: {
+        const parsed = Number(event.newValue);
+        useUiStore.setState({
+          topEdgeOffsetX: Number.isFinite(parsed) ? Math.round(parsed) : 0,
+        });
         break;
       }
     }

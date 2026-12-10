@@ -25,6 +25,8 @@ interface TopStatusHeaderProps {
   themeMode: ThemeMode;
   petEnabled: boolean;
   splitActivity?: SplitActivityEvent | null;
+  topEdgeDragEnabled?: boolean;
+  isDraggingTopEdge?: boolean;
   onToggleThemeMode: () => void;
   onTogglePetEnabled: () => void;
   onCollapse: () => void;
@@ -43,6 +45,8 @@ export function TopStatusHeader({
   themeMode,
   petEnabled,
   splitActivity = null,
+  topEdgeDragEnabled = false,
+  isDraggingTopEdge = false,
   onToggleThemeMode,
   onTogglePetEnabled,
   onCollapse,
@@ -109,7 +113,16 @@ export function TopStatusHeader({
     : "text-white/70 hover:bg-white/15 hover:text-white";
 
   return (
-    <header className="flex h-7 shrink-0 items-center justify-between gap-2 px-3.5 pt-1.5">
+    <header
+      data-top-edge-drag-handle="true"
+      className={`flex h-7 shrink-0 items-center justify-between gap-2 px-3.5 pt-1.5 select-none ${
+        topEdgeDragEnabled
+          ? isDraggingTopEdge
+            ? "cursor-grabbing"
+            : "cursor-grab"
+          : ""
+      }`}
+    >
       <div className="flex min-w-0 items-center gap-2">
         <span
           className={`truncate text-[11px] font-semibold tracking-tight ${
