@@ -1,0 +1,178 @@
+<svg width="880" height="540" viewBox="0 0 880 540" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="880" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#050811"/>
+      <stop offset="55%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#060913"/>
+    </linearGradient>
+    <radialGradient id="amberGlow" cx="76%" cy="22%" r="45%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="skyGlow" cx="24%" cy="40%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#FFFFFF" stroke-opacity="0.032" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="volRail" x1="0" y1="0" x2="140" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="briRail" x1="0" y1="0" x2="155" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#FDE68A"/>
+    </linearGradient>
+    <linearGradient id="headlineGrad" x1="0" y1="0" x2="0" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="amberAccent" x1="0" y1="0" x2="140" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FCD34D"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="frameSheen" x1="0" y1="0" x2="880" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="50%" stop-color="#F59E0B" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.12"/>
+    </linearGradient>
+    <filter id="panelShadow" x="-12%" y="-8%" width="124%" height="136%">
+      <feDropShadow dx="0" dy="22" stdDeviation="20" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+  </defs>
+
+  <rect width="880" height="540" rx="22" fill="url(#bg)"/>
+  <rect width="880" height="540" rx="22" fill="url(#grid)"/>
+  <rect width="880" height="540" rx="22" fill="url(#amberGlow)"/>
+  <rect width="880" height="540" rx="22" fill="url(#skyGlow)"/>
+
+  <!-- Unified Bento Control Center & Weather Shell -->
+  <g transform="translate(154, 28)" filter="url(#panelShadow)">
+    <rect width="572" height="298" rx="26" fill="#050507" stroke="#FFFFFF" stroke-opacity="0.13"/>
+    <line x1="36" y1="1" x2="536" y2="1" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1"/>
+
+    <!-- Top Tier: Dual Precision Sliders with Real Vector Icons -->
+    <g transform="translate(24, 22)">
+      <rect width="256" height="50" rx="16" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.10"/>
+      <circle cx="25" cy="25" r="14" fill="#FFFFFF" fill-opacity="0.10"/>
+      <!-- Real Speaker Icon -->
+      <path d="M19.5 22.8h2.6l3.2-2.8v10l-3.2-2.8h-2.6a1 1 0 0 1-1-1v-2.4a1 1 0 0 1 1-1Z" fill="#7DD3FC"/>
+      <path d="M28 22.2a3.8 3.8 0 0 1 0 5.6M30 20.4a6.2 6.2 0 0 1 0 9.2" stroke="#7DD3FC" stroke-width="1.35" stroke-linecap="round" fill="none"/>
+      <text x="50" y="20" fill="#FFFFFF" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="11" font-weight="600">Volume</text>
+      <text x="240" y="20" text-anchor="end" fill="#CBD5E1" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="11">72%</text>
+      <rect x="50" y="30" width="190" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.14"/>
+      <rect x="50" y="30" width="136" height="5" rx="2.5" fill="url(#volRail)"/>
+      <circle cx="186" cy="32.5" r="5" fill="#FFFFFF"/>
+    </g>
+
+    <g transform="translate(292, 22)">
+      <rect width="256" height="50" rx="16" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.10"/>
+      <circle cx="25" cy="25" r="14" fill="#F59E0B" fill-opacity="0.16"/>
+      <!-- Real Brightness Sun Icon -->
+      <circle cx="25" cy="25" r="3.4" fill="#FBBF24"/>
+      <path d="M25 18.2v1.6M25 30.2v1.6M18.2 25h1.6M30.2 25h1.6M20.2 20.2l1.1 1.1M28.7 28.7l1.1 1.1M29.8 20.2l-1.1 1.1M21.3 28.7l-1.1 1.1" stroke="#FBBF24" stroke-width="1.4" stroke-linecap="round"/>
+      <text x="50" y="20" fill="#FFFFFF" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="11" font-weight="600">Brightness</text>
+      <text x="240" y="20" text-anchor="end" fill="#CBD5E1" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="11">85%</text>
+      <rect x="50" y="30" width="190" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.14"/>
+      <rect x="50" y="30" width="160" height="5" rx="2.5" fill="url(#briRail)"/>
+      <circle cx="210" cy="32.5" r="5" fill="#FFFFFF"/>
+    </g>
+
+    <!-- Middle Left: Unified Weather Bento Card -->
+    <g transform="translate(24, 84)">
+      <rect width="256" height="142" rx="18" fill="#FFFFFF" fill-opacity="0.045" stroke="#FFFFFF" stroke-opacity="0.09"/>
+      <rect x="14" y="13" width="68" height="21" rx="10.5" fill="#FFFFFF" fill-opacity="0.09"/>
+      <circle cx="25" cy="23.5" r="2.5" fill="#38BDF8"/>
+      <text x="34" y="27" fill="#FFFFFF" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600">Hanoi</text>
+
+      <!-- Layered Sun + Frosted Cloud Vector Graphic -->
+      <g transform="translate(184, 18)">
+        <circle cx="30" cy="18" r="12" fill="#FBBF24"/>
+        <path d="M10 38h32a9 9 0 0 0 1-17.9 12.5 12.5 0 0 0-23.8-3.4A8.5 8.5 0 0 0 10 38Z" fill="#F1F5F9" fill-opacity="0.92"/>
+      </g>
+
+      <text x="16" y="84" fill="#FFFFFF" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="38" font-weight="700" letter-spacing="-1">26°</text>
+      <text x="92" y="72" fill="#E2E8F0" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="600">Partly Cloudy</text>
+      <text x="92" y="89" fill="#94A3B8" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="10.5">H:29°  L:21°</text>
+      <line x1="16" y1="106" x2="240" y2="106" stroke="#FFFFFF" stroke-opacity="0.09"/>
+      <text x="16" y="126" fill="#94A3B8" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="10">Wind 12 km/h · Hum 68% · 06:14</text>
+    </g>
+
+    <!-- Middle Right: Power & Quick Settings Tiles with Real Vector Icons -->
+    <g transform="translate(292, 84)">
+      <rect width="256" height="142" rx="18" fill="#FFFFFF" fill-opacity="0.045" stroke="#FFFFFF" stroke-opacity="0.09"/>
+      <text x="14" y="22" fill="#94A3B8" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="9.5" letter-spacing="1.2">POWER &amp; SYSTEM</text>
+
+      <!-- Lock Tile -->
+      <g transform="translate(14, 34)">
+        <rect width="72" height="50" rx="13" fill="#FFFFFF" fill-opacity="0.055" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <rect x="30" y="19" width="12" height="9" rx="2" stroke="#7DD3FC" stroke-width="1.4" fill="none"/>
+        <path d="M33 19v-2.4a3 3 0 0 1 6 0V19" stroke="#7DD3FC" stroke-width="1.4" fill="none"/>
+        <text x="36" y="42" text-anchor="middle" fill="#E2E8F0" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="500">Lock</text>
+      </g>
+
+      <!-- Display Off Tile -->
+      <g transform="translate(92, 34)">
+        <rect width="72" height="50" rx="13" fill="#FFFFFF" fill-opacity="0.055" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <rect x="29" y="13" width="14" height="10" rx="2" stroke="#FCD34D" stroke-width="1.4" fill="none"/>
+        <path d="M33 26.5h6M30 24.5l12-12" stroke="#FCD34D" stroke-width="1.35" stroke-linecap="round"/>
+        <text x="36" y="42" text-anchor="middle" fill="#E2E8F0" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="500">Screen</text>
+      </g>
+
+      <!-- Sleep Tile -->
+      <g transform="translate(170, 34)">
+        <rect width="72" height="50" rx="13" fill="#FFFFFF" fill-opacity="0.055" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <path d="M40.5 21.8A5 5 0 1 1 34.5 14a4 4 0 0 0 6 7.8Z" stroke="#C4B5FD" stroke-width="1.4" fill="none"/>
+        <text x="36" y="42" text-anchor="middle" fill="#E2E8F0" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="500">Sleep</text>
+      </g>
+
+      <!-- Connectivity Pills with Icons -->
+      <g transform="translate(14, 96)">
+        <rect width="68" height="30" rx="15" fill="#FFFFFF" fill-opacity="0.07" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <path d="M14 14.5a6 6 0 0 1 8 0M16 17a3.2 3.2 0 0 1 4 0M18 19.5h.01" stroke="#7DD3FC" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+        <text x="42" y="19" text-anchor="middle" fill="#E2E8F0" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="500">Wi-Fi</text>
+      </g>
+      <g transform="translate(88, 96)">
+        <rect width="82" height="30" rx="15" fill="#FFFFFF" fill-opacity="0.07" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <path d="M16 12l5 4.5-3 2.5V10l3 2.5-5 4.5" stroke="#7DD3FC" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <text x="50" y="19" text-anchor="middle" fill="#E2E8F0" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="500">Bluetooth</text>
+      </g>
+      <g transform="translate(176, 96)">
+        <rect width="66" height="30" rx="15" fill="#FFFFFF" fill-opacity="0.07" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <text x="33" y="19" text-anchor="middle" fill="#E2E8F0" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="500">Display</text>
+      </g>
+    </g>
+
+    <!-- Bottom Quick Toggles Strip -->
+    <g transform="translate(24, 238)">
+      <rect width="524" height="38" rx="15" fill="#FFFFFF" fill-opacity="0.035" stroke="#FFFFFF" stroke-opacity="0.08"/>
+      <rect x="10" y="7" width="64" height="24" rx="12" fill="#FFFFFF" fill-opacity="0.14"/>
+      <text x="42" y="22.5" text-anchor="middle" fill="#FFFFFF" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600">Docked</text>
+      <rect x="82" y="7" width="84" height="24" rx="12" fill="#050507" stroke="#FFFFFF" stroke-opacity="0.22"/>
+      <text x="124" y="22.5" text-anchor="middle" fill="#FFFFFF" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600">Pitch Black</text>
+      <rect x="174" y="7" width="58" height="24" rx="12" fill="#FFFFFF" fill-opacity="0.09"/>
+      <text x="203" y="22.5" text-anchor="middle" fill="#E2E8F0" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5">Light</text>
+      <rect x="240" y="7" width="58" height="24" rx="12" fill="#FFFFFF" fill-opacity="0.14"/>
+      <text x="269" y="22.5" text-anchor="middle" fill="#FFFFFF" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5">Wave</text>
+      <rect x="440" y="7" width="74" height="24" rx="12" fill="#FFFFFF" fill-opacity="0.12"/>
+      <text x="477" y="22.5" text-anchor="middle" fill="#FFFFFF" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600">Settings</text>
+    </g>
+  </g>
+
+  <!-- Editorial Typography -->
+  <g transform="translate(56, 392)">
+    <rect x="0" y="-18" width="24" height="2" rx="1" fill="url(#amberAccent)"/>
+    <text x="34" y="-13" fill="#CBD5E1" fill-opacity="0.65" font-family="'JetBrains Mono','Cascadia Code',ui-monospace,monospace" font-size="10.5" letter-spacing="3.2">05  ·  FLUID CONTROL</text>
+
+    <text x="0" y="32" font-size="34" letter-spacing="-0.7">
+      <tspan fill="url(#headlineGrad)" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-weight="700">Your desktop, </tspan>
+      <tspan fill="url(#amberAccent)" font-family="'Georgia','Instrument Serif','Playfair Display',serif" font-style="italic" font-weight="400">within</tspan>
+      <tspan fill="url(#headlineGrad)" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-weight="700"> a single glance.</tspan>
+    </text>
+
+    <text x="0" y="68" fill="#94A3B8" fill-opacity="0.80" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="14.5">Precision hardware sliders, live local weather, and instant system toggles in one unified shell.</text>
+  </g>
+
+  <rect x="0.75" y="0.75" width="878.5" height="538.5" rx="21.25" stroke="url(#frameSheen)" stroke-width="1.5"/>
+</svg>

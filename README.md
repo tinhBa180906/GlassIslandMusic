@@ -1,115 +1,147 @@
 <div align="center">
 
-<img src="src-tauri/icons/128x128.png" alt="GlassIsland Music Logo" width="88" height="88" />
+<img src="src-tauri/icons/128x128.png" alt="GlassIsland Music" width="82" height="82" />
 
 # GlassIsland Music
 
-**Tai thỏ thông minh phong cách Dynamic Island cho Windows 10/11**  
-*Đồng bộ nhạc toàn hệ thống · Thông báo Windows · Vòng tròn OSD · Bộ công cụ năng suất*
+*An obsidian & porcelain Dynamic Island crafted for Windows — where music, light, and utility meet at the edge of your screen.*
 
-[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20(64--bit)-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/tinhBa180906/GlassIslandMusic/releases/latest)
-[![Release](https://img.shields.io/badge/Version-v3.3.2-22C55E?style=flat-square)](https://github.com/tinhBa180906/GlassIslandMusic/releases/latest)
-[![Tauri](https://img.shields.io/badge/Tauri-v2-FFC131?style=flat-square&logo=tauri&logoColor=black)](https://v2.tauri.app/)
-[![Rust](https://img.shields.io/badge/Rust-Native-DEA584?style=flat-square&logo=rust&logoColor=black)](https://www.rust-lang.org/)
-[![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
+[![Version](https://img.shields.io/badge/v3.7.0-0F172A?style=flat-square&labelColor=050507)](https://github.com/tinhBa180906/GlassIslandMusic/releases/latest)
+[![Windows](https://img.shields.io/badge/Windows_10_%7C_11-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/tinhBa180906/GlassIslandMusic/releases/latest)
+[![Tauri v2](https://img.shields.io/badge/Tauri_v2_%C2%B7_Rust-1E293B?style=flat-square&logo=tauri&logoColor=FFC131)](https://v2.tauri.app/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)](#license)
 
 <br />
 
-[![Tải xuống cho Windows](https://img.shields.io/badge/⬇%20Tải%20bộ%20cài%20Windows%20(.exe)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/tinhBa180906/GlassIslandMusic/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/%E2%AC%87_Download_Installer_(.exe)-050507?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/tinhBa180906/GlassIslandMusic/releases/latest)
 
 <br />
 
-[Tính năng nổi bật](#-tính-năng-nổi-bật) •
-[Cài đặt](#-cài-đặt) •
-[Thao tác nhanh](#-phím-tắt--thao-tác-nhanh) •
-[Công nghệ](#-công-nghệ-cốt-lõi) •
-[Chạy từ mã nguồn](#-chạy-từ-mã-nguồn)
+[Showcase](#visual-showcase) &nbsp;&middot;&nbsp;
+[Craft &amp; Features](#craft--features) &nbsp;&middot;&nbsp;
+[Shortcuts](#shortcuts--gestures) &nbsp;&middot;&nbsp;
+[Install](#installation) &nbsp;&middot;&nbsp;
+[Build from Source](#build-from-source)
 
 </div>
 
+<br />
+
+<p align="center">
+  <img src="docs/demo/hero-music-pitch-black.svg" alt="GlassIsland Music — Obsidian Pitch-Black Hardware Notch" width="100%" />
+</p>
+
+<br />
+
+## Visual Showcase
+
+<table width="100%">
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/demo/hello-startup.svg" alt="Apple-Style hello Startup Greeting" width="100%" />
+      <p><strong>Calligraphic Welcome</strong><br /><sub>Launches with a continuous SVG write-on greeting tuned to your active surface — replayable anytime from Settings.</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/demo/porcelain-light-mode.svg" alt="Porcelain Light Mode &amp; Pastel Music Wash" width="100%" />
+      <p><strong>Porcelain Daylight Parity</strong><br /><sub>A seamless <code>#F6F8FC</code> top bezel with color-matched concave fillets and airy watercolor album washes over bright windows.</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/demo/compact-idle-widgets.svg" alt="Compact Notch, Countdown Timer &amp; Custom Idle Widgets" width="100%" />
+      <p><strong>Adaptive Compact Rhythm</strong><br /><sub>Shows a live vinyl progress ring, pinned countdowns, or your chosen Time · Weather · Note · Battery strip — or rests as a <code>132×8px</code> bar.</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/demo/capture-recorder-studio.svg" alt="Capture Studio — Region Snip, Offline OCR, Recorder &amp; Downloads" width="100%" />
+      <p><strong>Zero-Friction Capture Studio</strong><br /><sub>Freeze-frame region snips, offline Windows WinRT OCR, disk-streamed screen &amp; voice recording, and live browser download tracking.</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/demo/weather-control-center.svg" alt="Unified Weather &amp; Quick Control Center" width="100%" />
+      <p><strong>Hardware Control &amp; Local Weather</strong><br /><sub>Precision-aligned volume and brightness sliders, unified bento weather cards, and instant Lock, Screen Off, Sleep, and surface switches.</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/demo/hero-music-pitch-black.svg" alt="Obsidian Pitch-Black Music Player &amp; 5-Line Synced Lyrics" width="100%" />
+      <p><strong>Universal System Audio Sync</strong><br /><sub>Mirrors Spotify, YouTube Music, SoundCloud, VLC, and browsers natively via Windows GSMTC with 5-line synced lyrics and zero embedded players.</sub></p>
+    </td>
+  </tr>
+</table>
+
+<div align="right"><sub>Want to swap in live Windows captures? See <a href="docs/demo/README.md"><code>docs/demo/README.md</code></a>.</sub></div>
+
 ---
 
-## Giới thiệu
+## Craft & Features
 
-**GlassIsland Music** biến mép trên màn hình Windows thành một **tai thỏ kính lỏng (Docked Notch)** hoặc **viên thuốc nổi (Floating Pill)** gọn nhẹ, phản hồi theo mọi tương tác trên laptop của bạn. Ứng dụng hoạt động hoàn toàn cục bộ, tự động đồng bộ bài hát từ mọi nguồn phát trên máy, hiển thị thông báo Windows theo thời gian thực và gom gọn các tiện ích dùng hằng ngày ngay trong tầm chuột mà không cản trở cửa sổ làm việc.
+### 1. System-Wide Media & Synced Lyrics
+* **Pure Windows GSMTC Sync:** Automatically reflects whatever is playing across **Spotify, YouTube Music, YouTube, SoundCloud, Chrome, Edge, Apple Music, or VLC** — and clears instantly when the source tab or app closes.
+* **Direct Remote Transport:** Full **Play/Pause, Next, Previous, ±10s Seek, Scrubbing, Shuffle, and Repeat** (with *Browser Repeat-One Assist* for web players), plus a stationary far-left **Lyrics Toggle** that never shifts when toggled.
+* **Living Surface Palette:** Extracts dominant colors from live album art to wash the lower half of the **Obsidian Pitch-Black** or **Porcelain Light** shell, spin a concentric **Compact Vinyl Progress Ring**, and drive an optional **WASAPI FFT & Liquid Wave Edge**.
 
----
+### 2. Hardware-Grade Docked Notch & Ergonomics
+* **Zero-Seam Unified Silhouette:** Anchors flush to the top bezel (`y = 0`) with single-path concave fillets — or floats cleanly as a rounded pill.
+* **Smart Auto-Tuck & Ghost Click-Through:** Retracts automatically into a `132×10px` micro-bar over maximized windows without blocking titlebar tabs; holding `Alt` or dragging a window turns the notch transparent to clicks (`WS_EX_TRANSPARENT`).
+* **Auto-Hide Bottom Dock & Notch Pet:** A non-overlapping footer drawer glides out smoothly on bottom hover, while the minimalist cursor-tracking **Notch Pet** (or custom idle widgets) keeps quiet moments expressive.
 
-## Tính năng nổi bật
-
-### 1. Đồng bộ nhạc toàn hệ thống & Điều khiển trực tiếp
-* **Thuần hiển thị & điều khiển từ xa (Windows GSMTC):** Tự động bắt nhạc đang phát từ **Spotify, YouTube Music, YouTube, SoundCloud, Chrome, Edge, VLC...** Đóng tab trình duyệt hoặc thoát app nhạc là tai thỏ tự xóa bài về trạng thái nghỉ ngay lập tức.
-* **Tương tác trực tiếp vào nguồn phát:** Hỗ trợ **Play/Pause, Next, Prev, tua `±10s`, kéo thanh tiến trình, Shuffle và Repeat** (tích hợp *Browser Repeat-One Assist* tự lặp bài trên trình duyệt).
-* **Đĩa Vinyl động & Lời bài hát đồng bộ:** Đĩa than xoay theo trạng thái phát, tự nhuộm màu giao diện theo ảnh bìa, chạy sóng âm thanh WASAPI theo nhịp nhạc và hiển thị **Synced Lyrics (LRCLIB)** kèm nút tắt/bật lời 1 chạm ngay cạnh bài hát.
-
-### 2. Tai thỏ thông minh & Linh vật tương tác
-* **Docked Notch không cản trở:** Ôm sát mép trên màn hình, tự rụt thành dải mảnh `132×10px` (**Smart Auto-Tuck**) khi phóng to cửa sổ và hỗ trợ xuyên chuột (**Ghost Click-Through**) khi giữ `Alt` hoặc kéo cửa sổ.
-* **Hiệu ứng kính lỏng & Thanh Dock tự ẩn:** Chuyển đổi giữa **Liquid Glass (WebGL2)** / **Eco Glass** và giao diện **Tối / Sáng**; thanh chuyển tab đặt dưới đáy tự ẩn gọn và trượt xuống mượt khi rê chuột vào.
-* **Notch Pet tối giản:** Tự xuất hiện khi nghỉ nhạc với đôi mắt phát sáng liếc theo con trỏ chuột trên toàn màn hình.
-
-### 3. Vòng tròn OSD, Thông báo Windows & Tương tác Laptop
-* **Vòng tròn `%` trực quan:** Tự ló tai thỏ hiển thị vòng tròn mượt mà mỗi khi tăng/giảm **Âm lượng** hoặc **Độ sáng màn hình** (kể cả khi đang mở toàn màn hình).
-* **Thông báo Windows theo thời gian thực:** Hiển thị mọi thông báo từ **Zalo, Messenger, Discord, Gmail, Outlook, Windows...** ngay trên tai thỏ kèm biểu tượng **Chuông** đếm chưa đọc để xem lại, sao chép hoặc xóa nhanh.
-* **Micro-HUD cho mọi thao tác máy:** Tự động hiện biểu tượng riêng khi bật/tắt **Chế độ máy bay**, **Copy (`Ctrl + C`)**, **Caps Lock / Num Lock**, **Cắm/Rút sạc**, **Tiết kiệm pin**, **Kết nối/Mất mạng** và **Đổi tai nghe / thiết bị âm thanh**.
-
-### 4. Bảng thông tin PC & Bộ công cụ năng suất
-* **PC Info & Control Center:** Giám sát **CPU, RAM, Pin, ổ đĩa, biểu đồ tốc độ mạng `↓ / ↑`** trực tiếp cùng thanh trượt Âm lượng / Độ sáng và phím tắt Khóa máy, Ngủ, Wi-Fi, Bluetooth.
-* **Chụp màn hình, OCR ngoại tuyến & Pick Color:** Chụp ảnh lưu thẳng vào Clipboard, **tách chữ từ ảnh ngoại tuyến** (ảnh chụp, clipboard hoặc file ảnh bằng Windows OCR) và hút mã màu `#HEX` trên toàn màn hình.
-* **Tiện ích làm việc tức thì:** **Quick App Launcher (`Alt + Space`)**, lịch sử **Clipboard**, **Kệ kéo-thả tệp (File Shelf)**, **Ghi chú**, **Todo**, **Lịch**, **Đếm ngược / Bấm giờ**, **Thời tiết** và **Công cụ xử lý văn bản** (JSON, Base64, đổi kiểu chữ).
-* **Trung tâm Settings toàn diện:** Tùy chỉnh toàn bộ giao diện, bật/tắt từng loại HUD, ẩn/hiện tab trên Dock, phím tắt toàn cục và khởi động cùng Windows.
+### 3. Native Windows HUDs & Productivity Studio
+* **Circular OSD & Live Windows Toasts:** Instant circular ring OSDs for **Volume & Brightness**, real-time **Windows Notifications** (Zalo, Messenger, Discord, Mail, System) with unread bell drawer, and dedicated micro-HUDs for **Airplane Mode, Battery Saver, Caps/Num Lock, Copy, Power, Network, and Audio Device switches**.
+* **All-in-One Utility Belt:** **Quick App Launcher (`Alt + Space`)**, **Capture & Offline WinRT OCR**, **Screen & Voice Recorder (`● REC`)**, **Real-Time Downloads Monitor**, **PC Telemetry (CPU, RAM, Disk, Battery, Network Sparkline)**, **File Shelf**, **Clipboard History**, **Notes**, **Todos**, **Calendar**, **Countdown Timer**, **Weather**, and **Text Tools**.
 
 ---
 
-## Cài đặt
+## Shortcuts & Gestures
 
-1. Tải tệp cài đặt **`GlassIsland Music_x.x.x_x64-setup.exe`** mới nhất tại trang **[Releases](https://github.com/tinhBa180906/GlassIslandMusic/releases/latest)**.
-2. Mở tệp `.exe` để cài đặt (hoặc cập nhật đè lên phiên bản cũ).
-3. Nếu **Windows Defender SmartScreen** hiển thị cảnh báo do ứng dụng chưa ký chứng chỉ thương mại, chọn **More info** → **Run anyway** để tiếp tục.
-
-> **Lưu ý quyền Thông báo:** Để tai thỏ hiển thị thông báo từ Zalo, Discord, Mail..., mở **Settings (`⚙️`) → Notch & HUD → Windows Notifications** và bấm **Grant Permission** nếu Windows yêu cầu cấp quyền.
-
----
-
-## Phím tắt & Thao tác nhanh
-
-| Thao tác / Phím tắt | Chức năng |
+| Gesture / Shortcut | Action |
 | :--- | :--- |
-| **Dừng chuột (`240ms`) hoặc Click vào tai thỏ** | Mở rộng trình điều khiển nhạc và bảng tiện ích |
-| **Rê chuột xuống vạch mảnh dưới đáy** | Mở thanh **Bottom Icon Dock** để chuyển đổi giữa các tab |
-| **`Alt + Space`** | Mở nhanh **Quick App Launcher** từ bất kỳ ứng dụng nào |
-| **Chạm chuột vào dải mỏng `132×10px` ở mép trên** | Hiện lại tai thỏ khi đang tự rụt gọn trên cửa sổ phóng to |
-| **Giữ phím `Alt` (hoặc kéo cửa sổ từ ngoài vào)** | Bật **Ghost Click-Through** để bấm xuyên chuột xuống bên dưới |
-| **Kéo & thả tệp lên tai thỏ** | Ghim tệp vào **File Shelf** để dán nhanh (`Ctrl + V`) sang app khác |
-| **Bấm biểu tượng Chuông (`🔔`) / Bánh răng (`⚙️`)** | Xem lại danh sách thông báo Windows / Mở cửa sổ Cài đặt |
+| **Hover (`240ms`) or Click Notch** | Expand Music & Utility Shell |
+| **Hover Bottom Handle Pill** | Glide open the **Bottom Icon Dock** |
+| **`Alt + Space`** | Open **Quick App Launcher** from any app |
+| **Touch `132×10px` Top Micro-Bar** | Reveal auto-tucked notch over maximized windows |
+| **Hold `Alt` or Drag Window** | Activate **Ghost Click-Through** |
+| **Drag & Drop Files onto Notch** | Pin files into **File Shelf** for instant `Ctrl + V` |
+| **Bell (`🔔`) / Gear (`⚙️`)** | Open Windows Notification Drawer / Settings Studio |
 
 ---
 
-## Công nghệ cốt lõi
+## Installation
 
-* **Runtime & Backend:** Tauri v2, Rust, Win32 API, WASAPI, Windows WinRT (GSMTC, OCR, UserNotificationListener)
-* **Frontend & Đồ họa:** React 19, TypeScript, Tailwind CSS, Vite 6, WebGL2 GLSL Shaders
-* **Lưu trữ cục bộ:** SQLite (lưu ghi chú, lịch sử clipboard, công việc và cấu hình trực tiếp trên máy — không gửi dữ liệu cá nhân ra bên ngoài)
+1. Download the latest **`GlassIsland Music_x.x.x_x64-setup.exe`** from **[GitHub Releases](https://github.com/tinhBa180906/GlassIslandMusic/releases/latest)**.
+2. Run the installer (upgrades cleanly over existing installations).
+3. If **Windows Defender SmartScreen** prompts for an unsigned indie build, click **More info → Run anyway**.
+
+> **Windows Notifications Permission:** To mirror notifications from Zalo, Discord, Mail, and browsers, open **Settings → Notch & HUD → Windows Notifications** and click **Grant Permission**.
 
 ---
 
-## Chạy từ mã nguồn
+## Architecture & Tech Stack
 
-Yêu cầu trên Windows 10/11 (64-bit): **Node.js 18+**, **Rust Toolchain** và **Microsoft C++ Build Tools**.
+| Layer | Technology |
+| :--- | :--- |
+| **Desktop Core & Native OS** | Tauri v2, Rust, Win32 API (`WS_POPUP`, `WS_EX_TRANSPARENT`, GDI), WASAPI, WinRT (`GSMTC`, `Media.Ocr`, `UserNotificationListener`) |
+| **UI, Motion & Shaders** | React 19, TypeScript (strict), Tailwind CSS v4, Motion, Vite 6, WebGL2 GLSL ES 3.00 |
+| **Local Persistence** | Embedded SQLite (WAL) & `localStorage` cross-window sync — **100% local, zero telemetry** |
+
+---
+
+## Build from Source
+
+Requires **Windows 10/11 (64-bit)**, **Node.js 18+**, **Rust Toolchain**, and **Microsoft C++ Build Tools**.
 
 ```powershell
-git clone [https://github.com/tinhBa180906/GlassIslandMusic.git](https://github.com/tinhBa180906/GlassIslandMusic.git)
+git clone https://github.com/tinhBa180906/GlassIslandMusic.git
 cd GlassIslandMusic
 npm install
 
-# Chạy chế độ phát triển
+# Run in development mode
 npm run tauri dev
 
-# Đóng gói bộ cài phát hành (.exe / .msi)
+# Build production Windows installer (.exe / .msi)
 npx tauri build
 ```
 
 ---
 
-## Giấy phép
+## License
 
-Phát hành theo giấy phép **MIT**.
+Released under the **MIT License**.

@@ -10,6 +10,7 @@ export type IdleWidgetKind = "clock" | "weather" | "note" | "system";
 
 export type CompactDisplayMode =
   | "hud"
+  | "hello"
   | "recording"
   | "download"
   | "timer"
@@ -17,6 +18,13 @@ export type CompactDisplayMode =
   | "custom_idle"
   | "pet"
   | "thin_line";
+
+export const HELLO_INTRO_DURATION_MS = 2900;
+
+export const HELLO_INTRO_DIMENSIONS = {
+  docked: { width: 216, height: 42, borderRadius: 20, isThinLine: false },
+  floating: { width: 204, height: 44, borderRadius: 22, isThinLine: false },
+} as const;
 
 export const ALL_IDLE_WIDGETS: readonly IdleWidgetKind[] = [
   "clock",
@@ -57,6 +65,7 @@ export function resolveActiveIdleWidgets(
 
 export interface CompactDisplayModeInput {
   hasHudOverride: boolean;
+  isHelloIntroActive?: boolean;
   isRecordingActive: boolean;
   hasActiveDownload: boolean;
   hasActiveCountdown: boolean;
@@ -69,11 +78,12 @@ export interface CompactDisplayModeInput {
 /**
  * Deterministic priority resolver for the collapsed `COMPACT` Notch / Floating Pill:
  * 1. `hud` (Volume/Brightness OSD, Notifications, Action Micro-HUDs)
- * 2. `recording` (Active Screen/Voice recording pill)
- * 3. `download` (Active Windows Download progress pill)
- * 4. `timer` (Active running/paused countdown timer — ALWAYS visible even without music!)
- * 5. `music` (Active playing music session)
- * 6. True idle:
+ * 2. `hello` (Apple-style cursive startup greeting on app launch / manual replay)
+ * 3. `recording` (Active Screen/Voice recording pill)
+ * 4. `download` (Active Windows Download progress pill)
+ * 5. `timer` (Active running/paused countdown timer — ALWAYS visible even without music!)
+ * 6. `music` (Active playing music session)
+ * 7. True idle:
  *    - `custom_idle` if any active custom idle widget is enabled (even when pet is OFF)
  *    - `pet` if `idlePetEnabled === true`
  *    - `thin_line` otherwise (sleek slim horizontal bar when pet & custom widgets are OFF)
@@ -82,6 +92,7 @@ export function resolveCompactDisplayMode(
   input: CompactDisplayModeInput,
 ): CompactDisplayMode {
   if (input.hasHudOverride) return "hud";
+  if (input.isHelloIntroActive) return "hello";
   if (input.isRecordingActive) return "recording";
   if (input.hasActiveDownload) return "download";
   if (input.hasActiveCountdown) return "timer";
@@ -144,6 +155,10 @@ export function computeCompactShellDimensions(
         borderRadius: standardRadius,
         isThinLine: false,
       };
+    case "hello":
+      return isDocked
+        ? { ...HELLO_INTRO_DIMENSIONS.docked }
+        : { ...HELLO_INTRO_DIMENSIONS.floating };
     case "recording":
       return {
         width: 232,

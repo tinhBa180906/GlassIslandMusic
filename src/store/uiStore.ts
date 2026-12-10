@@ -77,6 +77,8 @@ const TINT_COMPACT_STORAGE_KEY = "glassisland.ui.tint_compact_music.v1";
 const IDLE_WIDGETS_STORAGE_KEY = "glassisland.ui.idle_widgets.v1";
 const IDLE_NOTE_TEXT_STORAGE_KEY = "glassisland.ui.idle_note_text.v1";
 const IDLE_SHOW_SECONDS_STORAGE_KEY = "glassisland.ui.idle_show_seconds.v1";
+const STARTUP_HELLO_STORAGE_KEY = "glassisland.ui.startup_hello.v1";
+const STARTUP_HELLO_REPLAY_KEY = "glassisland.ui.startup_hello_replay.v1";
 
 function loadStoredIdleWidgets(): IdleWidgetKind[] {
   try {
@@ -272,6 +274,8 @@ interface UiStoreState {
   idleWidgets: IdleWidgetKind[];
   idleNoteText: string;
   idleShowSeconds: boolean;
+  startupHelloEnabled: boolean;
+  startupHelloReplayNonce: number;
   eyedropperActive: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
@@ -314,6 +318,8 @@ interface UiStoreState {
   setIdleWidgets: (widgets: IdleWidgetKind[]) => void;
   setIdleNoteText: (text: string) => void;
   setIdleShowSeconds: (show: boolean) => void;
+  setStartupHelloEnabled: (enabled: boolean) => void;
+  triggerStartupHelloReplay: () => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
@@ -349,6 +355,8 @@ export const useUiStore = create<UiStoreState>((set) => ({
   idleWidgets: loadStoredIdleWidgets(),
   idleNoteText: loadStoredIdleNoteText(),
   idleShowSeconds: loadStoredBool(IDLE_SHOW_SECONDS_STORAGE_KEY, false),
+  startupHelloEnabled: loadStoredBool(STARTUP_HELLO_STORAGE_KEY, true),
+  startupHelloReplayNonce: 0,
   eyedropperActive: false,
   isSearchFocused: false,
   ecoModeActive: false,
@@ -548,6 +556,17 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ idleShowSeconds });
   },
 
+  setStartupHelloEnabled: (startupHelloEnabled) => {
+    persistStorage(STARTUP_HELLO_STORAGE_KEY, String(startupHelloEnabled));
+    set({ startupHelloEnabled });
+  },
+
+  triggerStartupHelloReplay: () => {
+    const nonce = Date.now();
+    persistStorage(STARTUP_HELLO_REPLAY_KEY, String(nonce));
+    set({ startupHelloReplayNonce: nonce });
+  },
+
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
@@ -685,6 +704,18 @@ if (typeof window !== "undefined") {
           idleShowSeconds: event.newValue === "true",
         });
         break;
+      case STARTUP_HELLO_STORAGE_KEY:
+        useUiStore.setState({
+          startupHelloEnabled: event.newValue !== "false",
+        });
+        break;
+      case STARTUP_HELLO_REPLAY_KEY: {
+        const parsed = Number(event.newValue);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          useUiStore.setState({ startupHelloReplayNonce: parsed });
+        }
+        break;
+      }
     }
   });
 }

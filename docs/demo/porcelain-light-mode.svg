@@ -1,0 +1,163 @@
+<svg width="880" height="540" viewBox="0 0 880 540" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Warm Alabaster-to-Mist Daylight Backdrop -->
+    <linearGradient id="dayBg" x1="0" y1="0" x2="880" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F1F5FA"/>
+      <stop offset="52%" stop-color="#E8EEF6"/>
+      <stop offset="100%" stop-color="#DCE5F0"/>
+    </linearGradient>
+    <radialGradient id="sunShaft" cx="22%" cy="14%" r="58%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="skyMist" cx="80%" cy="62%" r="48%">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="lightGrid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#0F172A" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+
+    <!-- Luminous Porcelain #F6F8FC Top 50% -> Pastel Cobalt Wash Bottom 50% -->
+    <linearGradient id="porcelainSurface" x1="0" y1="0" x2="0" y2="314" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6F8FC"/>
+      <stop offset="50%" stop-color="#F6F8FC"/>
+      <stop offset="76%" stop-color="#E7F0FD"/>
+      <stop offset="100%" stop-color="#D4E5FC"/>
+    </linearGradient>
+    <linearGradient id="cobaltVinyl" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <linearGradient id="inkHeadline" x1="0" y1="0" x2="0" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#090D16"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="cobaltAccent" x1="0" y1="0" x2="150" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="lightFrame" x1="0" y1="0" x2="880" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#0F172A" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#2563EB" stop-opacity="0.18"/>
+    </linearGradient>
+    <filter id="porcelainShadow" x="-12%" y="-5%" width="124%" height="135%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#0F172A" flood-opacity="0.14"/>
+    </filter>
+  </defs>
+
+  <rect width="880" height="540" rx="22" fill="url(#dayBg)"/>
+  <rect width="880" height="540" rx="22" fill="url(#lightGrid)"/>
+  <rect width="880" height="540" rx="22" fill="url(#sunShaft)"/>
+  <rect width="880" height="540" rx="22" fill="url(#skyMist)"/>
+
+  <!-- Docked Porcelain Light Notch -->
+  <g transform="translate(150, 0)" filter="url(#porcelainShadow)">
+    <path d="M0 0 A12 12 0 0 1 12 12 L12 288 A28 28 0 0 0 40 316 L540 316 A28 28 0 0 0 568 288 L568 12 A12 12 0 0 1 580 0 Z" fill="url(#porcelainSurface)"/>
+    <path d="M0 0 A12 12 0 0 1 12 12 L12 288 A28 28 0 0 0 40 316 L540 316 A28 28 0 0 0 568 288 L568 12 A12 12 0 0 1 580 0" stroke="#0F172A" stroke-opacity="0.12" stroke-width="1.1"/>
+
+    <!-- Top Status Header -->
+    <text x="34" y="26" fill="#0F172A" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="12" font-weight="700">Music</text>
+    <rect x="76" y="13" width="90" height="19" rx="9.5" fill="#2563EB" fill-opacity="0.10" stroke="#2563EB" stroke-opacity="0.28"/>
+    <circle cx="87" cy="22.5" r="2.8" fill="#2563EB"/>
+    <text x="95" y="26" fill="#1E293B" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="9.5" font-weight="600">YouTube Music</text>
+    <rect x="372" y="13" width="104" height="19" rx="9.5" fill="#0F172A" fill-opacity="0.05" stroke="#0F172A" stroke-opacity="0.09"/>
+    <text x="424" y="26" text-anchor="middle" fill="#334155" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="9.5">Thu 10 · 09:42</text>
+    <!-- Crisp Dark Ink Header Icons -->
+    <g transform="translate(488, 15)" stroke="#334155" stroke-width="1.4" stroke-linecap="round" fill="none">
+      <path d="M8 2.5A3 3 0 0 0 5 5.5v2.3L4 9.5h8L11 7.8V5.5a3 3 0 0 0-3-3Z"/>
+    </g>
+    <g transform="translate(512, 15)" stroke="#334155" stroke-width="1.4" stroke-linecap="round" fill="none">
+      <path d="M11 8.5A4.2 4.2 0 1 1 7.5 4a3.3 3.3 0 0 0 3.5 4.5Z"/>
+    </g>
+    <g transform="translate(536, 15)" stroke="#334155" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M4.5 9.5 8 6l3.5 3.5"/>
+    </g>
+
+    <!-- Left Column -->
+    <g transform="translate(34, 50)">
+      <!-- Realistic Grooved Vinyl + Tonearm -->
+      <circle cx="46" cy="46" r="44" fill="#0F172A" stroke="#0F172A" stroke-opacity="0.22" stroke-width="1.2"/>
+      <circle cx="46" cy="46" r="36" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="0.9"/>
+      <circle cx="46" cy="46" r="29" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="0.9"/>
+      <circle cx="46" cy="46" r="21" fill="url(#cobaltVinyl)"/>
+      <circle cx="46" cy="46" r="6.5" fill="#F6F8FC" stroke="#0F172A" stroke-opacity="0.25"/>
+      <circle cx="84" cy="12" r="4" fill="#E2E8F0" stroke="#64748B" stroke-width="1.1"/>
+      <path d="M84 12 L74 39 L69 45" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+
+      <text x="104" y="25" fill="#0F172A" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" letter-spacing="-0.3">Starlight</text>
+      <text x="104" y="45" fill="#475569" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="500">Muse</text>
+      <text x="104" y="63" fill="#64748B" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5">Black Holes &amp; Revelations</text>
+
+      <!-- Weather Strip -->
+      <g transform="translate(0, 108)">
+        <rect width="176" height="25" rx="12.5" fill="#0F172A" fill-opacity="0.05" stroke="#0F172A" stroke-opacity="0.09"/>
+        <circle cx="16" cy="12.5" r="4" fill="#F59E0B"/>
+        <text x="28" y="16.5" fill="#0F172A" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="10.5" font-weight="600">28°</text>
+        <text x="54" y="16.5" fill="#475569" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="10.5">Clear Sky · Hanoi</text>
+      </g>
+
+      <!-- Progress Rail -->
+      <g transform="translate(0, 154)">
+        <rect width="234" height="4" rx="2" fill="#0F172A" fill-opacity="0.14"/>
+        <rect width="142" height="4" rx="2" fill="#2563EB"/>
+        <circle cx="142" cy="2" r="4.5" fill="#0F172A"/>
+        <text x="0" y="18" fill="#64748B" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="9">01:58</text>
+        <text x="234" y="18" text-anchor="end" fill="#64748B" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="9">-02:02</text>
+      </g>
+
+      <!-- Dark-Ink Transport Row -->
+      <g transform="translate(0, 184)">
+        <circle cx="13" cy="16" r="12" fill="#0F172A"/>
+        <path d="M9 12.8h8a.9.9 0 0 1 .9.9v4.4a.9.9 0 0 1-.9.9h-4.6L10 21v-2h-1a.9.9 0 0 1-.9-.9v-4.4a.9.9 0 0 1 .9-.9Z" fill="none" stroke="#FFFFFF" stroke-width="1.35"/>
+        <g transform="translate(36, 9)" stroke="#475569" stroke-width="1.4" stroke-linecap="round" fill="none">
+          <path d="M1.5 11h2.2l5.8-7.5h3.2M1.5 3.5h2.2l1.8 2.2M9.2 9.8 10 11h2.7"/>
+        </g>
+        <g transform="translate(70, 9)" fill="#1E293B">
+          <rect x="2" y="2.5" width="1.8" height="9" rx="0.9"/>
+          <path d="M12 2.9v8.2a.7.7 0 0 1-1.1.6L4.6 7.6a.7.7 0 0 1 0-1.2l6.3-4.1a.7.7 0 0 1 1.1.6Z"/>
+        </g>
+        <circle cx="117" cy="16" r="16" fill="#0F172A"/>
+        <polygon points="113.5,10.5 113.5,21.5 123,16" fill="#FFFFFF"/>
+        <g transform="translate(150, 9)" fill="#1E293B">
+          <rect x="10.5" y="2.5" width="1.8" height="9" rx="0.9"/>
+          <path d="M2.5 2.9v8.2a.7.7 0 0 0 1.1.6l6.3-4.1a.7.7 0 0 0 0-1.2L3.6 2.3a.7.7 0 0 0-1.1.6Z"/>
+        </g>
+        <g transform="translate(184, 9)" stroke="#2563EB" stroke-width="1.45" stroke-linecap="round" fill="none">
+          <path d="M2.5 7V5.5A1.8 1.8 0 0 1 4.3 3.7h7.7M12 7v1.5a1.8 1.8 0 0 1-1.8 1.8H2.5"/>
+        </g>
+      </g>
+    </g>
+
+    <line x1="294" y1="54" x2="294" y2="266" stroke="#0F172A" stroke-opacity="0.11"/>
+
+    <!-- Right Column: High-Contrast Slate Synced Lyrics -->
+    <g transform="translate(316, 84)">
+      <text x="0" y="18" fill="#64748B" fill-opacity="0.58" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="12">Far away, this ship is taking me</text>
+      <text x="0" y="48" fill="#475569" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="13">Far away from the memories</text>
+      <text x="0" y="84" fill="#0F172A" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="17" font-weight="700" letter-spacing="-0.3">Hold you in my arms</text>
+      <text x="0" y="116" fill="#475569" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="13">I just wanted to hold you</text>
+      <text x="0" y="146" fill="#64748B" fill-opacity="0.58" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="12">In my arms</text>
+    </g>
+
+    <rect x="270" y="301" width="40" height="3.5" rx="1.75" fill="#0F172A" fill-opacity="0.28"/>
+  </g>
+
+  <!-- Editorial Typography (Dark Ink on Daylight Alabaster) -->
+  <g transform="translate(56, 392)">
+    <rect x="0" y="-18" width="24" height="2" rx="1" fill="url(#cobaltAccent)"/>
+    <text x="34" y="-13" fill="#334155" fill-opacity="0.72" font-family="'JetBrains Mono','Cascadia Code',ui-monospace,monospace" font-size="10.5" letter-spacing="3.2">02  ·  PORCELAIN LIGHT</text>
+
+    <text x="0" y="32" font-size="34" letter-spacing="-0.7">
+      <tspan fill="url(#inkHeadline)" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-weight="700">Daylight clarity, </tspan>
+      <tspan fill="url(#cobaltAccent)" font-family="'Georgia','Instrument Serif','Playfair Display',serif" font-style="italic" font-weight="400">whisper-soft</tspan>
+      <tspan fill="url(#inkHeadline)" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-weight="700"> color.</tspan>
+    </text>
+
+    <text x="0" y="68" fill="#475569" font-family="'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif" font-size="14.5">Luminous porcelain surface with pastel album washes engineered for bright desktops.</text>
+  </g>
+
+  <rect x="0.75" y="0.75" width="878.5" height="538.5" rx="21.25" stroke="url(#lightFrame)" stroke-width="1.5"/>
+</svg>

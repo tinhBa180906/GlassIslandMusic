@@ -26,6 +26,7 @@ import {
 } from "../../store";
 import { getHudBehaviorSpec } from "../../utils/hudLogic";
 import {
+  HELLO_INTRO_DURATION_MS,
   computeCompactShellDimensions,
   resolveCompactDisplayMode,
 } from "../../utils/idleDisplayLogic";
@@ -103,6 +104,7 @@ export function DynamicIsland() {
   const idleWidgets = useUiStore((s) => s.idleWidgets);
   const idleNoteText = useUiStore((s) => s.idleNoteText);
   const idleShowSeconds = useUiStore((s) => s.idleShowSeconds);
+  const startupHelloReplayNonce = useUiStore((s) => s.startupHelloReplayNonce);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
@@ -158,6 +160,66 @@ export function DynamicIsland() {
   }, []);
 
   const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
+  const [isHelloIntroActive, setIsHelloIntroActive] = useState<boolean>(() =>
+    useUiStore.getState().startupHelloEnabled,
+  );
+  const [helloIntroRunKey, setHelloIntroRunKey] = useState<number>(0);
+  const helloTimerRef = useRef<number | null>(null);
+  const lastHelloReplayNonceRef = useRef<number>(
+    useUiStore.getState().startupHelloReplayNonce,
+  );
+
+  // One-shot startup "hello" greeting timer on initial mount
+  useEffect(() => {
+    if (!useUiStore.getState().startupHelloEnabled) {
+      return;
+    }
+    helloTimerRef.current = window.setTimeout(() => {
+      helloTimerRef.current = null;
+      setIsHelloIntroActive(false);
+    }, HELLO_INTRO_DURATION_MS);
+    return () => {
+      if (helloTimerRef.current !== null) {
+        window.clearTimeout(helloTimerRef.current);
+        helloTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // Cross-window "Replay Greeting" trigger from Settings -> Appearance
+  useEffect(() => {
+    if (
+      startupHelloReplayNonce <= 0 ||
+      startupHelloReplayNonce === lastHelloReplayNonceRef.current
+    ) {
+      return;
+    }
+    lastHelloReplayNonceRef.current = startupHelloReplayNonce;
+    if (useUiStore.getState().islandState !== "COMPACT") {
+      setIslandState("COMPACT");
+    }
+    if (helloTimerRef.current !== null) {
+      window.clearTimeout(helloTimerRef.current);
+      helloTimerRef.current = null;
+    }
+    setIsHelloIntroActive(true);
+    setHelloIntroRunKey((k) => k + 1);
+    helloTimerRef.current = window.setTimeout(() => {
+      helloTimerRef.current = null;
+      setIsHelloIntroActive(false);
+    }, HELLO_INTRO_DURATION_MS);
+  }, [startupHelloReplayNonce, setIslandState]);
+
+  // Immediately cancel startup greeting if user opens/interacts with the Island
+  useEffect(() => {
+    if (islandState !== "COMPACT" && isHelloIntroActive) {
+      if (helloTimerRef.current !== null) {
+        window.clearTimeout(helloTimerRef.current);
+        helloTimerRef.current = null;
+      }
+      setIsHelloIntroActive(false);
+    }
+  }, [islandState, isHelloIntroActive]);
   const [idleBattery, setIdleBattery] = useState<CompactIdleBatteryInfo | null>(
     null,
   );
@@ -284,6 +346,7 @@ export function DynamicIsland() {
     splitActivity ||
       systemNotice ||
       activeHud ||
+      isHelloIntroActive ||
       isRecordingActive ||
       primaryActiveDownload,
   );
@@ -301,6 +364,7 @@ export function DynamicIsland() {
 
   const compactMode = resolveCompactDisplayMode({
     hasHudOverride: Boolean(activeHud),
+    isHelloIntroActive,
     isRecordingActive,
     hasActiveDownload: Boolean(primaryActiveDownload),
     hasActiveCountdown,
@@ -823,6 +887,7 @@ export function DynamicIsland() {
             {islandState === "COMPACT" && (
               <CompactView
                 compactMode={compactMode}
+                helloIntroRunKey={helloIntroRunKey}
                 media={media}
                 isPlaying={isPlaying}
                 visualizerEnabled={visualizerEnabled}
