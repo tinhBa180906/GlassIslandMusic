@@ -107,10 +107,15 @@ export interface EffectiveAccentPalette {
 
 export interface NotchSurfaceAppearance {
   effectiveIsDark: boolean;
+  isPureLiquidGlass: boolean;
+  hasMusicColorWash: boolean;
   bypassWebGl: boolean;
   bodyBackground: string;
   filletFill: string;
   backdropFilter: string | undefined;
+  opticalSheenGradient: string;
+  opticalBevelShadow: string | undefined;
+  opticalTextShadow: string | undefined;
   primaryBloomGradient: string;
   secondaryBloomGradient: string;
   glowOpacity: number;
@@ -244,9 +249,60 @@ export function computeNotchSurfaceAppearance(
   isCompact = false,
 ): NotchSurfaceAppearance {
   const isPitchBlack = config.surfaceStyle === "pitch_black";
+  const isPureLiquid = config.surfaceStyle === "liquid";
   const effectiveIsDark = themeMode === "dark";
   const isLight = !effectiveIsDark;
-  const bypassWebGl = isPitchBlack || config.surfaceStyle !== "liquid";
+
+  // Pure Apple Liquid Glass (`FEAT-3.7.4`): 100% colorless optical glass with ZERO album/accent color tint
+  if (isPureLiquid) {
+    if (isLight) {
+      return {
+        effectiveIsDark: false,
+        isPureLiquidGlass: true,
+        hasMusicColorWash: false,
+        bypassWebGl: true,
+        bodyBackground: "rgba(255, 255, 255, 0.22)",
+        filletFill: "rgba(255, 255, 255, 0.26)",
+        backdropFilter: "blur(22px) saturate(165%) brightness(1.06)",
+        opticalSheenGradient:
+          "linear-gradient(165deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.18) 45%, rgba(255, 255, 255, 0.28) 100%)",
+        opticalBevelShadow:
+          "inset 0 1.25px 1px rgba(255, 255, 255, 0.58), inset 0 -1.25px 2px rgba(255, 255, 255, 0.24), inset 0 0 16px rgba(255, 255, 255, 0.10), 0 12px 30px rgba(15, 23, 42, 0.14)",
+        opticalTextShadow: "0 1px 1px rgba(255, 255, 255, 0.65)",
+        primaryBloomGradient: "none",
+        secondaryBloomGradient: "none",
+        glowOpacity: 0,
+        rimStroke: "rgba(255, 255, 255, 0.72)",
+        bottomAuraLine: null,
+        cardSurfaceClass:
+          "bg-white/[0.34] border-white/[0.58] shadow-[inset_0_1px_0_rgba(255,255,255,0.62)]",
+      };
+    }
+
+    return {
+      effectiveIsDark: true,
+      isPureLiquidGlass: true,
+      hasMusicColorWash: false,
+      bypassWebGl: true,
+      bodyBackground: "rgba(18, 22, 30, 0.26)",
+      filletFill: "rgba(18, 22, 30, 0.26)",
+      backdropFilter: "blur(20px) saturate(150%) brightness(1.04)",
+      opticalSheenGradient:
+        "linear-gradient(165deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 38%, rgba(16, 20, 28, 0.24) 100%)",
+      opticalBevelShadow:
+        "inset 0 1.25px 1px rgba(255, 255, 255, 0.42), inset 0 -1.25px 2px rgba(255, 255, 255, 0.22), inset 0 0 16px rgba(255, 255, 255, 0.08), 0 14px 36px rgba(0, 0, 0, 0.24)",
+      opticalTextShadow: "0 1px 2px rgba(0, 0, 0, 0.45)",
+      primaryBloomGradient: "none",
+      secondaryBloomGradient: "none",
+      glowOpacity: 0,
+      rimStroke: "rgba(255, 255, 255, 0.34)",
+      bottomAuraLine: null,
+      cardSurfaceClass:
+        "bg-white/[0.10] border-white/[0.22] shadow-[inset_0_1px_0_rgba(255,255,255,0.34)]",
+    };
+  }
+
+  const bypassWebGl = true;
   const intensity = clampGlowIntensity(config.musicGlowIntensity) / 100;
 
   const hasActiveColor = palette.isActiveGlow || config.accentSource === "preset";
@@ -323,6 +379,8 @@ export function computeNotchSurfaceAppearance(
           : "rgba(246, 248, 252, 0.92)";
     return {
       effectiveIsDark: false,
+      isPureLiquidGlass: false,
+      hasMusicColorWash: effectiveGlowFactor > 0.001,
       bypassWebGl,
       bodyBackground: lightBase,
       filletFill: lightBase,
@@ -330,6 +388,9 @@ export function computeNotchSurfaceAppearance(
         isPitchBlack || transparentSurface
           ? undefined
           : "blur(20px) saturate(150%)",
+      opticalSheenGradient: "none",
+      opticalBevelShadow: undefined,
+      opticalTextShadow: undefined,
       primaryBloomGradient,
       secondaryBloomGradient,
       glowOpacity: effectiveGlowFactor,
@@ -342,10 +403,15 @@ export function computeNotchSurfaceAppearance(
   if (isPitchBlack) {
     return {
       effectiveIsDark: true,
+      isPureLiquidGlass: false,
+      hasMusicColorWash: effectiveGlowFactor > 0.001,
       bypassWebGl: true,
       bodyBackground: PITCH_BLACK_HEX,
       filletFill: PITCH_BLACK_HEX,
       backdropFilter: undefined,
+      opticalSheenGradient: "none",
+      opticalBevelShadow: undefined,
+      opticalTextShadow: undefined,
       primaryBloomGradient,
       secondaryBloomGradient,
       glowOpacity: effectiveGlowFactor,
@@ -365,10 +431,15 @@ export function computeNotchSurfaceAppearance(
 
   return {
     effectiveIsDark,
+    isPureLiquidGlass: false,
+    hasMusicColorWash: effectiveGlowFactor > 0.001,
     bypassWebGl,
     bodyBackground: glassTokens.baseBackground,
     filletFill: glassTokens.baseBackground,
     backdropFilter: transparentSurface ? undefined : "blur(20px) saturate(150%)",
+    opticalSheenGradient: "none",
+    opticalBevelShadow: undefined,
+    opticalTextShadow: undefined,
     primaryBloomGradient,
     secondaryBloomGradient,
     glowOpacity: effectiveGlowFactor,

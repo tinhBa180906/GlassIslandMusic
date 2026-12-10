@@ -60,8 +60,9 @@ const SURFACE_MATERIALS: ReadonlyArray<{
   {
     id: "liquid",
     label: "Liquid Glass",
-    desc: "Real-time WebGL2 optical glass refraction",
-    swatch: "linear-gradient(135deg, #38BDF8 0%, #8B5CF6 55%, #FF3B5C 100%)",
+    desc: "Pure colorless Apple-style transparent optical glass with specular Fresnel edges — zero album color tint.",
+    swatch:
+      "linear-gradient(135deg, rgba(255,255,255,0.85) 0%, rgba(226,232,240,0.28) 55%, rgba(255,255,255,0.65) 100%)",
   },
 ];
 
@@ -124,6 +125,7 @@ export function AppearanceTab() {
 
   const isDocked = notchStyle === "docked";
   const isPitchBlack = surfaceStyle === "pitch_black";
+  const isPureLiquid = surfaceStyle === "liquid";
 
   const handleSelectSurface = (next: SurfaceStyle) => {
     setSurfaceStyle(next);
@@ -190,24 +192,27 @@ export function AppearanceTab() {
             Live Notch Preview
           </span>
           <span className="rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-slate-200">
-            {themeMode === "light"
-              ? isPitchBlack
-                ? "Porcelain Light"
-                : surfaceStyle === "liquid"
-                  ? "Liquid Light"
+            {isPureLiquid
+              ? themeMode === "light"
+                ? "Apple Liquid Glass · Light"
+                : "Apple Liquid Glass · Dark"
+              : themeMode === "light"
+                ? isPitchBlack
+                  ? "Porcelain Light"
                   : "Frosted Light"
-              : isPitchBlack
-                ? "OLED Pitch Black"
-                : surfaceStyle === "liquid"
-                  ? "WebGL2 Liquid Glass"
+                : isPitchBlack
+                  ? "OLED Pitch Black"
                   : "Frosted Dark"}
           </span>
         </div>
 
         <div
           style={{
-            background:
-              "radial-gradient(circle at 22% 35%, rgba(56,189,248,0.22) 0%, transparent 55%), radial-gradient(circle at 78% 65%, rgba(139,92,246,0.24) 0%, transparent 55%), linear-gradient(135deg, #131B2E 0%, #0A0F1C 100%)",
+            background: isPureLiquid
+              ? themeMode === "light"
+                ? "radial-gradient(circle at 18% 28%, rgba(56,189,248,0.42) 0%, transparent 48%), radial-gradient(circle at 82% 72%, rgba(244,114,182,0.34) 0%, transparent 50%), linear-gradient(135deg, #E2E8F0 0%, #CBD5E1 52%, #F1F5F9 100%)"
+                : "radial-gradient(circle at 18% 30%, rgba(56,189,248,0.34) 0%, transparent 48%), radial-gradient(circle at 82% 68%, rgba(168,85,247,0.32) 0%, transparent 50%), linear-gradient(135deg, #1E293B 0%, #0F172A 55%, #1E1B4B 100%)"
+              : "radial-gradient(circle at 22% 35%, rgba(56,189,248,0.22) 0%, transparent 55%), radial-gradient(circle at 78% 65%, rgba(139,92,246,0.24) 0%, transparent 55%), linear-gradient(135deg, #131B2E 0%, #0A0F1C 100%)",
           }}
           className={`relative flex h-24 w-full justify-center overflow-hidden rounded-xl border border-white/[0.08] ${
             isDocked ? "items-start pt-0" : "items-center"
@@ -219,28 +224,44 @@ export function AppearanceTab() {
               backdropFilter: previewSurface.backdropFilter,
               WebkitBackdropFilter: previewSurface.backdropFilter,
               borderRadius: isDocked ? "0 0 18px 18px" : "20px",
-              border: previewSurface.rimStroke
-                ? `1px solid ${previewSurface.rimStroke}`
-                : "1px solid transparent",
+              border: isPureLiquid
+                ? "1px solid transparent"
+                : previewSurface.rimStroke
+                  ? `1px solid ${previewSurface.rimStroke}`
+                  : "1px solid transparent",
               borderTop: isDocked ? "none" : undefined,
-              boxShadow: isPitchBlack
-                ? "0 12px 26px -6px rgba(0,0,0,0.8)"
-                : "0 10px 24px -6px rgba(0,0,0,0.45)",
+              boxShadow: isPureLiquid
+                ? previewSurface.opticalBevelShadow
+                : isPitchBlack
+                  ? "0 12px 26px -6px rgba(0,0,0,0.8)"
+                  : "0 10px 24px -6px rgba(0,0,0,0.45)",
+              textShadow: previewSurface.opticalTextShadow,
             }}
             className="relative flex h-11 w-[264px] items-center justify-between overflow-hidden px-3.5 transition-all duration-300"
           >
-            {/* Dynamic Music Ambient Blooms */}
+            {/* Optical Sheen (Pure Liquid Glass) OR Dynamic Music Ambient Blooms */}
             <div
               aria-hidden="true"
               style={{
-                background:
-                  previewSurface.secondaryBloomGradient === "none"
+                background: isPureLiquid
+                  ? previewSurface.opticalSheenGradient
+                  : previewSurface.secondaryBloomGradient === "none"
                     ? previewSurface.primaryBloomGradient
                     : `${previewSurface.primaryBloomGradient}, ${previewSurface.secondaryBloomGradient}`,
-                opacity: previewSurface.glowOpacity > 0 ? 1 : 0,
+                opacity:
+                  isPureLiquid || previewSurface.glowOpacity > 0 ? 1 : 0,
               }}
               className="pointer-events-none absolute inset-0 transition-all duration-500"
             />
+            {isPureLiquid && (
+              <div
+                aria-hidden="true"
+                style={{
+                  borderRadius: isDocked ? "0 0 18px 18px" : "20px",
+                }}
+                className="apple-liquid-fresnel-rim pointer-events-none absolute inset-0"
+              />
+            )}
             {previewSurface.bottomAuraLine && (
               <div
                 aria-hidden="true"
@@ -287,7 +308,11 @@ export function AppearanceTab() {
                   key={i}
                   style={{
                     height: `${h}px`,
-                    background: `linear-gradient(180deg, ${previewPalette.primary} 0%, ${previewPalette.secondary} 100%)`,
+                    background: isPureLiquid
+                      ? previewSurface.effectiveIsDark
+                        ? "rgba(255, 255, 255, 0.90)"
+                        : "rgba(15, 23, 42, 0.82)"
+                      : `linear-gradient(180deg, ${previewPalette.primary} 0%, ${previewPalette.secondary} 100%)`,
                   }}
                   className="w-[2.5px] rounded-full"
                 />
@@ -318,12 +343,10 @@ export function AppearanceTab() {
         <div className="mt-3.5 grid grid-cols-3 gap-2.5">
           {SURFACE_MATERIALS.map((mat) => {
             const active = surfaceStyle === mat.id;
-            const disabled = !dxgiSupported && mat.id === "liquid";
             return (
               <button
                 key={mat.id}
                 type="button"
-                disabled={disabled}
                 onClick={() => handleSelectSurface(mat.id)}
                 className={`group flex cursor-pointer flex-col rounded-xl border px-3 py-2.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
                   active
@@ -362,7 +385,21 @@ export function AppearanceTab() {
 
       {/* Color & Dynamic Music Glow Studio */}
       <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
-        <div className="p-4">
+        {isPureLiquid && (
+          <div className="flex items-center gap-2 bg-white/[0.04] px-4 py-2.5 text-[11px] text-slate-300">
+            <Droplets className="h-3.5 w-3.5 shrink-0 text-white/80" />
+            <span>
+              Pure Liquid Glass uses colorless optical glass with no album tint.
+              Switch to <strong>Pitch Black</strong> or{" "}
+              <strong>Frosted Glass</strong> to customize music glow.
+            </span>
+          </div>
+        )}
+        <div
+          className={`p-4 transition-opacity ${
+            isPureLiquid ? "pointer-events-none opacity-45" : ""
+          }`}
+        >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Palette className="h-4 w-4 text-sky-300" />

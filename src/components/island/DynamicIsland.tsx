@@ -113,7 +113,6 @@ export function DynamicIsland() {
   const setTopEdgeOffsetX = useUiStore((s) => s.setTopEdgeOffsetX);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
-  const ecoModeActive = useUiStore((s) => s.ecoModeActive);
   const liquidFrameReady = useUiStore((s) => s.liquidFrameReady);
   const systemNotice = useUiStore((s) => s.systemNotice);
   const splitActivity = useUiStore((s) => s.splitActivity);
@@ -324,15 +323,22 @@ export function DynamicIsland() {
     primary: effectivePalette.primary,
     secondary: effectivePalette.secondary,
   };
-  const compactPrimaryColor =
-    tintCompactWithMusic || accentSource === "preset"
+  const isPureLiquid = surfaceStyle === "liquid";
+  const effectiveThemeMode = themeMode;
+  const liquidMonoPrimary =
+    effectiveThemeMode === "light" ? "#0F172A" : "#FFFFFF";
+  const liquidMonoSecondary =
+    effectiveThemeMode === "light" ? "#475569" : "#E2E8F0";
+  const compactPrimaryColor = isPureLiquid
+    ? liquidMonoPrimary
+    : tintCompactWithMusic || accentSource === "preset"
       ? palette.primary
       : "#94A3B8";
-  const compactSecondaryColor =
-    tintCompactWithMusic || accentSource === "preset"
+  const compactSecondaryColor = isPureLiquid
+    ? liquidMonoSecondary
+    : tintCompactWithMusic || accentSource === "preset"
       ? palette.secondary
       : "#CBD5E1";
-  const effectiveThemeMode = themeMode;
   const appearanceConfig: AppearanceConfig = {
     surfaceStyle,
     accentSource,
@@ -965,7 +971,8 @@ export function DynamicIsland() {
     }
   };
 
-  const liquidCanvasEnabled = surfaceStyle === "liquid" && !ecoModeActive;
+  // Pure Apple Liquid Glass renders its optical stack directly in EcoGlassLayer (zero album-tinted WebGL bleed)
+  const liquidCanvasEnabled = false;
   const showLiquidSurface = liquidCanvasEnabled && liquidFrameReady;
 
   return (
@@ -1064,8 +1071,16 @@ export function DynamicIsland() {
                 visualizerEnabled={visualizerEnabled}
                 primaryColor={compactPrimaryColor}
                 secondaryColor={compactSecondaryColor}
-                ringColor={effectivePalette.primary}
-                ringGlowRgba={effectivePalette.glowRgba}
+                ringColor={
+                  isPureLiquid ? liquidMonoPrimary : effectivePalette.primary
+                }
+                ringGlowRgba={
+                  isPureLiquid
+                    ? effectiveThemeMode === "light"
+                      ? "rgba(15, 23, 42, 0.20)"
+                      : "rgba(255, 255, 255, 0.36)"
+                    : effectivePalette.glowRgba
+                }
                 clock={clock}
                 weatherBadge={weatherCompactBadge}
                 petEnabled={petEnabled}
@@ -1157,8 +1172,12 @@ export function DynamicIsland() {
                     {islandState === "EXPANDED" ? (
                       <ExpandedView
                         media={media}
-                        primaryColor={palette.primary}
-                        secondaryColor={palette.secondary}
+                        primaryColor={
+                          isPureLiquid ? liquidMonoPrimary : palette.primary
+                        }
+                        secondaryColor={
+                          isPureLiquid ? liquidMonoSecondary : palette.secondary
+                        }
                         clock={clock}
                         liveLyrics={liveLyrics}
                         syncedLyricsEnabled={syncedLyricsEnabled}
@@ -1241,8 +1260,20 @@ export function DynamicIsland() {
             isHovered={isHovered}
             isToastActive={Boolean(splitActivity || systemNotice)}
             borderRadius={dims.borderRadius}
-            primaryColor={palette.primary}
-            secondaryColor={palette.secondary}
+            primaryColor={
+              isPureLiquid
+                ? effectiveThemeMode === "light"
+                  ? "#94A3B8"
+                  : "#FFFFFF"
+                : palette.primary
+            }
+            secondaryColor={
+              isPureLiquid
+                ? effectiveThemeMode === "light"
+                  ? "#CBD5E1"
+                  : "#E2E8F0"
+                : palette.secondary
+            }
             themeMode={effectiveThemeMode}
             bandsRef={fftBandsRef}
             pointerRef={pointerRef}

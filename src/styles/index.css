@@ -52,6 +52,38 @@ html.settings-window #root {
   mask-composite: exclude;
 }
 
+/* Apple Pure Liquid Glass (`FEAT-3.7.4`): Colorless grazing Fresnel rim & hover-only specular glint */
+.apple-liquid-fresnel-rim {
+  padding: 1.25px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(255, 255, 255, 0.24) 28%,
+    rgba(255, 255, 255, 0.12) 52%,
+    rgba(255, 255, 255, 0.26) 76%,
+    rgba(255, 255, 255, 0.52) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.apple-liquid-glint {
+  opacity: var(--specular-opacity);
+  transition: opacity 240ms ease;
+  background: radial-gradient(
+    160px circle at var(--specular-x) var(--specular-y),
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.05) 36%,
+    transparent 65%
+  );
+}
+
 @keyframes eq-pulse {
   0%,
   100% {

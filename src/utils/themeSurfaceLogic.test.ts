@@ -211,3 +211,51 @@ test("computeNotchSurfaceAppearance emits luminous porcelain base, matching ligh
   assert.equal(lightFrosted.backdropFilter, "blur(20px) saturate(150%)");
   assert.ok(lightFrosted.primaryBloomGradient.includes("50%"));
 });
+
+test("computeNotchSurfaceAppearance emits pure colorless Apple Liquid Glass with zero album color tint in dark and light themes", () => {
+  const vibrantPink = resolveEffectiveAccentPalette(
+    { primary: "#FF0055", secondary: "#0088FF" },
+    true,
+    "music",
+    "crimson",
+    false,
+  );
+
+  for (const mode of ["dark", "light"] as const) {
+    const liquid = computeNotchSurfaceAppearance(
+      {
+        ...DEFAULT_APPEARANCE_CONFIG,
+        surfaceStyle: "liquid",
+        musicGlowIntensity: 100,
+        rimStyle: "music_glow",
+      },
+      mode,
+      vibrantPink,
+    );
+
+    assert.equal(liquid.isPureLiquidGlass, true);
+    assert.equal(liquid.hasMusicColorWash, false);
+    assert.equal(liquid.primaryBloomGradient, "none");
+    assert.equal(liquid.secondaryBloomGradient, "none");
+    assert.equal(liquid.glowOpacity, 0);
+    assert.equal(liquid.bottomAuraLine, null);
+    assert.ok(liquid.opticalSheenGradient.startsWith("linear-gradient("));
+    assert.ok(typeof liquid.opticalBevelShadow === "string" && liquid.opticalBevelShadow.includes("inset"));
+    assert.ok(typeof liquid.opticalTextShadow === "string");
+
+    // Zero album accent hex or RGB values anywhere in surface tokens
+    const serialized = JSON.stringify(liquid).toLowerCase();
+    assert.ok(!serialized.includes("ff0055"));
+    assert.ok(!serialized.includes("0088ff"));
+    assert.ok(!serialized.includes("255, 0, 85"));
+    assert.ok(!serialized.includes("0, 136, 255"));
+
+    // True translucent alpha (< 0.50), never opaque #050507 or #F6F8FC
+    assert.ok(liquid.bodyBackground !== "#050507");
+    assert.ok(liquid.bodyBackground !== "#F6F8FC");
+    const alphaMatch = /rgba\(\s*\d+,\s*\d+,\s*\d+,\s*([0-9.]+)\s*\)/.exec(
+      liquid.bodyBackground,
+    );
+    assert.ok(alphaMatch && Number(alphaMatch[1]) < 0.5);
+  }
+});

@@ -16,7 +16,12 @@ import {
 } from "lucide-react";
 import type { LiveLyricsState } from "../../hooks/useLiveLyrics";
 import type { SystemMediaState } from "../../ipc";
-import { useWeatherStore, type IslandPanelTab, type ThemeMode } from "../../store";
+import {
+  useUiStore,
+  useWeatherStore,
+  type IslandPanelTab,
+  type ThemeMode,
+} from "../../store";
 import { wmoCodeToVisual } from "../../utils/weatherLogic";
 import { FftVisualizer } from "../player/FftVisualizer";
 import { SmoothProgressBar } from "./SmoothProgressBar";
@@ -82,6 +87,7 @@ export function ExpandedView({
 
   const [hoveredControl, setHoveredControl] = useState<string | null>(null);
   const isLight = themeMode === "light";
+  const isPureLiquid = useUiStore((s) => s.surfaceStyle === "liquid");
 
   const weatherReport = useWeatherStore((s) => s.report);
   const weatherCity = useWeatherStore((s) => s.location.name);
@@ -234,9 +240,13 @@ export function ExpandedView({
           disabled={!hasTrack}
           aria-label={isPlaying ? "Pause" : "Play"}
           className={`island-play-btn mx-0.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-90 disabled:cursor-default disabled:opacity-35 disabled:hover:scale-100 ${
-            isLight
-              ? "bg-slate-900 text-white shadow-[0_4px_14px_rgba(15,23,42,0.22)]"
-              : "bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)]"
+            isPureLiquid
+              ? isLight
+                ? "border border-white/80 bg-white/60 text-slate-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_12px_rgba(15,23,42,0.14)]"
+                : "border border-white/40 bg-white/22 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_4px_14px_rgba(0,0,0,0.28)]"
+              : isLight
+                ? "bg-slate-900 text-white shadow-[0_4px_14px_rgba(15,23,42,0.22)]"
+                : "bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)]"
           }`}
         >
           {isPlaying ? (
@@ -414,9 +424,13 @@ export function ExpandedView({
               onClick={() => onSelectTab("WEATHER")}
               aria-label={`Open Weather: ${Math.round(weatherReport.temp_c)}° ${weatherVisual.label} in ${weatherCity}`}
               className={`inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
-                isLight
-                  ? "border-slate-900/[0.09] bg-slate-900/[0.045] text-slate-800 hover:bg-slate-900/[0.08]"
-                  : "border-white/[0.08] bg-white/[0.05] text-white/82 hover:bg-white/[0.10]"
+                isPureLiquid
+                  ? isLight
+                    ? "border-white/60 bg-white/35 text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] hover:bg-white/50"
+                    : "border-white/22 bg-white/[0.11] text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.34)] hover:bg-white/[0.18]"
+                  : isLight
+                    ? "border-slate-900/[0.09] bg-slate-900/[0.045] text-slate-800 hover:bg-slate-900/[0.08]"
+                    : "border-white/[0.08] bg-white/[0.05] text-white/82 hover:bg-white/[0.10]"
               }`}
             >
               <span aria-hidden="true" className="text-[12px] leading-none">
@@ -538,7 +552,7 @@ export function ExpandedView({
                 <p
                   key={liveLyrics.activeLine}
                   style={
-                    isLight
+                    isLight || isPureLiquid
                       ? undefined
                       : { textShadow: `0 0 18px ${primaryColor}70` }
                   }

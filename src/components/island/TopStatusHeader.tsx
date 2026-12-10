@@ -58,6 +58,7 @@ export function TopStatusHeader({
   const activeHud = useHudStore((s) => s.activeHud);
   const unreadCount = useHudStore((s) => s.unreadCount);
   const showHeaderBatteryPill = useUiStore((s) => s.showHeaderBatteryPill);
+  const isPureLiquid = useUiStore((s) => s.surfaceStyle === "liquid");
   const [battery, setBattery] = useState<BatteryTelemetry | null>(null);
 
   useEffect(() => {
@@ -105,9 +106,13 @@ export function TopStatusHeader({
           ? "rgba(15, 23, 42, 0.38)"
           : "rgba(255, 255, 255, 0.42)";
 
-  const chromePillClass = isLight
-    ? "border border-slate-900/[0.09] bg-slate-900/[0.05]"
-    : "border border-white/[0.07] bg-white/[0.05]";
+  const chromePillClass = isPureLiquid
+    ? isLight
+      ? "border border-white/60 bg-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]"
+      : "border border-white/22 bg-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.34)]"
+    : isLight
+      ? "border border-slate-900/[0.09] bg-slate-900/[0.05]"
+      : "border border-white/[0.07] bg-white/[0.05]";
   const actionBtnClass = isLight
     ? "text-slate-700 hover:bg-slate-900/[0.08] hover:text-slate-950"
     : "text-white/70 hover:bg-white/15 hover:text-white";

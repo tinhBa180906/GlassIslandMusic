@@ -83,6 +83,7 @@ export function BottomDockBar({
   const hiddenDockTabs = useUiStore((s) => s.hiddenDockTabs);
   const surfaceStyle = useUiStore((s) => s.surfaceStyle);
   const isPitchBlack = surfaceStyle === "pitch_black";
+  const isPureLiquid = surfaceStyle === "liquid";
 
   const [revealed, setRevealed] = useState(false);
   const [hoveredTabId, setHoveredTabId] = useState<DockTabId | null>(null);
@@ -139,7 +140,7 @@ export function BottomDockBar({
       }}
       className={`relative z-20 flex w-full shrink-0 flex-col items-center justify-center ${
         isOpen
-          ? isLight || isPitchBlack
+          ? isLight || isPitchBlack || isPureLiquid
             ? "overflow-visible bg-transparent px-2.5"
             : "overflow-visible border-t border-white/[0.07] bg-white/[0.025] px-2.5"
           : "overflow-hidden bg-transparent pt-0.5 pb-1.5"
@@ -152,14 +153,17 @@ export function BottomDockBar({
           style={{
             backgroundColor: isLight
               ? "rgba(15, 23, 42, 0.30)"
-              : isPitchBlack
-                ? "rgba(255, 255, 255, 0.45)"
-                : "rgba(255, 255, 255, 0.36)",
-            boxShadow: isLight
-              ? undefined
-              : isPitchBlack
-                ? `0 0 8px ${primaryColor}88`
-                : `0 0 8px ${primaryColor}40`,
+              : isPureLiquid
+                ? "rgba(255, 255, 255, 0.58)"
+                : isPitchBlack
+                  ? "rgba(255, 255, 255, 0.45)"
+                  : "rgba(255, 255, 255, 0.36)",
+            boxShadow:
+              isLight || isPureLiquid
+                ? undefined
+                : isPitchBlack
+                  ? `0 0 8px ${primaryColor}88`
+                  : `0 0 8px ${primaryColor}40`,
             opacity: isOpen ? 0 : 1,
             transition: "opacity 150ms ease",
           }}
@@ -183,11 +187,15 @@ export function BottomDockBar({
       >
         <div
           className={`flex items-center justify-center gap-1 ${
-            isLight
-              ? "rounded-full border border-slate-900/[0.10] bg-slate-900/[0.06] px-1.5 py-0.5"
-              : isPitchBlack
-                ? "rounded-full border border-white/[0.10] bg-black/25 px-1.5 py-0.5"
-                : ""
+            isPureLiquid
+              ? isLight
+                ? "rounded-full border border-white/65 bg-white/38 px-1.5 py-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.82),0_4px_12px_rgba(15,23,42,0.10)]"
+                : "rounded-full border border-white/26 bg-white/[0.12] px-1.5 py-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.40),0_4px_14px_rgba(0,0,0,0.24)]"
+              : isLight
+                ? "rounded-full border border-slate-900/[0.10] bg-slate-900/[0.06] px-1.5 py-0.5"
+                : isPitchBlack
+                  ? "rounded-full border border-white/[0.10] bg-black/25 px-1.5 py-0.5"
+                  : ""
           }`}
         >
         {visibleTabs.map((tab) => {
@@ -214,9 +222,13 @@ export function BottomDockBar({
               }}
               className={`relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-90 ${
                 active
-                  ? isLight
-                    ? "border border-slate-900/10 bg-white/90 text-slate-950 shadow-sm"
-                    : "bg-white/[0.18] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                  ? isPureLiquid
+                    ? isLight
+                      ? "border border-white/80 bg-white/80 text-slate-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_8px_rgba(15,23,42,0.12)]"
+                      : "border border-white/38 bg-white/26 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]"
+                    : isLight
+                      ? "border border-slate-900/10 bg-white/90 text-slate-950 shadow-sm"
+                      : "bg-white/[0.18] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
                   : isLight
                     ? "text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-950"
                     : "text-white/65 hover:bg-white/[0.10] hover:text-white/95"
@@ -241,8 +253,14 @@ export function BottomDockBar({
                 <span
                   aria-hidden="true"
                   style={{
-                    backgroundColor: primaryColor,
-                    boxShadow: `0 0 6px ${primaryColor}`,
+                    backgroundColor: isPureLiquid
+                      ? isLight
+                        ? "#0F172A"
+                        : "#FFFFFF"
+                      : primaryColor,
+                    boxShadow: isPureLiquid
+                      ? undefined
+                      : `0 0 6px ${primaryColor}`,
                   }}
                   className="absolute bottom-[2px] h-[3px] w-[3px] rounded-full"
                 />
