@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DEFAULT_NOTCH_STYLE,
+  TOP_EDGE_DRAG_THRESHOLD_PX,
   UNIFIED_PANEL_HEIGHT_COLLAPSED_PX,
   UNIFIED_PANEL_HEIGHT_DOCK_OPEN_PX,
   UNIFIED_PANEL_WIDTH_PX,
@@ -10,6 +11,8 @@ import {
   computeGlassSurfaceTokens,
   computeNotchHoverIntentMs,
   getUnifiedPanelDimensions,
+  hasExceededHorizontalDragThreshold,
+  isInteractiveDragExclusionTag,
   shouldActivateGhostDodge,
   shouldAutoTuckNotch,
   shouldCollapseOnWindowBlur,
@@ -193,4 +196,23 @@ test("shouldCollapseOnWindowBlur blocks collapse during tab switch or when curso
   // Genuine click on external window outside notch after grace window -> true
   assert.equal(shouldCollapseOnWindowBlur(2000, 1450, false, false), true);
   assert.equal(shouldCollapseOnWindowBlur(1450, 1450, false, false), true);
+});
+
+test("top-edge horizontal drag threshold and interactive exclusion guards work cleanly", () => {
+  assert.equal(TOP_EDGE_DRAG_THRESHOLD_PX, 5);
+  assert.equal(hasExceededHorizontalDragThreshold(500, 504), false);
+  assert.equal(hasExceededHorizontalDragThreshold(500, 496), false);
+  assert.equal(hasExceededHorizontalDragThreshold(500, 505), true);
+  assert.equal(hasExceededHorizontalDragThreshold(500, 495), true);
+  assert.equal(hasExceededHorizontalDragThreshold(Number.NaN, 510), false);
+
+  assert.equal(isInteractiveDragExclusionTag("button", null, false), true);
+  assert.equal(isInteractiveDragExclusionTag("INPUT", null, false), true);
+  assert.equal(isInteractiveDragExclusionTag("textarea", null, false), true);
+  assert.equal(isInteractiveDragExclusionTag("select", null, false), true);
+  assert.equal(isInteractiveDragExclusionTag("a", null, false), true);
+  assert.equal(isInteractiveDragExclusionTag("div", "slider", false), true);
+  assert.equal(isInteractiveDragExclusionTag("div", null, true), true);
+  assert.equal(isInteractiveDragExclusionTag("header", null, false), false);
+  assert.equal(isInteractiveDragExclusionTag("div", null, false), false);
 });
