@@ -1,8 +1,9 @@
-//! Native Windows 10/11 Mic & Camera Privacy Monitor + 1-Click Global Mic Mute (`FEAT-3.8.0`).
-//! - Detects active camera & microphone sessions from Windows ConsentStore registry keys
-//!   (both packaged UWP apps and `NonPackaged\*` Win32 desktop apps).
-//! - Controls default capture endpoint mute state (`eCapture` / `eConsole` + `eCommunications`)
-//!   via Core Audio `IAudioEndpointVolume` with zero third-party crates.
+//! Native Windows 10/11 Mic & Camera Privacy Monitor + 1-Click Global Mic Mute (`FEAT-3.8.0` / `HOTFIX-3.8.1`).
+//! - Scans BOTH `HKCU` and `HKLM` Windows ConsentStore registry keys (`microphone` & `webcam`,
+//!   including packaged UWP apps and `NonPackaged\*` Win32 desktop apps).
+//! - Augments microphone detection with a live WASAPI `IAudioSessionManager2` (`eCapture` on
+//!   `eConsole` & `eCommunications`) active capture session scan for zero false negatives.
+//! - Controls default capture endpoint mute state (`eCapture`) via Core Audio `IAudioEndpointVolume`.
 
 use std::ffi::c_void;
 use std::sync::{OnceLock, RwLock};
@@ -45,9 +46,10 @@ fn latest_privacy_lock() -> &'static RwLock<PrivacyStateSnapshot> {
 }
 
 /// Pure helper: Windows ConsentStore marks a capability session active when
-/// `LastUsedTimeStart > 0` and `LastUsedTimeStop == 0`.
+/// `LastUsedTimeStart > 0` and either `LastUsedTimeStop == 0` OR `LastUsedTimeStop < LastUsedTimeStart`
+/// (covering Windows 11 builds where `LastUsedTimeStart` updates before `LastUsedTimeStop` resets to `0`).
 pub fn is_capability_session_active(last_used_start: u64, last_used_stop: u64) -> bool {
-    last_used_start > 0 && last_used_stop == 0
+    last_used_start > 0 && (last_used_stop == 0 || last_used_stop < last_used_start)
 }
 
 /// Cleans Windows ConsentStore subkey names (both `#`-delimited Win32 executable paths and
@@ -111,12 +113,31 @@ pub fn format_consent_store_app_name(raw_key_name: &str) -> String {
     }
 }
 
+fn push_unique_app_case_insensitive(out_apps: &mut Vec<String>, name: String) {
+    let clean = name.trim();
+    if clean.is_empty() {
+        return;
+    }
+    if !out_apps
+        .iter()
+        .any(|existing| existing.eq_ignore_ascii_case(clean))
+    {
+        out_apps.push(clean.to_owned());
+    }
+}
+
 #[cfg(target_os = "windows")]
-const HKEY_CURRENT_USER: isize = -2147483647; // 0x80000001u32 as isize
+const HKEY_CURRENT_USER: isize = 0x8000_0001_u32 as i32 as isize;
+#[cfg(target_os = "windows")]
+const HKEY_LOCAL_MACHINE: isize = 0x8000_0002_u32 as i32 as isize;
 #[cfg(target_os = "windows")]
 const KEY_READ: u32 = 0x20019;
 #[cfg(target_os = "windows")]
+const KEY_WOW64_64KEY: u32 = 0x0100;
+#[cfg(target_os = "windows")]
 const REG_QWORD: u32 = 11;
+#[cfg(target_os = "windows")]
+const ERROR_NO_MORE_ITEMS: i32 = 259;
 
 #[cfg(target_os = "windows")]
 type RegOpenKeyExWFn = unsafe extern "system" fn(isize, *const u16, u32, u32, *mut isize) -> i32;
@@ -173,7 +194,7 @@ unsafe fn read_reg_qword(reg: &AdvapiReg, hkey: isize, value_name: &str) -> u64 
         .collect();
     let mut reg_type: u32 = 0;
     let mut buf = [0u8; 8];
-    let mut size: u32 = 8;
+    let mut size: u32 = std::mem::size_of::<u64>() as u32;
     let status = (reg.query_val)(
         hkey,
         wide_name.as_ptr(),
@@ -185,6 +206,7 @@ unsafe fn read_reg_qword(reg: &AdvapiReg, hkey: isize, value_name: &str) -> u64 
     if status == 0 && reg_type == REG_QWORD && size == 8 {
         u64::from_le_bytes(buf)
     } else {
+        // Missing `LastUsedTimeStop` (ERROR_FILE_NOT_FOUND) returns 0 cleanly -> active!
         0
     }
 }
@@ -210,31 +232,41 @@ unsafe fn scan_consent_key_children(
             std::ptr::null_mut(),
             std::ptr::null_mut(),
         );
-        if status != 0 {
+        if status == ERROR_NO_MORE_ITEMS {
             break;
         }
         index = index.saturating_add(1);
-        let subkey_name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
-        let mut sub_wide: Vec<u16> = name_buf[..name_len as usize].to_vec();
+        if status != 0 || name_len == 0 {
+            continue;
+        }
+        let slice_len = (name_len as usize).min(name_buf.len());
+        let subkey_name = String::from_utf16_lossy(&name_buf[..slice_len]);
+        let mut sub_wide: Vec<u16> = name_buf[..slice_len].to_vec();
         sub_wide.push(0);
 
         let mut child_hkey: isize = 0;
-        if (reg.open_key)(parent_hkey, sub_wide.as_ptr(), 0, KEY_READ, &mut child_hkey) != 0
+        if (reg.open_key)(
+            parent_hkey,
+            sub_wide.as_ptr(),
+            0,
+            KEY_READ | KEY_WOW64_64KEY,
+            &mut child_hkey,
+        ) != 0
             || child_hkey == 0
         {
             continue;
         }
 
-        if recurse_non_packaged && subkey_name.eq_ignore_ascii_case("NonPackaged") {
-            scan_consent_key_children(reg, child_hkey, false, out_apps);
+        if subkey_name.eq_ignore_ascii_case("NonPackaged") {
+            if recurse_non_packaged {
+                scan_consent_key_children(reg, child_hkey, false, out_apps);
+            }
         } else {
             let start = read_reg_qword(reg, child_hkey, "LastUsedTimeStart");
             let stop = read_reg_qword(reg, child_hkey, "LastUsedTimeStop");
             if is_capability_session_active(start, stop) {
                 let friendly = format_consent_store_app_name(&subkey_name);
-                if !out_apps.iter().any(|existing| existing == &friendly) {
-                    out_apps.push(friendly);
-                }
+                push_unique_app_case_insensitive(out_apps, friendly);
             }
         }
         let _ = (reg.close_key)(child_hkey);
@@ -249,24 +281,26 @@ fn query_active_consent_apps(capability: &str) -> Vec<String> {
     let wide_subkey: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
     let mut apps = Vec::new();
 
-    // SAFETY: Dynamically resolves documented `advapi32.dll` registry functions; all opened
-    // `HKEY` handles are strictly closed before returning and all string buffers are null-terminated.
+    // SAFETY: Dynamically resolves documented `advapi32.dll` registry functions; scans both
+    // `HKCU` and `HKLM` with `KEY_READ | KEY_WOW64_64KEY` and closes every opened `HKEY`.
     unsafe {
         let Some(reg) = load_advapi_reg() else {
             return apps;
         };
-        let mut root_hkey: isize = 0;
-        if (reg.open_key)(
-            HKEY_CURRENT_USER,
-            wide_subkey.as_ptr(),
-            0,
-            KEY_READ,
-            &mut root_hkey,
-        ) == 0
-            && root_hkey != 0
-        {
-            scan_consent_key_children(&reg, root_hkey, true, &mut apps);
-            let _ = (reg.close_key)(root_hkey);
+        for root in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+            let mut root_hkey: isize = 0;
+            if (reg.open_key)(
+                root,
+                wide_subkey.as_ptr(),
+                0,
+                KEY_READ | KEY_WOW64_64KEY,
+                &mut root_hkey,
+            ) == 0
+                && root_hkey != 0
+            {
+                scan_consent_key_children(&reg, root_hkey, true, &mut apps);
+                let _ = (reg.close_key)(root_hkey);
+            }
         }
     }
     apps.sort();
@@ -284,9 +318,13 @@ const CLSID_MM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xbcde0395_e52f_467c_8e
 const IID_IMM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xa95664d2_9614_4f35_a746_de8db63617e6);
 #[cfg(target_os = "windows")]
 const IID_IAUDIO_ENDPOINT_VOLUME: GUID = GUID::from_u128(0x5cdf2c82_841e_4546_9722_0cf74078229a);
+#[cfg(target_os = "windows")]
+const IID_IAUDIO_SESSION_MANAGER2: GUID = GUID::from_u128(0x77aa99a0_1bd6_484f_8bc7_2c654c9a9b6f);
+#[cfg(target_os = "windows")]
+const IID_IAUDIO_SESSION_CONTROL2: GUID = GUID::from_u128(0xbfb7ff88_7239_4fc9_8fa2_07c950be9c6d);
 
 #[cfg(target_os = "windows")]
-unsafe fn with_capture_endpoint_volume<T, F>(role: u32, f: F) -> Option<T>
+unsafe fn with_capture_endpoint_interface<T, F>(role: u32, iid: &GUID, f: F) -> Option<T>
 where
     F: FnOnce(*mut c_void, *const *const c_void) -> Option<T>,
 {
@@ -349,24 +387,150 @@ where
     let release_dev: ReleaseFn = std::mem::transmute(*dev_vtbl.add(2));
     let activate: ActivateFn = std::mem::transmute(*dev_vtbl.add(3));
 
-    let mut endpoint: *mut c_void = std::ptr::null_mut();
-    let hr_act = activate(
-        device,
-        &IID_IAUDIO_ENDPOINT_VOLUME,
-        CLSCTX_ALL,
-        std::ptr::null_mut(),
-        &mut endpoint,
-    );
+    let mut iface: *mut c_void = std::ptr::null_mut();
+    let hr_act = activate(device, iid, CLSCTX_ALL, std::ptr::null_mut(), &mut iface);
     let _ = release_dev(device);
-    if hr_act < 0 || endpoint.is_null() {
+    if hr_act < 0 || iface.is_null() {
         return None;
     }
 
-    let ep_vtbl = *(endpoint as *const *const *const c_void);
-    let release_ep: ReleaseFn = std::mem::transmute(*ep_vtbl.add(2));
-    let res = f(endpoint, ep_vtbl);
-    let _ = release_ep(endpoint);
+    let iface_vtbl = *(iface as *const *const *const c_void);
+    let release_iface: ReleaseFn = std::mem::transmute(*iface_vtbl.add(2));
+    let res = f(iface, iface_vtbl);
+    let _ = release_iface(iface);
     res
+}
+
+#[cfg(target_os = "windows")]
+unsafe fn query_process_exe_name(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    type OpenProcessFn = unsafe extern "system" fn(u32, i32, u32) -> *mut c_void;
+    type QueryFullProcessImageNameWFn =
+        unsafe extern "system" fn(*mut c_void, u32, *mut u16, *mut u32) -> i32;
+    type CloseHandleFn = unsafe extern "system" fn(*mut c_void) -> i32;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+
+    let kernel32 = GetModuleHandleW(w!("kernel32.dll")).ok()?;
+    let open_process: OpenProcessFn =
+        std::mem::transmute(GetProcAddress(kernel32, s!("OpenProcess"))?);
+    let query_name: QueryFullProcessImageNameWFn =
+        std::mem::transmute(GetProcAddress(kernel32, s!("QueryFullProcessImageNameW"))?);
+    let close_handle: CloseHandleFn =
+        std::mem::transmute(GetProcAddress(kernel32, s!("CloseHandle"))?);
+
+    let handle = open_process(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+    if handle.is_null() {
+        return None;
+    }
+    let mut buf = [0u16; 512];
+    let mut len = buf.len() as u32;
+    let ok = query_name(handle, 0, buf.as_mut_ptr(), &mut len) != 0;
+    let _ = close_handle(handle);
+    if !ok || len == 0 {
+        return None;
+    }
+    let slice_len = (len as usize).min(buf.len());
+    let path = String::from_utf16_lossy(&buf[..slice_len]);
+    Some(format_consent_store_app_name(&path))
+}
+
+/// Secondary WASAPI `IAudioSessionManager2` capture session scan (`eCapture` on `eConsole` &
+/// `eCommunications`) so active VoIP/recording apps (Discord, OBS, Chrome) are always detected
+/// even when Windows ConsentStore registry updates lag.
+#[cfg(target_os = "windows")]
+fn query_wasapi_active_capture_apps() -> Vec<String> {
+    type QueryInterfaceFn =
+        unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> i32;
+    type ReleaseFn = unsafe extern "system" fn(*mut c_void) -> u32;
+    type GetSessionEnumeratorFn = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32;
+    type GetCountFn = unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
+    type GetSessionFn = unsafe extern "system" fn(*mut c_void, i32, *mut *mut c_void) -> i32;
+    type GetStateFn = unsafe extern "system" fn(*mut c_void, *mut u32) -> i32;
+    type GetProcessIdFn = unsafe extern "system" fn(*mut c_void, *mut u32) -> i32;
+    type IsSystemSoundsFn = unsafe extern "system" fn(*mut c_void) -> i32;
+
+    const AUDIO_SESSION_STATE_ACTIVE: u32 = 1;
+    let mut apps = Vec::new();
+
+    // SAFETY: Uses documented COM vtable slots from `audiopolicy.h` on `IAudioSessionManager2`
+    // (slot 5), `IAudioSessionEnumerator` (slots 3, 4), `IAudioSessionControl` (slot 3), and
+    // `IAudioSessionControl2` (slots 14, 15). Every acquired COM pointer is released before return.
+    unsafe {
+        for role in [0u32, 2u32] {
+            let _ =
+                with_capture_endpoint_interface(role, &IID_IAUDIO_SESSION_MANAGER2, |mgr, vtbl| {
+                    let get_enum: GetSessionEnumeratorFn = std::mem::transmute(*vtbl.add(5));
+                    let mut sess_enum: *mut c_void = std::ptr::null_mut();
+                    if get_enum(mgr, &mut sess_enum) < 0 || sess_enum.is_null() {
+                        return None;
+                    }
+                    let enum_vtbl = *(sess_enum as *const *const *const c_void);
+                    let release_enum: ReleaseFn = std::mem::transmute(*enum_vtbl.add(2));
+                    let get_count: GetCountFn = std::mem::transmute(*enum_vtbl.add(3));
+                    let get_session: GetSessionFn = std::mem::transmute(*enum_vtbl.add(4));
+
+                    let mut count: i32 = 0;
+                    if get_count(sess_enum, &mut count) >= 0 && count > 0 {
+                        for i in 0..count.min(64) {
+                            let mut ctrl: *mut c_void = std::ptr::null_mut();
+                            if get_session(sess_enum, i, &mut ctrl) < 0 || ctrl.is_null() {
+                                continue;
+                            }
+                            let ctrl_vtbl = *(ctrl as *const *const *const c_void);
+                            let qi: QueryInterfaceFn = std::mem::transmute(*ctrl_vtbl.add(0));
+                            let release_ctrl: ReleaseFn = std::mem::transmute(*ctrl_vtbl.add(2));
+                            let get_state: GetStateFn = std::mem::transmute(*ctrl_vtbl.add(3));
+
+                            let mut state: u32 = 0;
+                            if get_state(ctrl, &mut state) >= 0
+                                && state == AUDIO_SESSION_STATE_ACTIVE
+                            {
+                                let mut ctrl2: *mut c_void = std::ptr::null_mut();
+                                let mut app_name: Option<String> = None;
+                                let mut is_system = false;
+                                if qi(ctrl, &IID_IAUDIO_SESSION_CONTROL2, &mut ctrl2) >= 0
+                                    && !ctrl2.is_null()
+                                {
+                                    let ctrl2_vtbl = *(ctrl2 as *const *const *const c_void);
+                                    let release_ctrl2: ReleaseFn =
+                                        std::mem::transmute(*ctrl2_vtbl.add(2));
+                                    let get_pid: GetProcessIdFn =
+                                        std::mem::transmute(*ctrl2_vtbl.add(14));
+                                    let is_sys: IsSystemSoundsFn =
+                                        std::mem::transmute(*ctrl2_vtbl.add(15));
+                                    if is_sys(ctrl2) == 0 {
+                                        is_system = true;
+                                    } else {
+                                        let mut pid: u32 = 0;
+                                        if get_pid(ctrl2, &mut pid) >= 0 && pid > 0 {
+                                            app_name = query_process_exe_name(pid);
+                                        }
+                                    }
+                                    let _ = release_ctrl2(ctrl2);
+                                }
+                                if !is_system {
+                                    push_unique_app_case_insensitive(
+                                        &mut apps,
+                                        app_name.unwrap_or_else(|| "Active Microphone".to_owned()),
+                                    );
+                                }
+                            }
+                            let _ = release_ctrl(ctrl);
+                        }
+                    }
+                    let _ = release_enum(sess_enum);
+                    Some(())
+                });
+        }
+    }
+    apps
+}
+
+#[cfg(not(target_os = "windows"))]
+fn query_wasapi_active_capture_apps() -> Vec<String> {
+    Vec::new()
 }
 
 #[cfg(target_os = "windows")]
@@ -376,15 +540,17 @@ pub fn query_system_mic_mute() -> (bool, bool) {
     // SAFETY: `IAudioEndpointVolume` vtable slot 15 is `GetMute(BOOL*)` per `endpointvolume.h`.
     unsafe {
         for role in [0u32, 2u32] {
-            if let Some(muted) = with_capture_endpoint_volume(role, |ep, vtbl| {
-                let get_mute: GetMuteFn = std::mem::transmute(*vtbl.add(15));
-                let mut mute_val: i32 = 0;
-                if get_mute(ep, &mut mute_val) >= 0 {
-                    Some(mute_val != 0)
-                } else {
-                    None
-                }
-            }) {
+            if let Some(muted) =
+                with_capture_endpoint_interface(role, &IID_IAUDIO_ENDPOINT_VOLUME, |ep, vtbl| {
+                    let get_mute: GetMuteFn = std::mem::transmute(*vtbl.add(15));
+                    let mut mute_val: i32 = 0;
+                    if get_mute(ep, &mut mute_val) >= 0 {
+                        Some(mute_val != 0)
+                    } else {
+                        None
+                    }
+                })
+            {
                 return (true, muted);
             }
         }
@@ -406,7 +572,7 @@ fn apply_system_mic_mute(muted: bool) -> bool {
     // SAFETY: `IAudioEndpointVolume` vtable slot 14 is `SetMute(BOOL, LPCGUID)` per `endpointvolume.h`.
     unsafe {
         for role in [0u32, 2u32] {
-            if with_capture_endpoint_volume(role, |ep, vtbl| {
+            if with_capture_endpoint_interface(role, &IID_IAUDIO_ENDPOINT_VOLUME, |ep, vtbl| {
                 let set_mute: SetMuteFn = std::mem::transmute(*vtbl.add(14));
                 if set_mute(ep, flag, std::ptr::null()) >= 0 {
                     Some(())
@@ -429,7 +595,16 @@ fn apply_system_mic_mute(_muted: bool) -> bool {
 }
 
 pub fn sample_privacy_state() -> PrivacyStateSnapshot {
-    let mic_apps = query_active_consent_apps("microphone");
+    let mut mic_apps = query_active_consent_apps("microphone");
+    let wasapi_mic_apps = query_wasapi_active_capture_apps();
+    for app in wasapi_mic_apps {
+        if app == "Active Microphone" && !mic_apps.is_empty() {
+            continue;
+        }
+        push_unique_app_case_insensitive(&mut mic_apps, app);
+    }
+    mic_apps.sort();
+
     let camera_apps = query_active_consent_apps("webcam");
     let (mic_supported, mic_muted) = query_system_mic_mute();
     PrivacyStateSnapshot {
@@ -491,7 +666,7 @@ pub fn spawn_privacy_monitor(app: AppHandle, shutdown: CancellationToken) {
             let mut last = initial;
 
             while !shutdown.is_cancelled() {
-                std::thread::sleep(Duration::from_millis(900));
+                std::thread::sleep(Duration::from_millis(850));
                 if shutdown.is_cancelled() {
                     break;
                 }
@@ -515,7 +690,16 @@ mod tests {
     fn capability_session_active_logic_matches_windows_consent_store_contract() {
         // Active session: LastUsedTimeStart > 0 and LastUsedTimeStop == 0
         assert!(is_capability_session_active(133_500_000_000_000_000, 0));
+        // Active session where LastUsedTimeStart updated before LastUsedTimeStop reset to 0
+        assert!(is_capability_session_active(
+            133_500_000_002_000_000,
+            133_500_000_001_000_000
+        ));
         // Stopped session: LastUsedTimeStop >= LastUsedTimeStart
+        assert!(!is_capability_session_active(
+            133_500_000_000_000_000,
+            133_500_000_000_000_000
+        ));
         assert!(!is_capability_session_active(
             133_500_000_000_000_000,
             133_500_000_001_000_000
@@ -531,7 +715,12 @@ mod tests {
             format_consent_store_app_name("C:#Program Files#Google#Chrome#Application#chrome.exe"),
             "Chrome"
         );
-        assert_eq!(format_consent_store_app_name("Discord.exe"), "Discord");
+        assert_eq!(
+            format_consent_store_app_name(
+                "C:#Users#Tinh#AppData#Local#Discord#app-1.0.9163#Discord.exe"
+            ),
+            "Discord"
+        );
         assert_eq!(
             format_consent_store_app_name("Microsoft.WindowsCamera_8wekyb3d8bbwe"),
             "Windows Camera"

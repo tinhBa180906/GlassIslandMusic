@@ -28,15 +28,18 @@ import {
   liveActivitiesGetState,
   liveActivitiesSetEnabled,
   liveActivitiesUpsert,
-  privacyGetState,
-  privacyToggleMicMute,
   setGlassMode,
   setIslandTopEdgeOffset,
   windowSetDockedMode,
   type LiveActivitiesStateSnapshot,
-  type PrivacyStateSnapshot,
 } from "../../ipc";
-import { useSettingsStore, useUiStore, type NotchStyle } from "../../store";
+import {
+  initPrivacyStoreListener,
+  usePrivacyStore,
+  useSettingsStore,
+  useUiStore,
+  type NotchStyle,
+} from "../../store";
 import {
   MAX_IDLE_NOTE_CHARS,
   resolveActiveIdleWidgets,
@@ -148,18 +151,19 @@ export function AppearanceTab() {
   const [apiSnap, setApiSnap] = useState<LiveActivitiesStateSnapshot | null>(
     null,
   );
-  const [privacySnap, setPrivacySnap] = useState<PrivacyStateSnapshot | null>(
-    null,
-  );
+  const privacyCameraActive = usePrivacyStore((s) => s.cameraActive);
+  const privacyMicActive = usePrivacyStore((s) => s.micActive);
+  const privacyMicMuted = usePrivacyStore((s) => s.micMuted);
+  const privacyCameraApps = usePrivacyStore((s) => s.cameraApps);
+  const privacyMicApps = usePrivacyStore((s) => s.micApps);
+  const togglePrivacyMicMute = usePrivacyStore((s) => s.toggleMicMute);
   const [copiedKey, setCopiedKey] = useState<"endpoint" | "cli" | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
 
   useEffect(() => {
+    initPrivacyStoreListener();
     void liveActivitiesGetState()
       .then((snap) => setApiSnap(snap))
-      .catch(() => {});
-    void privacyGetState()
-      .then((snap) => setPrivacySnap(snap))
       .catch(() => {});
   }, []);
 
@@ -1262,19 +1266,18 @@ export function AppearanceTab() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            {privacySnap &&
-            (privacySnap.cameraActive || privacySnap.micActive) ? (
+            {privacyCameraActive || privacyMicActive ? (
               <>
-                {privacySnap.cameraActive && (
+                {privacyCameraActive && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/12 px-2.5 py-0.5 text-emerald-200">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#30D158]" />
-                    Camera: {privacySnap.cameraApps.join(", ") || "Active"}
+                    Camera: {privacyCameraApps.join(", ") || "Active"}
                   </span>
                 )}
-                {privacySnap.micActive && (
+                {privacyMicActive && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/12 px-2.5 py-0.5 text-amber-200">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#FF9F0A]" />
-                    Mic: {privacySnap.micApps.join(", ") || "Active"}
+                    Mic: {privacyMicApps.join(", ") || "Active"}
                   </span>
                 )}
               </>
@@ -1286,24 +1289,20 @@ export function AppearanceTab() {
           </div>
           <button
             type="button"
-            onClick={() => {
-              void privacyToggleMicMute()
-                .then((snap) => setPrivacySnap(snap))
-                .catch(() => {});
-            }}
+            onClick={() => void togglePrivacyMicMute()}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors active:scale-95 ${
-              privacySnap?.micMuted
+              privacyMicMuted
                 ? "border-rose-400/40 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30"
                 : "border-white/12 bg-white/[0.06] text-slate-200 hover:bg-white/[0.12] hover:text-white"
             }`}
           >
-            {privacySnap?.micMuted ? (
+            {privacyMicMuted ? (
               <MicOff className="h-3 w-3" />
             ) : (
               <Mic className="h-3 w-3" />
             )}
             <span>
-              {privacySnap?.micMuted ? "Mic Muted (Unmute)" : "Test Mute Toggle"}
+              {privacyMicMuted ? "Mic Muted (Unmute)" : "Test Mute Toggle"}
             </span>
           </button>
         </div>

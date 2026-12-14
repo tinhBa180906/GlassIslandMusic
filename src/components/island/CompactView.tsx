@@ -247,7 +247,7 @@ export function CompactView({
     return (
       <div
         onClick={onExpand}
-        className={`flex h-full w-full cursor-pointer items-center justify-center ${
+        className={`flex h-full w-full cursor-pointer items-center justify-center gap-1.5 ${
           isLight ? "bg-slate-900/[0.06]" : ""
         }`}
       >
@@ -269,6 +269,12 @@ export function CompactView({
             isPlaying ? "animate-pulse" : ""
           }`}
         />
+        {isTucked && hasPrivacyDot && (
+          <PrivacyDotsBadge
+            privacy={privacyState}
+            enabled={privacyIndicatorEnabled}
+          />
+        )}
       </div>
     );
   }
@@ -491,6 +497,10 @@ export function CompactView({
               {formatDownloadSpeed(activeDownload.speed_bps)}
             </span>
           )}
+          <PrivacyDotsBadge
+            privacy={privacyState}
+            enabled={privacyIndicatorEnabled}
+          />
         </div>
         <div
           aria-hidden="true"
@@ -597,6 +607,10 @@ export function CompactView({
           >
             {formatted.text}
           </span>
+          <PrivacyDotsBadge
+            privacy={privacyState}
+            enabled={privacyIndicatorEnabled}
+          />
         </div>
       </div>
     );
@@ -697,26 +711,30 @@ export function CompactView({
           ))}
         </div>
 
-        {petEnabled && (
-          <div className="shrink-0">
+        <div className="flex shrink-0 items-center gap-1.5">
+          {petEnabled && (
             <MiniPetEmblem
               primaryColor={primaryColor}
               secondaryColor={secondaryColor}
               themeMode={themeMode}
               active={isHovered}
             />
-          </div>
-        )}
+          )}
+          <PrivacyDotsBadge
+            privacy={privacyState}
+            enabled={privacyIndicatorEnabled}
+          />
+        </div>
       </div>
     );
   }
 
-  // Paused-Mode Cute Minimalist Pet Face (cursor eye-tracking!)
+  // Paused-Mode Cute Minimalist Pet Face (cursor eye-tracking!) + iOS Privacy Dots
   if (compactMode === "pet") {
     return (
       <div
         onClick={onExpand}
-        className="flex h-full w-full cursor-pointer items-center justify-center px-3"
+        className="relative flex h-full w-full cursor-pointer items-center justify-center px-3"
       >
         <IdlePetFace
           primaryColor={primaryColor}
@@ -724,6 +742,14 @@ export function CompactView({
           themeMode={themeMode}
           telemetry={petTelemetry}
         />
+        {hasPrivacyDot && (
+          <div className="absolute right-3 flex items-center">
+            <PrivacyDotsBadge
+              privacy={privacyState}
+              enabled={privacyIndicatorEnabled}
+            />
+          </div>
+        )}
       </div>
     );
   }

@@ -44,19 +44,22 @@ export const usePrivacyStore = create<PrivacyStoreState>((set) => ({
   },
 }));
 
-let initialized = false;
+let listenerAttached = false;
 
 export function initPrivacyStoreListener(): void {
-  if (initialized) return;
-  initialized = true;
-
+  // Always hydrate fresh live state immediately on mount (survives StrictMode & Settings window open)
   void privacyGetState()
     .then((snap) => usePrivacyStore.getState().applySnapshot(snap))
     .catch(() => {});
+
+  if (listenerAttached) return;
+  listenerAttached = true;
 
   void listen<PrivacyStateSnapshot>(EVENT_PRIVACY_STATE, (event) => {
     if (event.payload) {
       usePrivacyStore.getState().applySnapshot(event.payload);
     }
-  }).catch(() => {});
+  }).catch(() => {
+    listenerAttached = false;
+  });
 }
