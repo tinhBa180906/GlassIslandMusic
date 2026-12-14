@@ -14,9 +14,20 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 use tokio_util::sync::CancellationToken;
 #[cfg(target_os = "windows")]
-use windows::core::{s, w, GUID};
+use windows::core::{s, w, GUID, PCWSTR};
+#[cfg(target_os = "windows")]
+use windows::Win32::Foundation::CloseHandle;
+#[cfg(target_os = "windows")]
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
 #[cfg(target_os = "windows")]
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
+#[cfg(target_os = "windows")]
+use windows::Win32::System::Services::{
+    CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceStatus, SC_MANAGER_CONNECT,
+    SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_STATUS,
+};
 
 pub const EVENT_PRIVACY_STATE: &str = "privacy:state";
 const EVENT_NOTCH_HUD: &str = "notch:hud-event";
@@ -129,11 +140,32 @@ pub fn extract_non_packaged_exe_name(raw_key: &str) -> Option<String> {
 /// Pure helper: verifies a `NonPackaged` ConsentStore registry entry belongs to a currently
 /// running process so crashed or forcibly terminated apps with stale `LastUsedTimeStop == 0`
 /// cannot leave zombie privacy dots active.
+/// Fails open when `running_exes_lower` is empty (e.g. ToolHelp snapshot failure) so a
+/// process-enumeration error can never hide active camera/microphone usage.
 pub fn is_non_packaged_entry_alive(raw_key: &str, running_exes_lower: &HashSet<String>) -> bool {
+    if running_exes_lower.is_empty() {
+        return true;
+    }
     match extract_non_packaged_exe_name(raw_key) {
         Some(exe_lower) => running_exes_lower.contains(&exe_lower),
         None => true,
     }
+}
+
+/// Pure helper: merges ConsentStore webcam detections with the read-only Windows Camera
+/// Frame Server (`FrameServer`) service status fallback so the green camera indicator still
+/// activates when Windows ConsentStore logging is stale or disabled.
+pub fn combine_camera_sources(
+    consent_apps: Vec<String>,
+    frameserver_running: bool,
+) -> (bool, Vec<String>) {
+    if !consent_apps.is_empty() {
+        return (true, consent_apps);
+    }
+    if frameserver_running {
+        return (true, vec!["Camera Active".to_owned()]);
+    }
+    (false, Vec::new())
 }
 
 fn push_unique_app_case_insensitive(out_apps: &mut Vec<String>, name: String) {
@@ -234,88 +266,76 @@ unsafe fn read_reg_qword(reg: &AdvapiReg, hkey: isize, value_name: &str) -> u64 
     }
 }
 
+/// Read-only Windows Camera Frame Server (`FrameServer`) service status probe.
+/// Never opens any camera device handle (`CreateFileW` is never used, so the hardware LED
+/// never blinks) and requires zero administrator privileges (`SC_MANAGER_CONNECT`).
 #[cfg(target_os = "windows")]
-#[repr(C)]
-struct ProcessEntry32W {
-    dw_size: u32,
-    cnt_usage: u32,
-    th32_process_id: u32,
-    th32_default_heap_id: usize,
-    th32_module_id: u32,
-    cnt_threads: u32,
-    th32_parent_process_id: u32,
-    pc_pri_class_base: i32,
-    dw_flags: u32,
-    sz_exe_file: [u16; 260],
+pub fn is_windows_camera_frameserver_running() -> bool {
+    // SAFETY: Uses documented read-only Win32 Service Control Manager APIs (`OpenSCManagerW`,
+    // `OpenServiceW`, `QueryServiceStatus`) and closes every opened `SC_HANDLE` on all paths.
+    unsafe {
+        let Ok(scm) = OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT) else {
+            return false;
+        };
+        let mut is_running = false;
+        if let Ok(service) = OpenServiceW(scm, w!("FrameServer"), SERVICE_QUERY_STATUS) {
+            let mut status = SERVICE_STATUS::default();
+            if QueryServiceStatus(service, &mut status).is_ok() {
+                is_running = status.dwCurrentState == SERVICE_RUNNING;
+            }
+            let _ = CloseServiceHandle(service);
+        }
+        let _ = CloseServiceHandle(scm);
+        is_running
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn is_windows_camera_frameserver_running() -> bool {
+    false
 }
 
 #[cfg(target_os = "windows")]
 fn query_running_process_exes() -> Option<HashSet<String>> {
-    type CreateToolhelp32SnapshotFn = unsafe extern "system" fn(u32, u32) -> *mut c_void;
-    type Process32FirstWFn = unsafe extern "system" fn(*mut c_void, *mut ProcessEntry32W) -> i32;
-    type Process32NextWFn = unsafe extern "system" fn(*mut c_void, *mut ProcessEntry32W) -> i32;
-    type CloseHandleFn = unsafe extern "system" fn(*mut c_void) -> i32;
-
-    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
-    let invalid_handle: *mut c_void = (-1isize) as *mut c_void;
-
-    // SAFETY: Dynamically resolves documented `kernel32.dll` Toolhelp32 APIs, initializes
-    // `ProcessEntry32W::dw_size` to its exact struct size, enumerates process executable names,
-    // and always closes the snapshot handle before returning.
+    // SAFETY: Uses official `windows` crate ToolHelp bindings (`CreateToolhelp32Snapshot`,
+    // `Process32FirstW`, `Process32NextW`), initializes `PROCESSENTRY32W::dwSize` to the exact
+    // ABI struct size, and closes the snapshot `HANDLE` before returning.
     unsafe {
-        let kernel32 = GetModuleHandleW(w!("kernel32.dll")).ok()?;
-        let create_snap: CreateToolhelp32SnapshotFn =
-            std::mem::transmute(GetProcAddress(kernel32, s!("CreateToolhelp32Snapshot"))?);
-        let first_proc: Process32FirstWFn =
-            std::mem::transmute(GetProcAddress(kernel32, s!("Process32FirstW"))?);
-        let next_proc: Process32NextWFn =
-            std::mem::transmute(GetProcAddress(kernel32, s!("Process32NextW"))?);
-        let close_handle: CloseHandleFn =
-            std::mem::transmute(GetProcAddress(kernel32, s!("CloseHandle"))?);
-
-        let snap = create_snap(TH32CS_SNAPPROCESS, 0);
-        if snap.is_null() || snap == invalid_handle {
-            return None;
-        }
-
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
         let mut running = HashSet::new();
-        let mut entry = ProcessEntry32W {
-            dw_size: std::mem::size_of::<ProcessEntry32W>() as u32,
-            cnt_usage: 0,
-            th32_process_id: 0,
-            th32_default_heap_id: 0,
-            th32_module_id: 0,
-            cnt_threads: 0,
-            th32_parent_process_id: 0,
-            pc_pri_class_base: 0,
-            dw_flags: 0,
-            sz_exe_file: [0u16; 260],
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
         };
 
-        if first_proc(snap, &mut entry) != 0 {
+        if Process32FirstW(snap, &mut entry).is_ok() {
             loop {
                 let nul_pos = entry
-                    .sz_exe_file
+                    .szExeFile
                     .iter()
                     .position(|&c| c == 0)
-                    .unwrap_or(entry.sz_exe_file.len());
+                    .unwrap_or(entry.szExeFile.len());
                 if nul_pos > 0 {
-                    let exe = String::from_utf16_lossy(&entry.sz_exe_file[..nul_pos])
+                    let exe = String::from_utf16_lossy(&entry.szExeFile[..nul_pos])
                         .trim()
                         .to_ascii_lowercase();
                     if !exe.is_empty() {
                         running.insert(exe);
                     }
                 }
-                entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
-                if next_proc(snap, &mut entry) == 0 {
+                entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+                if Process32NextW(snap, &mut entry).is_err() {
                     break;
                 }
             }
         }
 
-        let _ = close_handle(snap);
-        Some(running)
+        let _ = CloseHandle(snap);
+        if running.is_empty() {
+            None
+        } else {
+            Some(running)
+        }
     }
 }
 
@@ -743,11 +763,18 @@ pub fn sample_privacy_state() -> PrivacyStateSnapshot {
     }
     mic_apps.sort();
 
-    let camera_apps = query_active_consent_apps("webcam", &mut running_exes_cache);
+    let consent_camera_apps = query_active_consent_apps("webcam", &mut running_exes_cache);
+    let frameserver_running = if consent_camera_apps.is_empty() {
+        is_windows_camera_frameserver_running()
+    } else {
+        false
+    };
+    let (camera_active, camera_apps) =
+        combine_camera_sources(consent_camera_apps, frameserver_running);
     let (mic_supported, mic_muted) = query_system_mic_mute();
     PrivacyStateSnapshot {
         mic_active: !mic_apps.is_empty(),
-        camera_active: !camera_apps.is_empty(),
+        camera_active,
         mic_muted,
         mic_supported,
         mic_apps,
@@ -905,5 +932,56 @@ mod tests {
             "Microsoft.WindowsCamera_8wekyb3d8bbwe",
             &running
         ));
+    }
+
+    #[test]
+    fn non_packaged_guard_fails_open_when_process_set_empty() {
+        let empty = HashSet::new();
+        assert!(is_non_packaged_entry_alive(
+            "C:#Users#Tinh#AppData#Local#Discord#app-1.0.9163#Discord.exe",
+            &empty
+        ));
+    }
+
+    #[test]
+    fn combine_camera_sources_activates_when_frameserver_running_and_consent_store_empty() {
+        let (active, apps) = combine_camera_sources(Vec::new(), true);
+        assert!(active);
+        assert_eq!(apps, vec!["Camera Active".to_owned()]);
+
+        let (active_off, apps_off) = combine_camera_sources(Vec::new(), false);
+        assert!(!active_off);
+        assert!(apps_off.is_empty());
+
+        let (active_consent, apps_consent) =
+            combine_camera_sources(vec!["Discord".to_owned()], false);
+        assert!(active_consent);
+        assert_eq!(apps_consent, vec!["Discord".to_owned()]);
+
+        let (active_both, apps_both) =
+            combine_camera_sources(vec!["Windows Camera".to_owned()], true);
+        assert!(active_both);
+        assert_eq!(apps_both, vec!["Windows Camera".to_owned()]);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn query_running_process_exes_detects_current_process() {
+        #[cfg(target_arch = "x86_64")]
+        assert_eq!(std::mem::size_of::<PROCESSENTRY32W>(), 568);
+
+        let running = query_running_process_exes().expect("ToolHelp snapshot should succeed");
+        assert!(!running.is_empty());
+
+        let current_exe = std::env::current_exe()
+            .expect("current_exe should resolve")
+            .file_name()
+            .expect("current_exe should have file name")
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        assert!(
+            running.contains(&current_exe),
+            "expected current test exe '{current_exe}' in running process snapshot"
+        );
     }
 }
