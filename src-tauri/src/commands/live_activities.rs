@@ -1,11 +1,8 @@
-use tauri::{AppHandle, State};
+use tauri::State;
 
 use crate::core::{AppError, AppResult, CoreError};
 use crate::platform::windows::live_activity_server::{
     LiveActivitiesStateSnapshot, LiveActivityItem, LiveActivityUpsertInput,
-};
-use crate::platform::windows::privacy_monitor::{
-    get_privacy_state_snapshot, set_system_mic_mute, toggle_system_mic_mute, PrivacyStateSnapshot,
 };
 use crate::AppState;
 
@@ -43,19 +40,4 @@ pub fn live_activities_dismiss(id: String, state: State<'_, AppState>) -> AppRes
 #[tauri::command(rename_all = "snake_case")]
 pub fn live_activities_clear_all(state: State<'_, AppState>) -> AppResult<bool> {
     Ok(state.live_activities.clear_all())
-}
-
-#[tauri::command(rename_all = "snake_case")]
-pub fn privacy_get_state() -> AppResult<PrivacyStateSnapshot> {
-    Ok(get_privacy_state_snapshot())
-}
-
-#[tauri::command(rename_all = "snake_case")]
-pub fn privacy_toggle_mic_mute(app: AppHandle) -> AppResult<PrivacyStateSnapshot> {
-    Ok(toggle_system_mic_mute(&app))
-}
-
-#[tauri::command(rename_all = "snake_case")]
-pub fn privacy_set_mic_mute(muted: bool, app: AppHandle) -> AppResult<PrivacyStateSnapshot> {
-    Ok(set_system_mic_mute(&app, muted))
 }

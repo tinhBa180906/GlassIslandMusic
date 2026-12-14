@@ -127,7 +127,6 @@ export interface CompactShellDimensionsInput {
   idleNoteText?: string;
   idleShowSeconds?: boolean;
   idlePetEnabled?: boolean;
-  hasActivePrivacyIndicator?: boolean;
 }
 
 export interface CompactShellDimensions {
@@ -150,14 +149,6 @@ export function computeCompactShellDimensions(
 
   switch (input.mode) {
     case "thin_line":
-      if (input.hasActivePrivacyIndicator) {
-        return {
-          width: 96,
-          height: standardHeight,
-          borderRadius: standardRadius,
-          isThinLine: false,
-        };
-      }
       return isDocked
         ? { width: 132, height: 8, borderRadius: 8, isThinLine: true }
         : { width: 120, height: 6, borderRadius: 6, isThinLine: true };

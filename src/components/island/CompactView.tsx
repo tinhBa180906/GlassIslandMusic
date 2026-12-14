@@ -9,7 +9,6 @@ import {
   Download,
   GitBranch,
   Mic,
-  MicOff,
   Sparkles,
   Square,
   StickyNote,
@@ -24,7 +23,6 @@ import type {
   DownloadItem,
   LiveActivityIconKind,
   LiveActivityItem,
-  PrivacyStateSnapshot,
   SystemMediaState,
 } from "../../ipc";
 import type {
@@ -101,8 +99,6 @@ interface CompactViewProps {
   recordingElapsedMs?: number;
   activeDownload?: DownloadItem | null;
   activeLiveActivity?: LiveActivityItem | null;
-  privacyState?: PrivacyStateSnapshot | null;
-  privacyIndicatorEnabled?: boolean;
   systemNotice: string | null;
   activeHud?: ActiveNotchHud | null;
   bandsRef: RefObject<Float32Array>;
@@ -134,46 +130,6 @@ function renderLiveActivityIcon(icon: LiveActivityIconKind, color: string) {
     default:
       return <Terminal className={cls} style={{ color }} />;
   }
-}
-
-function PrivacyDotsBadge({
-  privacy,
-  enabled,
-}: {
-  privacy: PrivacyStateSnapshot | null;
-  enabled: boolean;
-}) {
-  if (!enabled || !privacy || (!privacy.cameraActive && !privacy.micActive)) {
-    return null;
-  }
-  const tooltipParts: string[] = [];
-  if (privacy.cameraActive) {
-    tooltipParts.push(
-      `Camera: ${privacy.cameraApps.join(", ") || "Active"}`,
-    );
-  }
-  if (privacy.micActive) {
-    tooltipParts.push(
-      `Mic${privacy.micMuted ? " (Muted)" : ""}: ${privacy.micApps.join(", ") || "Active"}`,
-    );
-  }
-  return (
-    <span
-      title={tooltipParts.join(" · ")}
-      aria-label={tooltipParts.join(", ")}
-      className="inline-flex shrink-0 items-center gap-1"
-    >
-      {privacy.cameraActive && (
-        <span className="h-[6px] w-[6px] rounded-full bg-[#30D158] shadow-[0_0_6px_rgba(48,209,88,0.85)]" />
-      )}
-      {privacy.micActive &&
-        (privacy.micMuted ? (
-          <MicOff className="h-3 w-3 text-rose-400" strokeWidth={2.2} />
-        ) : (
-          <span className="h-[6px] w-[6px] rounded-full bg-[#FF9F0A] shadow-[0_0_6px_rgba(255,159,10,0.85)]" />
-        ))}
-    </span>
-  );
 }
 
 export function CompactView({
@@ -215,8 +171,6 @@ export function CompactView({
   recordingElapsedMs = 0,
   activeDownload = null,
   activeLiveActivity = null,
-  privacyState = null,
-  privacyIndicatorEnabled = true,
   systemNotice,
   activeHud = null,
   bandsRef,
@@ -236,18 +190,12 @@ export function CompactView({
 
   const isLight = themeMode === "light";
 
-  const hasPrivacyDot = Boolean(
-    privacyIndicatorEnabled &&
-      privacyState &&
-      (privacyState.cameraActive || privacyState.micActive),
-  );
-
   // Smart Auto-Tuck Micro-Notch (132x10px) OR Slim Idle Horizontal Line (132x8 / 120x6 when Pet & Widgets are OFF)
-  if (isTucked || (compactMode === "thin_line" && !hasPrivacyDot)) {
+  if (isTucked || compactMode === "thin_line") {
     return (
       <div
         onClick={onExpand}
-        className={`flex h-full w-full cursor-pointer items-center justify-center ${
+        className={`flex h-full w-full cursor-pointer items-center justify-center gap-1.5 ${
           isLight ? "bg-slate-900/[0.06]" : ""
         }`}
       >
@@ -269,34 +217,6 @@ export function CompactView({
             isPlaying ? "animate-pulse" : ""
           }`}
         />
-      </div>
-    );
-  }
-
-  // Privacy-only micro-pill when thin_line is active but Camera or Mic is in use (NEVER hide privacy dots!)
-  if (compactMode === "thin_line" && hasPrivacyDot) {
-    return (
-      <div
-        onClick={onExpand}
-        className="flex h-full w-full cursor-pointer items-center justify-center gap-2 px-3"
-      >
-        <PrivacyDotsBadge
-          privacy={privacyState}
-          enabled={privacyIndicatorEnabled}
-        />
-        <span
-          className={`font-mono text-[9.5px] font-semibold uppercase tracking-wide ${
-            isLight ? "text-slate-800" : "text-white/85"
-          }`}
-        >
-          {privacyState?.cameraActive && privacyState?.micActive
-            ? "Cam · Mic"
-            : privacyState?.cameraActive
-              ? "Camera"
-              : privacyState?.micMuted
-                ? "Muted"
-                : "Mic Live"}
-        </span>
       </div>
     );
   }
@@ -437,10 +357,6 @@ export function CompactView({
               {rightBadge}
             </span>
           )}
-          <PrivacyDotsBadge
-            privacy={privacyState}
-            enabled={privacyIndicatorEnabled}
-          />
         </div>
         <div
           aria-hidden="true"
@@ -698,14 +614,12 @@ export function CompactView({
         </div>
 
         {petEnabled && (
-          <div className="shrink-0">
-            <MiniPetEmblem
-              primaryColor={primaryColor}
-              secondaryColor={secondaryColor}
-              themeMode={themeMode}
-              active={isHovered}
-            />
-          </div>
+          <MiniPetEmblem
+            primaryColor={primaryColor}
+            secondaryColor={secondaryColor}
+            themeMode={themeMode}
+            active={isHovered}
+          />
         )}
       </div>
     );
@@ -716,7 +630,7 @@ export function CompactView({
     return (
       <div
         onClick={onExpand}
-        className="flex h-full w-full cursor-pointer items-center justify-center px-3"
+        className="relative flex h-full w-full cursor-pointer items-center justify-center px-3"
       >
         <IdlePetFace
           primaryColor={primaryColor}
@@ -845,10 +759,6 @@ export function CompactView({
             <span>{liveTimerBadge.label}</span>
           </button>
         )}
-        <PrivacyDotsBadge
-          privacy={privacyState}
-          enabled={privacyIndicatorEnabled}
-        />
         {visualizerEnabled && isPlaying && (
           <FftVisualizer
             variant="compact"
