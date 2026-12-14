@@ -254,58 +254,43 @@ test("formatCompactCountdown formats MM:SS, H:MM:SS, and flags final 10s urgency
   });
 });
 
-test("resolveCompactPrivacyDots enforces pure iOS dot-only behavior with zero persistent muted icons", () => {
-  // Muted with nothing active -> nothing shown
+test("resolveCompactPrivacyDots enforces pure iOS dot-only behavior when active", () => {
+  // Neither active -> nothing shown
   assert.deepEqual(
     resolveCompactPrivacyDots({
       privacyIndicatorEnabled: true,
       cameraActive: false,
       micActive: false,
-      micMuted: true,
     }),
     { showCameraDot: false, showMicDot: false, hasAnyDot: false },
   );
 
-  // Mic active but muted -> mic dot hidden, nothing shown
+  // Mic active -> orange dot only
   assert.deepEqual(
     resolveCompactPrivacyDots({
       privacyIndicatorEnabled: true,
       cameraActive: false,
       micActive: true,
-      micMuted: true,
-    }),
-    { showCameraDot: false, showMicDot: false, hasAnyDot: false },
-  );
-
-  // Mic active & unmuted -> orange dot only
-  assert.deepEqual(
-    resolveCompactPrivacyDots({
-      privacyIndicatorEnabled: true,
-      cameraActive: false,
-      micActive: true,
-      micMuted: false,
     }),
     { showCameraDot: false, showMicDot: true, hasAnyDot: true },
   );
 
-  // Camera active & mic muted -> green dot only
+  // Camera active -> green dot only
   assert.deepEqual(
     resolveCompactPrivacyDots({
       privacyIndicatorEnabled: true,
       cameraActive: true,
       micActive: false,
-      micMuted: true,
     }),
     { showCameraDot: true, showMicDot: false, hasAnyDot: true },
   );
 
-  // Both active & unmuted -> both dots
+  // Both active -> both dots
   assert.deepEqual(
     resolveCompactPrivacyDots({
       privacyIndicatorEnabled: true,
       cameraActive: true,
       micActive: true,
-      micMuted: false,
     }),
     { showCameraDot: true, showMicDot: true, hasAnyDot: true },
   );
@@ -316,7 +301,6 @@ test("resolveCompactPrivacyDots enforces pure iOS dot-only behavior with zero pe
       privacyIndicatorEnabled: false,
       cameraActive: true,
       micActive: true,
-      micMuted: false,
     }),
     { showCameraDot: false, showMicDot: false, hasAnyDot: false },
   );

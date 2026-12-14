@@ -173,15 +173,11 @@ export function DynamicIsland() {
     : null;
   const privacyMicActive = usePrivacyStore((s) => s.micActive);
   const privacyCameraActive = usePrivacyStore((s) => s.cameraActive);
-  const privacyMicMuted = usePrivacyStore((s) => s.micMuted);
-  const privacyMicSupported = usePrivacyStore((s) => s.micSupported);
   const privacyMicApps = usePrivacyStore((s) => s.micApps);
   const privacyCameraApps = usePrivacyStore((s) => s.cameraApps);
   const privacySnapshot = {
     micActive: privacyMicActive,
     cameraActive: privacyCameraActive,
-    micMuted: privacyMicMuted,
-    micSupported: privacyMicSupported,
     micApps: privacyMicApps,
     cameraApps: privacyCameraApps,
   };
@@ -189,7 +185,6 @@ export function DynamicIsland() {
     privacyIndicatorEnabled,
     cameraActive: privacyCameraActive,
     micActive: privacyMicActive,
-    micMuted: privacyMicMuted,
   }).hasAnyDot;
 
   useEffect(() => {

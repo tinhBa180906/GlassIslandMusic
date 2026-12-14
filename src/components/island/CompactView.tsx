@@ -147,7 +147,6 @@ function PrivacyDotsBadge({
     privacyIndicatorEnabled: enabled,
     cameraActive: Boolean(privacy?.cameraActive),
     micActive: Boolean(privacy?.micActive),
-    micMuted: Boolean(privacy?.micMuted),
   });
   if (!dots.hasAnyDot) {
     return null;
@@ -241,7 +240,6 @@ export function CompactView({
     privacyIndicatorEnabled,
     cameraActive: Boolean(privacyState?.cameraActive),
     micActive: Boolean(privacyState?.micActive),
-    micMuted: Boolean(privacyState?.micMuted),
   });
   const hasPrivacyDot = privacyDots.hasAnyDot;
 

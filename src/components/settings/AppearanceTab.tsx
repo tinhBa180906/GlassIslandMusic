@@ -9,8 +9,6 @@ import {
   Copy,
   Droplets,
   LayoutPanelTop,
-  Mic,
-  MicOff,
   Monitor,
   Moon,
   Palette,
@@ -153,10 +151,8 @@ export function AppearanceTab() {
   );
   const privacyCameraActive = usePrivacyStore((s) => s.cameraActive);
   const privacyMicActive = usePrivacyStore((s) => s.micActive);
-  const privacyMicMuted = usePrivacyStore((s) => s.micMuted);
   const privacyCameraApps = usePrivacyStore((s) => s.cameraApps);
   const privacyMicApps = usePrivacyStore((s) => s.micApps);
-  const togglePrivacyMicMute = usePrivacyStore((s) => s.toggleMicMute);
   const [copiedKey, setCopiedKey] = useState<"endpoint" | "cli" | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
 
@@ -1252,14 +1248,14 @@ export function AppearanceTab() {
             <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
               Push real-time build progress, CI jobs, or meeting countdowns to
               the notch over loopback HTTP/WebSocket, and monitor active Mic
-              &amp; Camera sessions with 1-click mute.
+              &amp; Camera sessions in real time.
             </p>
           </div>
         </div>
 
         <ToggleRow
           title="Mic & Camera Privacy Indicator"
-          description="Display iOS-style green (Camera) and orange (Mic) privacy dots on the notch with 1-click global microphone mute."
+          description="Display iOS-style green (Camera) and orange (Mic) privacy dots on the notch only while actively streaming."
           checked={privacyIndicatorEnabled}
           onChange={setPrivacyIndicatorEnabled}
         />
@@ -1284,50 +1280,21 @@ export function AppearanceTab() {
             </span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
-                privacyMicActive && !privacyMicMuted
+                privacyMicActive
                   ? "border-amber-400/30 bg-amber-500/12 text-amber-200"
                   : "border-white/10 bg-white/[0.04] text-slate-400"
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  privacyMicActive && !privacyMicMuted
-                    ? "bg-[#FF9F0A]"
-                    : "bg-slate-500"
+                  privacyMicActive ? "bg-[#FF9F0A]" : "bg-slate-500"
                 }`}
               />
               {privacyMicActive
                 ? `Mic: Active (${privacyMicApps.join(", ") || "App"})`
                 : "Mic: Off"}
             </span>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] ${
-                privacyMicMuted
-                  ? "border-rose-400/30 bg-rose-500/12 text-rose-200"
-                  : "border-white/10 bg-white/[0.04] text-slate-300"
-              }`}
-            >
-              System Mic: {privacyMicMuted ? "Muted" : "Live"}
-            </span>
           </div>
-          <button
-            type="button"
-            onClick={() => void togglePrivacyMicMute()}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors active:scale-95 ${
-              privacyMicMuted
-                ? "border-rose-400/40 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30"
-                : "border-white/12 bg-white/[0.06] text-slate-200 hover:bg-white/[0.12] hover:text-white"
-            }`}
-          >
-            {privacyMicMuted ? (
-              <MicOff className="h-3 w-3" />
-            ) : (
-              <Mic className="h-3 w-3" />
-            )}
-            <span>
-              {privacyMicMuted ? "Mic Muted (Unmute)" : "Test Mute Toggle"}
-            </span>
-          </button>
         </div>
 
         <ToggleRow

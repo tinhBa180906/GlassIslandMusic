@@ -54,8 +54,6 @@ export interface LiveActivitiesStateSnapshot {
 export interface PrivacyStateSnapshot {
   micActive: boolean;
   cameraActive: boolean;
-  micMuted: boolean;
-  micSupported: boolean;
   micApps: string[];
   cameraApps: string[];
 }
@@ -94,17 +92,4 @@ export async function liveActivitiesClearAll(): Promise<boolean> {
 
 export async function privacyGetState(): Promise<PrivacyStateSnapshot> {
   return invokeCommand<PrivacyStateSnapshot>("privacy_get_state");
-}
-
-export async function privacyToggleMicMute(): Promise<PrivacyStateSnapshot> {
-  return invokeCommand<PrivacyStateSnapshot>("privacy_toggle_mic_mute");
-}
-
-export async function privacySetMicMute(
-  muted: boolean,
-): Promise<PrivacyStateSnapshot> {
-  return invokeCommand<PrivacyStateSnapshot, { muted: boolean }>(
-    "privacy_set_mic_mute",
-    { muted },
-  );
 }

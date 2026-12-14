@@ -437,9 +437,7 @@ pub fn run() {
             commands::live_activities::live_activities_upsert,
             commands::live_activities::live_activities_dismiss,
             commands::live_activities::live_activities_clear_all,
-            commands::live_activities::privacy_get_state,
-            commands::live_activities::privacy_toggle_mic_mute,
-            commands::live_activities::privacy_set_mic_mute
+            commands::live_activities::privacy_get_state
         ]);
 
     match builder.build(tauri::generate_context!()) {
