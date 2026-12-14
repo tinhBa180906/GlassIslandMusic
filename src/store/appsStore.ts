@@ -15,6 +15,28 @@ import {
 import { useUiStore } from "./uiStore";
 
 const APPS_STORAGE_KEY = "glassisland.apps.pinned.v1";
+const APPS_ICON_CACHE_VERSION_KEY = "glassisland.apps.icon_cache_version.v1";
+const CURRENT_ICON_CACHE_VERSION = 2;
+
+function needsIconCacheRefresh(): boolean {
+  try {
+    const raw = window.localStorage.getItem(APPS_ICON_CACHE_VERSION_KEY);
+    return Number(raw) < CURRENT_ICON_CACHE_VERSION;
+  } catch {
+    return false;
+  }
+}
+
+function markIconCacheRefreshed(): void {
+  try {
+    window.localStorage.setItem(
+      APPS_ICON_CACHE_VERSION_KEY,
+      String(CURRENT_ICON_CACHE_VERSION),
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function loadPinnedApps(): PinnedApp[] {
   try {
@@ -39,9 +61,11 @@ interface AppsStoreState {
   pinnedApps: PinnedApp[];
   installedApps: DiscoveredApp[];
   scanningInstalled: boolean;
+  iconsRefreshed: boolean;
 
   browseAndPinApp: () => Promise<boolean>;
   scanInstalledApps: () => Promise<void>;
+  refreshPinnedAppIcons: () => Promise<void>;
   pinDiscoveredApp: (app: DiscoveredApp) => Promise<void>;
   removePinnedApp: (id: string) => void;
   movePinnedApp: (id: string, direction: -1 | 1) => void;
@@ -52,6 +76,26 @@ export const useAppsStore = create<AppsStoreState>((set, get) => ({
   pinnedApps: loadPinnedApps(),
   installedApps: [],
   scanningInstalled: false,
+  iconsRefreshed: !needsIconCacheRefresh(),
+
+  refreshPinnedAppIcons: async () => {
+    if (get().iconsRefreshed) return;
+    set({ iconsRefreshed: true });
+    const current = get().pinnedApps;
+    if (current.length === 0) {
+      markIconCacheRefreshed();
+      return;
+    }
+    const updated = await Promise.all(
+      current.map(async (app) => {
+        const freshIcon = await launcherExtractIcon(app.path).catch(() => null);
+        return freshIcon ? { ...app, iconDataUrl: freshIcon } : app;
+      }),
+    );
+    persistPinnedApps(updated);
+    markIconCacheRefreshed();
+    set({ pinnedApps: updated });
+  },
 
   browseAndPinApp: async () => {
     try {

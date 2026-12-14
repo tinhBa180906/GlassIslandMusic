@@ -4,6 +4,7 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
+use image::imageops::{overlay, resize, FilterType};
 use image::{ImageFormat, RgbaImage};
 use serde::{Deserialize, Serialize};
 #[cfg(target_os = "windows")]
@@ -168,6 +169,122 @@ struct BitmapInfoHeader {
 }
 
 #[cfg(target_os = "windows")]
+#[repr(C)]
+struct WinBitmap {
+    bm_type: i32,
+    bm_width: i32,
+    bm_height: i32,
+    bm_width_bytes: i32,
+    bm_planes: u16,
+    bm_bits_pixel: u16,
+    bm_bits: *mut c_void,
+}
+
+/// Pure RGBA icon normalizer (`HOTFIX-3.7.6`):
+/// Finds the tight bounding box of non-transparent pixels (`alpha > 8`), scales proportionally
+/// into an ~84% inner safe zone (~8% inset per side), and blits dead-center into a clean
+/// `target_size x target_size` RGBA buffer so asymmetrically padded or HiDPI-shifted Windows
+/// shell icons are always optically centered with zero clipping.
+pub fn normalize_and_center_rgba_icon(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    target_size: u32,
+) -> Vec<u8> {
+    let out_len = (target_size as usize)
+        .saturating_mul(target_size as usize)
+        .saturating_mul(4);
+    if target_size == 0
+        || width == 0
+        || height == 0
+        || pixels.len()
+            < (width as usize)
+                .saturating_mul(height as usize)
+                .saturating_mul(4)
+    {
+        return vec![0u8; out_len];
+    }
+
+    let mut min_x = width;
+    let mut min_y = height;
+    let mut max_x = 0u32;
+    let mut max_y = 0u32;
+    let mut found = false;
+
+    for y in 0..height {
+        let row_base = (y as usize) * (width as usize) * 4;
+        for x in 0..width {
+            let alpha = pixels[row_base + (x as usize) * 4 + 3];
+            if alpha > 8 {
+                if !found {
+                    min_x = x;
+                    max_x = x;
+                    min_y = y;
+                    max_y = y;
+                    found = true;
+                } else {
+                    if x < min_x {
+                        min_x = x;
+                    }
+                    if x > max_x {
+                        max_x = x;
+                    }
+                    if y < min_y {
+                        min_y = y;
+                    }
+                    if y > max_y {
+                        max_y = y;
+                    }
+                }
+            }
+        }
+    }
+
+    if !found {
+        return vec![0u8; out_len];
+    }
+
+    let crop_w = max_x - min_x + 1;
+    let crop_h = max_y - min_y + 1;
+    let mut cropped = RgbaImage::new(crop_w, crop_h);
+    for cy in 0..crop_h {
+        let src_y = min_y + cy;
+        let src_row = (src_y as usize) * (width as usize) * 4;
+        for cx in 0..crop_w {
+            let src_x = min_x + cx;
+            let idx = src_row + (src_x as usize) * 4;
+            cropped.put_pixel(
+                cx,
+                cy,
+                image::Rgba([
+                    pixels[idx],
+                    pixels[idx + 1],
+                    pixels[idx + 2],
+                    pixels[idx + 3],
+                ]),
+            );
+        }
+    }
+
+    // Reserve ~8% inset on each side (84% inner box) so rounded corners never clip icon artwork
+    let max_inner = ((target_size as f32) * 0.84).round().max(1.0);
+    let scale = (max_inner / (crop_w as f32)).min(max_inner / (crop_h as f32));
+    let scaled_w = ((crop_w as f32) * scale)
+        .round()
+        .clamp(1.0, target_size as f32) as u32;
+    let scaled_h = ((crop_h as f32) * scale)
+        .round()
+        .clamp(1.0, target_size as f32) as u32;
+
+    let scaled = resize(&cropped, scaled_w, scaled_h, FilterType::Lanczos3);
+    let mut canvas = RgbaImage::new(target_size, target_size);
+    let offset_x = i64::from((target_size - scaled_w) / 2);
+    let offset_y = i64::from((target_size - scaled_h) / 2);
+    overlay(&mut canvas, &scaled, offset_x, offset_y);
+    canvas.into_raw()
+}
+
+#[cfg(target_os = "windows")]
 pub fn extract_shell_icon_data_url(raw_path: &str) -> Option<String> {
     let trimmed = raw_path.trim();
     if trimmed.is_empty() || !Path::new(trimmed).exists() {
@@ -178,7 +295,7 @@ pub fn extract_shell_icon_data_url(raw_path: &str) -> Option<String> {
     const SHGFI_LARGEICON: u32 = 0x0000_0000;
     const BI_RGB: u32 = 0;
     const DIB_RGB_COLORS: u32 = 0;
-    const ICON_SIZE: i32 = 32;
+    const OUTPUT_ICON_SIZE: u32 = 64;
 
     type ShGetFileInfoWFn =
         unsafe extern "system" fn(*const u16, u32, *mut ShFileInfoW, u32, u32) -> usize;
@@ -187,6 +304,7 @@ pub fn extract_shell_icon_data_url(raw_path: &str) -> Option<String> {
     type GetDcFn = unsafe extern "system" fn(HWND) -> *mut c_void;
     type ReleaseDcFn = unsafe extern "system" fn(HWND, *mut c_void) -> i32;
     type DeleteObjFn = unsafe extern "system" fn(*mut c_void) -> i32;
+    type GetObjectWFn = unsafe extern "system" fn(*mut c_void, i32, *mut c_void) -> i32;
     type GetDiBitsFn = unsafe extern "system" fn(
         *mut c_void,
         *mut c_void,
@@ -199,9 +317,9 @@ pub fn extract_shell_icon_data_url(raw_path: &str) -> Option<String> {
 
     let wide_path: Vec<u16> = trimmed.encode_utf16().chain(std::iter::once(0)).collect();
 
-    // SAFETY: Dynamically resolves documented Win32 shell/GDI functions; every acquired
-    // `HICON`, `HBITMAP` (`hbm_color` & `hbm_mask`), and `HDC` is deterministically released
-    // before returning so zero GDI/icon handles can leak.
+    // SAFETY: Dynamically resolves documented Win32 shell/GDI functions; queries the true
+    // HiDPI bitmap dimensions via `GetObjectW` before `GetDIBits`, and deterministically
+    // releases every acquired `HICON`, `HBITMAP`, and `HDC` handle before returning.
     unsafe {
         let shell32 = GetModuleHandleW(w!("shell32.dll"))
             .or_else(|_| LoadLibraryW(w!("shell32.dll")))
@@ -219,6 +337,8 @@ pub fn extract_shell_icon_data_url(raw_path: &str) -> Option<String> {
         let release_dc: ReleaseDcFn = std::mem::transmute(GetProcAddress(user32, s!("ReleaseDC"))?);
         let delete_obj: DeleteObjFn =
             std::mem::transmute(GetProcAddress(gdi32, s!("DeleteObject"))?);
+        let get_object_w: GetObjectWFn =
+            std::mem::transmute(GetProcAddress(gdi32, s!("GetObjectW"))?);
         let get_di_bits: GetDiBitsFn = std::mem::transmute(GetProcAddress(gdi32, s!("GetDIBits"))?);
 
         let mut shfi = ShFileInfoW {
@@ -253,15 +373,38 @@ pub fn extract_shell_icon_data_url(raw_path: &str) -> Option<String> {
             return None;
         }
 
+        let mut src_w: i32 = 32;
+        let mut src_h: i32 = 32;
+        if !info.hbm_color.is_null() {
+            let mut bm = WinBitmap {
+                bm_type: 0,
+                bm_width: 0,
+                bm_height: 0,
+                bm_width_bytes: 0,
+                bm_planes: 0,
+                bm_bits_pixel: 0,
+                bm_bits: std::ptr::null_mut(),
+            };
+            let got_bm = get_object_w(
+                info.hbm_color,
+                std::mem::size_of::<WinBitmap>() as i32,
+                (&mut bm as *mut WinBitmap).cast(),
+            );
+            if got_bm > 0 && bm.bm_width > 0 && bm.bm_height > 0 {
+                src_w = bm.bm_width.clamp(16, 256);
+                src_h = bm.bm_height.clamp(16, 256);
+            }
+        }
+
         let screen_dc = get_dc(HWND(std::ptr::null_mut()));
-        let mut bgra = vec![0u8; (ICON_SIZE as usize) * (ICON_SIZE as usize) * 4];
+        let mut bgra = vec![0u8; (src_w as usize) * (src_h as usize) * 4];
         let mut dib_ok = false;
 
         if !screen_dc.is_null() && !info.hbm_color.is_null() {
             let mut bmi = BitmapInfoHeader {
                 bi_size: std::mem::size_of::<BitmapInfoHeader>() as u32,
-                bi_width: ICON_SIZE,
-                bi_height: -ICON_SIZE, // Top-down
+                bi_width: src_w,
+                bi_height: -src_h, // Top-down matching true HiDPI bitmap size
                 bi_planes: 1,
                 bi_bit_count: 32,
                 bi_compression: BI_RGB,
@@ -275,7 +418,7 @@ pub fn extract_shell_icon_data_url(raw_path: &str) -> Option<String> {
                 screen_dc,
                 info.hbm_color,
                 0,
-                ICON_SIZE as u32,
+                src_h as u32,
                 bgra.as_mut_ptr().cast(),
                 &mut bmi,
                 DIB_RGB_COLORS,
@@ -305,7 +448,9 @@ pub fn extract_shell_icon_data_url(raw_path: &str) -> Option<String> {
             rgba.push(if has_alpha { px[3] } else { 255 });
         }
 
-        let img = RgbaImage::from_raw(ICON_SIZE as u32, ICON_SIZE as u32, rgba)?;
+        let centered_rgba =
+            normalize_and_center_rgba_icon(&rgba, src_w as u32, src_h as u32, OUTPUT_ICON_SIZE);
+        let img = RgbaImage::from_raw(OUTPUT_ICON_SIZE, OUTPUT_ICON_SIZE, centered_rgba)?;
         let mut png_bytes = Cursor::new(Vec::new());
         img.write_to(&mut png_bytes, ImageFormat::Png).ok()?;
         let b64 = base64::engine::general_purpose::STANDARD.encode(png_bytes.into_inner());
@@ -456,5 +601,59 @@ mod tests {
         assert!(is_uninstaller_shortcut("App Help & Readme"));
         assert!(!is_uninstaller_shortcut("Visual Studio Code"));
         assert!(!is_uninstaller_shortcut("Google Chrome"));
+    }
+
+    #[test]
+    fn normalize_and_center_rgba_icon_recenters_bottom_right_shifted_artwork() {
+        // Construct a 48x48 RGBA canvas with a 20x20 opaque square shifted into the bottom-right quadrant (x=28..48, y=28..48)
+        let src_w = 48u32;
+        let src_h = 48u32;
+        let mut src = vec![0u8; (src_w * src_h * 4) as usize];
+        for y in 28..48 {
+            for x in 28..48 {
+                let idx = ((y * src_w + x) * 4) as usize;
+                src[idx] = 56;
+                src[idx + 1] = 189;
+                src[idx + 2] = 248;
+                src[idx + 3] = 255;
+            }
+        }
+
+        let target = 64u32;
+        let out = normalize_and_center_rgba_icon(&src, src_w, src_h, target);
+        assert_eq!(out.len(), (target * target * 4) as usize);
+
+        let mut min_x = target;
+        let mut max_x = 0u32;
+        let mut min_y = target;
+        let mut max_y = 0u32;
+        let mut sum_x = 0.0f64;
+        let mut sum_y = 0.0f64;
+        let mut count = 0.0f64;
+
+        for y in 0..target {
+            for x in 0..target {
+                let a = out[((y * target + x) * 4 + 3) as usize];
+                if a > 8 {
+                    min_x = min_x.min(x);
+                    max_x = max_x.max(x);
+                    min_y = min_y.min(y);
+                    max_y = max_y.max(y);
+                    sum_x += f64::from(x);
+                    sum_y += f64::from(y);
+                    count += 1.0;
+                }
+            }
+        }
+
+        assert!(count > 0.0, "centered icon must contain opaque pixels");
+        // Verify zero edge clipping (~8% inset on every side of 64x64)
+        assert!(min_x >= 4 && max_x <= target - 5);
+        assert!(min_y >= 4 && max_y <= target - 5);
+        // Verify optical centroid is dead-center at (31.5, 31.5) within <= 1px
+        let cx = sum_x / count;
+        let cy = sum_y / count;
+        assert!((cx - 31.5).abs() <= 1.0, "expected cx ~31.5, got {cx}");
+        assert!((cy - 31.5).abs() <= 1.0, "expected cy ~31.5, got {cy}");
     }
 }

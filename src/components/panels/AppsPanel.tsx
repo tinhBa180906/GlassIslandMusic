@@ -9,7 +9,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { pushNotchHudEvent, useAppsStore } from "../../store";
+import { pushNotchHudEvent, useAppsStore, useUiStore } from "../../store";
 import { filterAppsByQuery, getAppMonogram } from "../../utils/appsLogic";
 
 interface AppsPanelProps {
@@ -35,10 +35,17 @@ export function AppsPanel({
   const scanningInstalled = useAppsStore((s) => s.scanningInstalled);
   const browseAndPinApp = useAppsStore((s) => s.browseAndPinApp);
   const scanInstalledApps = useAppsStore((s) => s.scanInstalledApps);
+  const refreshPinnedAppIcons = useAppsStore((s) => s.refreshPinnedAppIcons);
   const pinDiscoveredApp = useAppsStore((s) => s.pinDiscoveredApp);
   const removePinnedApp = useAppsStore((s) => s.removePinnedApp);
   const movePinnedApp = useAppsStore((s) => s.movePinnedApp);
   const launchApp = useAppsStore((s) => s.launchApp);
+  const themeMode = useUiStore((s) => s.themeMode);
+  const isLight = themeMode === "light";
+
+  useEffect(() => {
+    void refreshPinnedAppIcons();
+  }, [refreshPinnedAppIcons]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -89,12 +96,32 @@ export function AppsPanel({
     }
   };
 
+  const cardCls = isLight
+    ? "border-slate-900/[0.09] bg-slate-900/[0.045] hover:border-slate-900/20 hover:bg-slate-900/[0.09]"
+    : "border-white/10 bg-white/[0.045] hover:border-white/25 hover:bg-white/[0.11]";
+  const iconBoxCls = isLight
+    ? "border-slate-900/[0.09] bg-white/80 shadow-xs"
+    : "border-white/[0.08] bg-white/[0.06]";
+  const actionChipCls = isLight
+    ? "bg-slate-900/[0.08] text-slate-800 hover:bg-slate-900/[0.14]"
+    : "bg-white/10 text-white/90 hover:bg-white/18";
+
   return (
     <div className="relative flex h-full flex-col gap-2">
       {/* Top Bar: Filter Input + Browse + Installed */}
       <div className="flex items-center gap-1.5">
-        <div className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5">
-          <Search className="h-3 w-3 shrink-0 text-white/55" />
+        <div
+          className={`flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-full border px-2.5 ${
+            isLight
+              ? "border-slate-900/12 bg-slate-900/[0.05]"
+              : "border-white/15 bg-white/10"
+          }`}
+        >
+          <Search
+            className={`h-3 w-3 shrink-0 ${
+              isLight ? "text-slate-500" : "text-white/55"
+            }`}
+          />
           <input
             ref={inputRef}
             type="text"
@@ -105,7 +132,11 @@ export function AppsPanel({
             onBlur={() => onInputFocusChange(false)}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder-white/45 outline-none"
+            className={`min-w-0 flex-1 bg-transparent text-xs outline-none ${
+              isLight
+                ? "text-slate-900 placeholder-slate-500"
+                : "text-white placeholder-white/45"
+            }`}
           />
         </div>
 
@@ -113,7 +144,7 @@ export function AppsPanel({
           type="button"
           onClick={() => void browseAndPinApp()}
           title="Browse .exe or .lnk"
-          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2.5 text-[10px] font-medium text-white/90 hover:bg-white/18"
+          className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[10px] font-medium transition-colors ${actionChipCls}`}
         >
           <FolderPlus className="h-3 w-3" />
           <span>Browse</span>
@@ -126,7 +157,9 @@ export function AppsPanel({
           className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[10px] font-semibold transition-colors ${
             showInstalled
               ? "text-slate-950"
-              : "bg-white/12 text-white hover:bg-white/20"
+              : isLight
+                ? "bg-slate-900/[0.10] text-slate-900 hover:bg-slate-900/[0.16]"
+                : "bg-white/12 text-white hover:bg-white/20"
           }`}
         >
           <Plus className="h-3 w-3" />
@@ -235,10 +268,10 @@ export function AppsPanel({
               {filteredPinned.map((app, idx) => (
                 <div
                   key={app.id}
-                  className="group relative flex min-w-0 flex-col items-center justify-center rounded-xl border border-white/10 bg-white/[0.045] px-2 py-2.5 text-center transition-all hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.11]"
+                  className={`group relative flex min-w-0 flex-col items-center justify-center rounded-xl border px-2 py-2.5 text-center transition-all hover:-translate-y-0.5 ${cardCls}`}
                 >
-                  {/* Hover Controls: Move Left / Right / Remove */}
-                  <div className="absolute top-1 right-1 left-1 z-10 flex items-center justify-between opacity-0 transition-opacity group-hover:opacity-100">
+                  {/* Strictly absolute hover controls so icon & label stay dead-center */}
+                  <div className="pointer-events-none absolute top-1.5 right-1.5 left-1.5 z-10 flex items-center justify-between opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100">
                     <div className="flex items-center gap-0.5">
                       {idx > 0 && (
                         <button
@@ -297,27 +330,33 @@ export function AppsPanel({
                         }
                       });
                     }}
-                    className="flex w-full min-w-0 cursor-pointer flex-col items-center justify-center text-center"
+                    className="flex w-full min-w-0 cursor-pointer flex-col items-center justify-center gap-2 text-center"
                   >
-                    <div className="mx-auto flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.06]">
+                    <div
+                      className={`relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border ${iconBoxCls}`}
+                    >
                       {app.iconDataUrl ? (
                         <img
                           src={app.iconDataUrl}
                           alt={app.name}
-                          className="pointer-events-none m-0 block h-6 w-6 object-contain p-0 select-none"
+                          className="pointer-events-none block h-7 w-7 object-contain select-none"
                         />
                       ) : (
                         <span
                           style={{
                             background: `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
                           }}
-                          className="flex h-6 w-6 items-center justify-center rounded-md text-xs leading-none font-semibold text-slate-950"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-xs leading-none font-semibold text-slate-950"
                         >
                           {getAppMonogram(app.name)}
                         </span>
                       )}
                     </div>
-                    <span className="mt-1.5 w-full truncate px-0.5 text-center text-[11px] leading-tight font-medium text-white/90">
+                    <span
+                      className={`w-full truncate text-center text-[11px] leading-tight font-medium ${
+                        isLight ? "text-slate-900" : "text-white/90"
+                      }`}
+                    >
                       {app.name}
                     </span>
                   </button>
@@ -327,12 +366,22 @@ export function AppsPanel({
                 <button
                   type="button"
                   onClick={() => void browseAndPinApp()}
-                  className="flex min-w-0 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-white/16 bg-white/[0.02] px-2 py-2.5 text-center text-white/60 transition-colors hover:border-white/30 hover:bg-white/[0.06] hover:text-white"
+                  className={`flex min-w-0 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-2 py-2.5 text-center transition-colors ${
+                    isLight
+                      ? "border-slate-900/16 bg-slate-900/[0.025] text-slate-600 hover:border-slate-900/30 hover:bg-slate-900/[0.06] hover:text-slate-900"
+                      : "border-white/16 bg-white/[0.02] text-white/60 hover:border-white/30 hover:bg-white/[0.06] hover:text-white"
+                  }`}
                 >
-                  <div className="mx-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/[0.03]">
+                  <div
+                    className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-dashed ${
+                      isLight
+                        ? "border-slate-900/15 bg-white/60"
+                        : "border-white/15 bg-white/[0.03]"
+                    }`}
+                  >
                     <Plus className="h-4 w-4" strokeWidth={2} />
                   </div>
-                  <span className="mt-1.5 w-full truncate px-0.5 text-center text-[11px] leading-tight font-medium">
+                  <span className="w-full truncate text-center text-[11px] leading-tight font-medium">
                     Pin App
                   </span>
                 </button>
