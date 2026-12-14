@@ -3,6 +3,7 @@ export * from "./captureShelfControls";
 export * from "./client";
 export * from "./channels";
 export * from "./launcher";
+export * from "./liveActivities";
 export * from "./lyrics";
 export * from "./media";
 export * from "./playback";

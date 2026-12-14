@@ -116,6 +116,25 @@ test("resolveCompactDisplayMode follows strict priority hierarchy down to custom
     }),
     "hud",
   );
+
+  // Live Activity sits strictly between recording and download
+  assert.equal(
+    resolveCompactDisplayMode({
+      ...idleBase,
+      hasActiveLiveActivity: true,
+      hasActiveDownload: true,
+      hasActiveMusicSession: true,
+    }),
+    "live_activity",
+  );
+  assert.equal(
+    resolveCompactDisplayMode({
+      ...idleBase,
+      isRecordingActive: true,
+      hasActiveLiveActivity: true,
+    }),
+    "recording",
+  );
 });
 
 test("computeCompactShellDimensions returns exact slim thin_line, timer, and custom_idle widths", () => {
@@ -188,6 +207,22 @@ test("computeCompactShellDimensions returns exact slim thin_line, timer, and cus
     computeCompactShellDimensions({ mode: "hello", notchStyle: "floating" }),
     HELLO_INTRO_DIMENSIONS.floating,
   );
+
+  // Live Activity compact pill width & privacy indicator override over thin_line
+  const liveAct = computeCompactShellDimensions({
+    mode: "live_activity",
+    notchStyle: "docked",
+  });
+  assert.equal(liveAct.width, 268);
+  assert.equal(liveAct.isThinLine, false);
+
+  const privacyThinOverride = computeCompactShellDimensions({
+    mode: "thin_line",
+    notchStyle: "docked",
+    hasActivePrivacyIndicator: true,
+  });
+  assert.equal(privacyThinOverride.isThinLine, false);
+  assert.equal(privacyThinOverride.width, 96);
 });
 
 test("formatCompactCountdown formats MM:SS, H:MM:SS, and flags final 10s urgency", () => {

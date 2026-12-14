@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Activity,
   BellOff,
   BellRing,
   Check,
@@ -16,7 +17,7 @@ import {
   systemRequestNotificationAccess,
   type NotificationAccessStatus,
 } from "../../ipc";
-import { useHudStore } from "../../store";
+import { useHudStore, useLiveActivityStore, useUiStore } from "../../store";
 
 interface NotificationsPanelProps {
   primaryColor: string;
@@ -44,6 +45,11 @@ export function NotificationsPanel({ primaryColor }: NotificationsPanelProps) {
   );
   const dismissNotification = useHudStore((s) => s.dismissNotification);
   const clearAllNotifications = useHudStore((s) => s.clearAllNotifications);
+  const liveActivities = useLiveActivityStore((s) => s.items);
+  const dismissLiveActivity = useLiveActivityStore((s) => s.dismissActivity);
+  const clearLiveActivities = useLiveActivityStore((s) => s.clearAll);
+  const themeMode = useUiStore((s) => s.themeMode);
+  const isLight = themeMode === "light";
 
   const [accessStatus, setAccessStatus] =
     useState<NotificationAccessStatus>("pending");
@@ -130,6 +136,127 @@ export function NotificationsPanel({ primaryColor }: NotificationsPanelProps) {
           </button>
         )}
       </div>
+
+      {/* Active Live Activities Section (`FEAT-3.8.0`) */}
+      {liveActivities.length > 0 && (
+        <div
+          className={`flex shrink-0 flex-col gap-1.5 rounded-xl border p-2 ${
+            isLight
+              ? "border-slate-900/10 bg-slate-900/[0.04]"
+              : "border-white/10 bg-white/[0.04]"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span
+              className={`inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide ${
+                isLight ? "text-slate-700" : "text-sky-200"
+              }`}
+            >
+              <Activity className="h-3 w-3" />
+              <span>Live Activities ({liveActivities.length})</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void clearLiveActivities()}
+              className={`cursor-pointer text-[9.5px] font-medium ${
+                isLight
+                  ? "text-slate-500 hover:text-slate-900"
+                  : "text-white/55 hover:text-white"
+              }`}
+            >
+              Clear
+            </button>
+          </div>
+          <div className="flex max-h-[86px] flex-col gap-1 overflow-y-auto pr-0.5">
+            {liveActivities.map((act) => {
+              const accent =
+                act.state === "success"
+                  ? "#30D158"
+                  : act.state === "warning"
+                    ? "#FF9F0A"
+                    : act.state === "error"
+                      ? "#FB7185"
+                      : act.accentColor ?? primaryColor;
+              const pct =
+                typeof act.progress === "number" && Number.isFinite(act.progress)
+                  ? Math.max(0, Math.min(100, Math.round(act.progress)))
+                  : null;
+              return (
+                <div
+                  key={act.id}
+                  className={`flex flex-col gap-1 rounded-lg border px-2 py-1.5 ${
+                    isLight
+                      ? "border-slate-900/[0.08] bg-white/75"
+                      : "border-white/[0.08] bg-white/[0.045]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        style={{ backgroundColor: `${accent}24`, color: accent }}
+                        className="shrink-0 rounded px-1.5 py-0.2 font-mono text-[8.5px] font-semibold uppercase"
+                      >
+                        {act.source}
+                      </span>
+                      <span
+                        className={`truncate text-[10.5px] font-semibold ${
+                          isLight ? "text-slate-900" : "text-white"
+                        }`}
+                      >
+                        {act.title}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {(act.statusText || pct !== null) && (
+                        <span
+                          style={{ color: accent }}
+                          className="font-mono text-[9.5px] font-semibold tabular-nums"
+                        >
+                          {act.statusText ?? `${pct}%`}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void dismissLiveActivity(act.id)}
+                        aria-label={`Dismiss ${act.title}`}
+                        className={`flex h-4 w-4 cursor-pointer items-center justify-center rounded-full ${
+                          isLight
+                            ? "text-slate-500 hover:bg-slate-900/10 hover:text-slate-900"
+                            : "text-white/55 hover:bg-white/15 hover:text-white"
+                        }`}
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
+                  </div>
+                  {act.subtitle && (
+                    <p
+                      className={`truncate text-[9.5px] ${
+                        isLight ? "text-slate-600" : "text-white/60"
+                      }`}
+                    >
+                      {act.subtitle}
+                    </p>
+                  )}
+                  <div
+                    className={`h-1 w-full overflow-hidden rounded-full ${
+                      isLight ? "bg-slate-900/10" : "bg-white/10"
+                    }`}
+                  >
+                    <div
+                      style={{
+                        width: pct !== null ? `${pct}%` : "45%",
+                        backgroundColor: accent,
+                      }}
+                      className={`h-full rounded-full ${pct === null ? "animate-pulse" : ""}`}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Scrollable Notification Feed */}
       <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">

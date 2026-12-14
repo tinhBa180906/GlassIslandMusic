@@ -1,10 +1,16 @@
+import { useEffect, useState } from "react";
 import {
+  Activity,
   BatteryCharging,
+  Check,
   CircleDot,
   Clock,
   CloudSun,
+  Copy,
   Droplets,
   LayoutPanelTop,
+  Mic,
+  MicOff,
   Monitor,
   Moon,
   Palette,
@@ -14,12 +20,21 @@ import {
   Sparkles,
   StickyNote,
   Sun,
+  Terminal,
   X,
 } from "lucide-react";
 import {
+  clipboardWriteText,
+  liveActivitiesGetState,
+  liveActivitiesSetEnabled,
+  liveActivitiesUpsert,
+  privacyGetState,
+  privacyToggleMicMute,
   setGlassMode,
   setIslandTopEdgeOffset,
   windowSetDockedMode,
+  type LiveActivitiesStateSnapshot,
+  type PrivacyStateSnapshot,
 } from "../../ipc";
 import { useSettingsStore, useUiStore, type NotchStyle } from "../../store";
 import {
@@ -98,6 +113,8 @@ export function AppearanceTab() {
   const startupHelloEnabled = useUiStore((s) => s.startupHelloEnabled);
   const topEdgeDragEnabled = useUiStore((s) => s.topEdgeDragEnabled);
   const topEdgeOffsetX = useUiStore((s) => s.topEdgeOffsetX);
+  const liveActivitiesEnabled = useUiStore((s) => s.liveActivitiesEnabled);
+  const privacyIndicatorEnabled = useUiStore((s) => s.privacyIndicatorEnabled);
 
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const setLiquidWaveEnabled = useUiStore((s) => s.setLiquidWaveEnabled);
@@ -121,6 +138,115 @@ export function AppearanceTab() {
   );
   const setTopEdgeDragEnabled = useUiStore((s) => s.setTopEdgeDragEnabled);
   const resetTopEdgePosition = useUiStore((s) => s.resetTopEdgePosition);
+  const setLiveActivitiesEnabled = useUiStore(
+    (s) => s.setLiveActivitiesEnabled,
+  );
+  const setPrivacyIndicatorEnabled = useUiStore(
+    (s) => s.setPrivacyIndicatorEnabled,
+  );
+
+  const [apiSnap, setApiSnap] = useState<LiveActivitiesStateSnapshot | null>(
+    null,
+  );
+  const [privacySnap, setPrivacySnap] = useState<PrivacyStateSnapshot | null>(
+    null,
+  );
+  const [copiedKey, setCopiedKey] = useState<"endpoint" | "cli" | null>(null);
+  const [demoBusy, setDemoBusy] = useState(false);
+
+  useEffect(() => {
+    void liveActivitiesGetState()
+      .then((snap) => setApiSnap(snap))
+      .catch(() => {});
+    void privacyGetState()
+      .then((snap) => setPrivacySnap(snap))
+      .catch(() => {});
+  }, []);
+
+  const handleToggleLiveApi = (next: boolean) => {
+    setLiveActivitiesEnabled(next);
+    void liveActivitiesSetEnabled(next)
+      .then((snap) => setApiSnap(snap))
+      .catch(() => {});
+  };
+
+  const handleCopySnippet = (key: "endpoint" | "cli", text: string) => {
+    void clipboardWriteText(text)
+      .then(() => {
+        setCopiedKey(key);
+        window.setTimeout(() => {
+          setCopiedKey((prev) => (prev === key ? null : prev));
+        }, 1400);
+      })
+      .catch(() => {});
+  };
+
+  const handleSendDemoActivity = () => {
+    if (demoBusy) return;
+    setDemoBusy(true);
+    const demoId = "settings-demo-build";
+    const steps: ReadonlyArray<{
+      delayMs: number;
+      progress: number;
+      statusText: string;
+      state: "active" | "success";
+      title: string;
+      ttlSeconds: number;
+    }> = [
+      {
+        delayMs: 0,
+        progress: 18,
+        statusText: "18%",
+        state: "active",
+        title: "Vite Production Build",
+        ttlSeconds: 12,
+      },
+      {
+        delayMs: 1100,
+        progress: 54,
+        statusText: "54%",
+        state: "active",
+        title: "Vite Production Build",
+        ttlSeconds: 12,
+      },
+      {
+        delayMs: 2200,
+        progress: 86,
+        statusText: "86%",
+        state: "active",
+        title: "Bundling Assets...",
+        ttlSeconds: 12,
+      },
+      {
+        delayMs: 3300,
+        progress: 100,
+        statusText: "Done",
+        state: "success",
+        title: "Build Complete",
+        ttlSeconds: 4,
+      },
+    ];
+    for (const step of steps) {
+      window.setTimeout(() => {
+        void liveActivitiesUpsert({
+          id: demoId,
+          source: "vscode",
+          title: step.title,
+          subtitle: "GlassIsland Music v3.8.0",
+          statusText: step.statusText,
+          progress: step.progress,
+          state: step.state,
+          icon: "terminal",
+          accentColor: step.state === "success" ? "#30D158" : "#38BDF8",
+          priority: 80,
+          ttlSeconds: step.ttlSeconds,
+        }).catch(() => {});
+        if (step.state === "success") {
+          setDemoBusy(false);
+        }
+      }, step.delayMs);
+    }
+  };
 
   const isDocked = notchStyle === "docked";
   const isPitchBlack = surfaceStyle === "pitch_black";
@@ -1097,6 +1223,148 @@ export function AppearanceTab() {
               ))}
             </div>
           ) : null}
+        </div>
+      </section>
+
+      {/* Live Activities Local API & Privacy Indicator (`FEAT-3.8.0`) */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div className="flex items-start justify-between gap-4 p-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Activity className="h-4 w-4 text-sky-300" />
+              <h3 className="text-sm font-medium text-white">
+                Live Activities API &amp; Privacy Indicator
+              </h3>
+              <span
+                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                  apiSnap?.running
+                    ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
+                    : "border-white/10 bg-white/[0.05] text-slate-300"
+                }`}
+              >
+                {apiSnap?.running ? "Listening · 127.0.0.1:17845" : "Stopped"}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+              Push real-time build progress, CI jobs, or meeting countdowns to
+              the notch over loopback HTTP/WebSocket, and monitor active Mic
+              &amp; Camera sessions with 1-click mute.
+            </p>
+          </div>
+        </div>
+
+        <ToggleRow
+          title="Mic & Camera Privacy Indicator"
+          description="Display iOS-style green (Camera) and orange (Mic) privacy dots on the notch with 1-click global microphone mute."
+          checked={privacyIndicatorEnabled}
+          onChange={setPrivacyIndicatorEnabled}
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            {privacySnap &&
+            (privacySnap.cameraActive || privacySnap.micActive) ? (
+              <>
+                {privacySnap.cameraActive && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/12 px-2.5 py-0.5 text-emerald-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#30D158]" />
+                    Camera: {privacySnap.cameraApps.join(", ") || "Active"}
+                  </span>
+                )}
+                {privacySnap.micActive && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/12 px-2.5 py-0.5 text-amber-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#FF9F0A]" />
+                    Mic: {privacySnap.micApps.join(", ") || "Active"}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="text-slate-400">
+                No apps currently using Mic or Camera
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              void privacyToggleMicMute()
+                .then((snap) => setPrivacySnap(snap))
+                .catch(() => {});
+            }}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors active:scale-95 ${
+              privacySnap?.micMuted
+                ? "border-rose-400/40 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30"
+                : "border-white/12 bg-white/[0.06] text-slate-200 hover:bg-white/[0.12] hover:text-white"
+            }`}
+          >
+            {privacySnap?.micMuted ? (
+              <MicOff className="h-3 w-3" />
+            ) : (
+              <Mic className="h-3 w-3" />
+            )}
+            <span>
+              {privacySnap?.micMuted ? "Mic Muted (Unmute)" : "Test Mute Toggle"}
+            </span>
+          </button>
+        </div>
+
+        <ToggleRow
+          title="Local Live Activities API (127.0.0.1:17845)"
+          description="Loopback-only HTTP & WebSocket server for CLI scripts, VS Code tasks, and local automations."
+          checked={liveActivitiesEnabled}
+          onChange={handleToggleLiveApi}
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                handleCopySnippet(
+                  "endpoint",
+                  `${apiSnap?.endpointHttp ?? "http://127.0.0.1:17845"}/v1/activities/upsert  |  ${apiSnap?.endpointWs ?? "ws://127.0.0.1:17845/v1/ws"}`,
+                )
+              }
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.12] hover:text-white"
+            >
+              {copiedKey === "endpoint" ? (
+                <Check className="h-3 w-3 text-emerald-300" />
+              ) : (
+                <Copy className="h-3 w-3" />
+              )}
+              <span>
+                {copiedKey === "endpoint" ? "Copied!" : "Copy HTTP/WS Endpoint"}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleCopySnippet(
+                  "cli",
+                  `node tools/glassisland-cli/glassisland.mjs run --title "Build" -- npm run build`,
+                )
+              }
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.12] hover:text-white"
+            >
+              {copiedKey === "cli" ? (
+                <Check className="h-3 w-3 text-emerald-300" />
+              ) : (
+                <Terminal className="h-3 w-3" />
+              )}
+              <span>
+                {copiedKey === "cli" ? "Copied!" : "Copy CLI Command"}
+              </span>
+            </button>
+          </div>
+          <button
+            type="button"
+            disabled={demoBusy || !liveActivitiesEnabled}
+            onClick={handleSendDemoActivity}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-sky-300/40 bg-sky-400/18 px-3 py-1 text-[11px] font-semibold text-sky-100 transition-colors hover:bg-sky-400/28 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Play className="h-2.5 w-2.5 fill-current" />
+            <span>{demoBusy ? "Sending Demo..." : "Send Demo Activity"}</span>
+          </button>
         </div>
       </section>
     </div>

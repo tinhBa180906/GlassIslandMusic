@@ -15,9 +15,13 @@ import {
 } from "../../ipc";
 import {
   initDownloadStoreListener,
+  initLiveActivityStoreListener,
+  initPrivacyStoreListener,
   useDownloadStore,
   useHudStore,
+  useLiveActivityStore,
   useMediaStore,
+  usePrivacyStore,
   useProductivityStore,
   useRecorderStore,
   useShelfStore,
@@ -111,6 +115,8 @@ export function DynamicIsland() {
   const topEdgeDragEnabled = useUiStore((s) => s.topEdgeDragEnabled);
   const topEdgeOffsetX = useUiStore((s) => s.topEdgeOffsetX);
   const setTopEdgeOffsetX = useUiStore((s) => s.setTopEdgeOffsetX);
+  const liveActivitiesEnabled = useUiStore((s) => s.liveActivitiesEnabled);
+  const privacyIndicatorEnabled = useUiStore((s) => s.privacyIndicatorEnabled);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
@@ -160,9 +166,32 @@ export function DynamicIsland() {
   const stopRecording = useRecorderStore((s) => s.stopRecording);
   const activeDownloads = useDownloadStore((s) => s.active);
   const primaryActiveDownload = activeDownloads[0] ?? null;
+  const liveActivities = useLiveActivityStore((s) => s.items);
+  const primaryLiveActivity = liveActivitiesEnabled
+    ? (liveActivities[0] ?? null)
+    : null;
+  const privacyMicActive = usePrivacyStore((s) => s.micActive);
+  const privacyCameraActive = usePrivacyStore((s) => s.cameraActive);
+  const privacyMicMuted = usePrivacyStore((s) => s.micMuted);
+  const privacyMicSupported = usePrivacyStore((s) => s.micSupported);
+  const privacyMicApps = usePrivacyStore((s) => s.micApps);
+  const privacyCameraApps = usePrivacyStore((s) => s.cameraApps);
+  const privacySnapshot = {
+    micActive: privacyMicActive,
+    cameraActive: privacyCameraActive,
+    micMuted: privacyMicMuted,
+    micSupported: privacyMicSupported,
+    micApps: privacyMicApps,
+    cameraApps: privacyCameraApps,
+  };
+  const hasActivePrivacyIndicator = Boolean(
+    privacyIndicatorEnabled && (privacyCameraActive || privacyMicActive),
+  );
 
   useEffect(() => {
     initDownloadStoreListener();
+    initLiveActivityStoreListener();
+    initPrivacyStoreListener();
   }, []);
 
   const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
@@ -367,6 +396,7 @@ export function DynamicIsland() {
       isHelloIntroActive ||
       isDraggingTopEdge ||
       isRecordingActive ||
+      primaryLiveActivity ||
       primaryActiveDownload,
   );
   const notchBehavior = useNotchBehavior({
@@ -385,6 +415,7 @@ export function DynamicIsland() {
     hasHudOverride: Boolean(activeHud),
     isHelloIntroActive,
     isRecordingActive,
+    hasActiveLiveActivity: Boolean(primaryLiveActivity),
     hasActiveDownload: Boolean(primaryActiveDownload),
     hasActiveCountdown,
     hasActiveMusicSession: isPlaying || Boolean(systemNotice),
@@ -454,6 +485,7 @@ export function DynamicIsland() {
     idleNoteText,
     idleShowSeconds,
     idlePetEnabled: petEnabled,
+    hasActivePrivacyIndicator,
   });
   const dims =
     islandState === "EXPANDED" || islandState === "EXTENDED"
@@ -1090,6 +1122,9 @@ export function DynamicIsland() {
                 recordingKind={recordingKind}
                 recordingElapsedMs={recordingElapsedMs}
                 activeDownload={primaryActiveDownload}
+                activeLiveActivity={primaryLiveActivity}
+                privacyState={privacySnapshot}
+                privacyIndicatorEnabled={privacyIndicatorEnabled}
                 systemNotice={systemNotice}
                 activeHud={activeHud}
                 bandsRef={fftBandsRef}

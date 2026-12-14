@@ -3,6 +3,7 @@ pub mod auth;
 pub mod capture_shelf_controls;
 pub mod graphics;
 pub mod launcher;
+pub mod live_activities;
 pub mod lyrics;
 pub mod media;
 pub mod playback;

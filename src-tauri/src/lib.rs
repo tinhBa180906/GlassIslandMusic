@@ -33,10 +33,12 @@ use crate::platform::windows::fullscreen::spawn_fullscreen_watcher;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::hit_test::spawn_hit_test_worker;
 use crate::platform::windows::hit_test::AtomicIslandBounds;
+use crate::platform::windows::live_activity_server::LiveActivitiesService;
 use crate::platform::windows::media_session::SystemMediaService;
 use crate::platform::windows::notification_monitor::spawn_notification_monitor;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::power::spawn_power_session_watcher;
+use crate::platform::windows::privacy_monitor::spawn_privacy_monitor;
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
@@ -65,6 +67,7 @@ pub struct AppState {
     pub hotkeys: Arc<HotkeyManager>,
     pub clipboard_echo_guard: Arc<ClipboardSelfEchoGuard>,
     pub system_media: Arc<SystemMediaService>,
+    pub live_activities: LiveActivitiesService,
     pub shutdown_token: CancellationToken,
 }
 
@@ -213,6 +216,9 @@ pub fn run() {
             spawn_action_hud_monitor(app.handle().clone(), shutdown_token.clone());
             spawn_notification_monitor(app.handle().clone(), shutdown_token.clone());
             spawn_download_monitor(app.handle().clone(), shutdown_token.clone());
+            spawn_privacy_monitor(app.handle().clone(), shutdown_token.clone());
+            let live_activities =
+                LiveActivitiesService::spawn(app.handle().clone(), shutdown_token.clone(), true);
 
             let app_state = AppState {
                 db: Arc::clone(&db),
@@ -230,6 +236,7 @@ pub fn run() {
                 hotkeys: Arc::clone(&hotkeys),
                 clipboard_echo_guard: Arc::clone(&clipboard_echo_guard),
                 system_media,
+                live_activities,
                 shutdown_token: shutdown_token.clone(),
             };
             app.manage(app_state);
@@ -424,7 +431,15 @@ pub fn run() {
             commands::launcher::launcher_pick_app,
             commands::launcher::launcher_scan_installed_apps,
             commands::launcher::launcher_extract_icon,
-            commands::launcher::launcher_open_app
+            commands::launcher::launcher_open_app,
+            commands::live_activities::live_activities_get_state,
+            commands::live_activities::live_activities_set_enabled,
+            commands::live_activities::live_activities_upsert,
+            commands::live_activities::live_activities_dismiss,
+            commands::live_activities::live_activities_clear_all,
+            commands::live_activities::privacy_get_state,
+            commands::live_activities::privacy_toggle_mic_mute,
+            commands::live_activities::privacy_set_mic_mute
         ]);
 
     match builder.build(tauri::generate_context!()) {

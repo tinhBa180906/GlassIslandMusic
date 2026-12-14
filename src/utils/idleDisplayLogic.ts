@@ -12,6 +12,7 @@ export type CompactDisplayMode =
   | "hud"
   | "hello"
   | "recording"
+  | "live_activity"
   | "download"
   | "timer"
   | "music"
@@ -67,6 +68,7 @@ export interface CompactDisplayModeInput {
   hasHudOverride: boolean;
   isHelloIntroActive?: boolean;
   isRecordingActive: boolean;
+  hasActiveLiveActivity?: boolean;
   hasActiveDownload: boolean;
   hasActiveCountdown: boolean;
   hasActiveMusicSession: boolean;
@@ -80,10 +82,11 @@ export interface CompactDisplayModeInput {
  * 1. `hud` (Volume/Brightness OSD, Notifications, Action Micro-HUDs)
  * 2. `hello` (Apple-style cursive startup greeting on app launch / manual replay)
  * 3. `recording` (Active Screen/Voice recording pill)
- * 4. `download` (Active Windows Download progress pill)
- * 5. `timer` (Active running/paused countdown timer — ALWAYS visible even without music!)
- * 6. `music` (Active playing music session)
- * 7. True idle:
+ * 4. `live_activity` (Active local Live Activity pushed via HTTP/WS/CLI)
+ * 5. `download` (Active Windows Download progress pill)
+ * 6. `timer` (Active running/paused countdown timer — ALWAYS visible even without music!)
+ * 7. `music` (Active playing music session)
+ * 8. True idle:
  *    - `custom_idle` if any active custom idle widget is enabled (even when pet is OFF)
  *    - `pet` if `idlePetEnabled === true`
  *    - `thin_line` otherwise (sleek slim horizontal bar when pet & custom widgets are OFF)
@@ -94,6 +97,7 @@ export function resolveCompactDisplayMode(
   if (input.hasHudOverride) return "hud";
   if (input.isHelloIntroActive) return "hello";
   if (input.isRecordingActive) return "recording";
+  if (input.hasActiveLiveActivity) return "live_activity";
   if (input.hasActiveDownload) return "download";
   if (input.hasActiveCountdown) return "timer";
   if (input.hasActiveMusicSession) return "music";
@@ -123,6 +127,7 @@ export interface CompactShellDimensionsInput {
   idleNoteText?: string;
   idleShowSeconds?: boolean;
   idlePetEnabled?: boolean;
+  hasActivePrivacyIndicator?: boolean;
 }
 
 export interface CompactShellDimensions {
@@ -145,6 +150,14 @@ export function computeCompactShellDimensions(
 
   switch (input.mode) {
     case "thin_line":
+      if (input.hasActivePrivacyIndicator) {
+        return {
+          width: 96,
+          height: standardHeight,
+          borderRadius: standardRadius,
+          isThinLine: false,
+        };
+      }
       return isDocked
         ? { width: 132, height: 8, borderRadius: 8, isThinLine: true }
         : { width: 120, height: 6, borderRadius: 6, isThinLine: true };
@@ -162,6 +175,13 @@ export function computeCompactShellDimensions(
     case "recording":
       return {
         width: 232,
+        height: standardHeight,
+        borderRadius: standardRadius,
+        isThinLine: false,
+      };
+    case "live_activity":
+      return {
+        width: 268,
         height: standardHeight,
         borderRadius: standardRadius,
         isThinLine: false,

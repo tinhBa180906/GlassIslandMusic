@@ -3,15 +3,30 @@ import {
   ArrowDown,
   Battery,
   BatteryCharging,
+  Bell,
+  Calendar,
+  Cpu,
+  Download,
+  GitBranch,
   Mic,
+  MicOff,
+  Sparkles,
   Square,
   StickyNote,
+  Terminal,
   Timer,
+  Upload,
   Video,
 } from "lucide-react";
 import type { LiveClockSnapshot } from "../../hooks/useLiveClock";
 import type { PetTelemetryState } from "../../hooks/usePetTelemetry";
-import type { DownloadItem, SystemMediaState } from "../../ipc";
+import type {
+  DownloadItem,
+  LiveActivityIconKind,
+  LiveActivityItem,
+  PrivacyStateSnapshot,
+  SystemMediaState,
+} from "../../ipc";
 import type {
   ActiveNotchHud,
   RecordingKind,
@@ -85,6 +100,9 @@ interface CompactViewProps {
   recordingKind?: RecordingKind | null;
   recordingElapsedMs?: number;
   activeDownload?: DownloadItem | null;
+  activeLiveActivity?: LiveActivityItem | null;
+  privacyState?: PrivacyStateSnapshot | null;
+  privacyIndicatorEnabled?: boolean;
   systemNotice: string | null;
   activeHud?: ActiveNotchHud | null;
   bandsRef: RefObject<Float32Array>;
@@ -94,6 +112,68 @@ interface CompactViewProps {
   onOpenCaptureStudio?: () => void;
   onOpenTimer?: () => void;
   onOpenNotifications?: () => void;
+}
+
+function renderLiveActivityIcon(icon: LiveActivityIconKind, color: string) {
+  const cls = "h-3 w-3 shrink-0";
+  switch (icon) {
+    case "git":
+      return <GitBranch className={cls} style={{ color }} />;
+    case "upload":
+      return <Upload className={cls} style={{ color }} />;
+    case "download":
+      return <Download className={cls} style={{ color }} />;
+    case "calendar":
+      return <Calendar className={cls} style={{ color }} />;
+    case "cpu":
+      return <Cpu className={cls} style={{ color }} />;
+    case "sparkles":
+      return <Sparkles className={cls} style={{ color }} />;
+    case "bell":
+      return <Bell className={cls} style={{ color }} />;
+    default:
+      return <Terminal className={cls} style={{ color }} />;
+  }
+}
+
+function PrivacyDotsBadge({
+  privacy,
+  enabled,
+}: {
+  privacy: PrivacyStateSnapshot | null;
+  enabled: boolean;
+}) {
+  if (!enabled || !privacy || (!privacy.cameraActive && !privacy.micActive)) {
+    return null;
+  }
+  const tooltipParts: string[] = [];
+  if (privacy.cameraActive) {
+    tooltipParts.push(
+      `Camera: ${privacy.cameraApps.join(", ") || "Active"}`,
+    );
+  }
+  if (privacy.micActive) {
+    tooltipParts.push(
+      `Mic${privacy.micMuted ? " (Muted)" : ""}: ${privacy.micApps.join(", ") || "Active"}`,
+    );
+  }
+  return (
+    <span
+      title={tooltipParts.join(" · ")}
+      aria-label={tooltipParts.join(", ")}
+      className="inline-flex shrink-0 items-center gap-1"
+    >
+      {privacy.cameraActive && (
+        <span className="h-[6px] w-[6px] rounded-full bg-[#30D158] shadow-[0_0_6px_rgba(48,209,88,0.85)]" />
+      )}
+      {privacy.micActive &&
+        (privacy.micMuted ? (
+          <MicOff className="h-3 w-3 text-rose-400" strokeWidth={2.2} />
+        ) : (
+          <span className="h-[6px] w-[6px] rounded-full bg-[#FF9F0A] shadow-[0_0_6px_rgba(255,159,10,0.85)]" />
+        ))}
+    </span>
+  );
 }
 
 export function CompactView({
@@ -134,6 +214,9 @@ export function CompactView({
   recordingKind = null,
   recordingElapsedMs = 0,
   activeDownload = null,
+  activeLiveActivity = null,
+  privacyState = null,
+  privacyIndicatorEnabled = true,
   systemNotice,
   activeHud = null,
   bandsRef,
@@ -153,8 +236,14 @@ export function CompactView({
 
   const isLight = themeMode === "light";
 
+  const hasPrivacyDot = Boolean(
+    privacyIndicatorEnabled &&
+      privacyState &&
+      (privacyState.cameraActive || privacyState.micActive),
+  );
+
   // Smart Auto-Tuck Micro-Notch (132x10px) OR Slim Idle Horizontal Line (132x8 / 120x6 when Pet & Widgets are OFF)
-  if (isTucked || compactMode === "thin_line") {
+  if (isTucked || (compactMode === "thin_line" && !hasPrivacyDot)) {
     return (
       <div
         onClick={onExpand}
@@ -180,6 +269,34 @@ export function CompactView({
             isPlaying ? "animate-pulse" : ""
           }`}
         />
+      </div>
+    );
+  }
+
+  // Privacy-only micro-pill when thin_line is active but Camera or Mic is in use (NEVER hide privacy dots!)
+  if (compactMode === "thin_line" && hasPrivacyDot) {
+    return (
+      <div
+        onClick={onExpand}
+        className="flex h-full w-full cursor-pointer items-center justify-center gap-2 px-3"
+      >
+        <PrivacyDotsBadge
+          privacy={privacyState}
+          enabled={privacyIndicatorEnabled}
+        />
+        <span
+          className={`font-mono text-[9.5px] font-semibold uppercase tracking-wide ${
+            isLight ? "text-slate-800" : "text-white/85"
+          }`}
+        >
+          {privacyState?.cameraActive && privacyState?.micActive
+            ? "Cam · Mic"
+            : privacyState?.cameraActive
+              ? "Camera"
+              : privacyState?.micMuted
+                ? "Muted"
+                : "Mic Live"}
+        </span>
       </div>
     );
   }
@@ -270,6 +387,76 @@ export function CompactView({
           <Square className="h-2.5 w-2.5 fill-current" />
           <span>Stop</span>
         </button>
+      </div>
+    );
+  }
+
+  // Local Live Activity Pill (`FEAT-3.8.0`: HTTP/WS/CLI pushed tasks & progress)
+  if (compactMode === "live_activity" && activeLiveActivity) {
+    const stateAccent =
+      activeLiveActivity.state === "success"
+        ? "#30D158"
+        : activeLiveActivity.state === "warning"
+          ? "#FF9F0A"
+          : activeLiveActivity.state === "error"
+            ? "#FB7185"
+            : activeLiveActivity.accentColor ?? primaryColor;
+    const hasProgress =
+      typeof activeLiveActivity.progress === "number" &&
+      Number.isFinite(activeLiveActivity.progress);
+    const pct = hasProgress
+      ? Math.max(0, Math.min(100, Math.round(activeLiveActivity.progress ?? 0)))
+      : null;
+    const rightBadge =
+      activeLiveActivity.statusText ??
+      (pct !== null ? `${pct}%` : activeLiveActivity.state === "success" ? "Done" : null);
+
+    return (
+      <div
+        onClick={() =>
+          onOpenNotifications ? onOpenNotifications() : onExpand()
+        }
+        className="relative flex h-full w-full cursor-pointer items-center justify-between gap-2 overflow-hidden px-3"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          {renderLiveActivityIcon(activeLiveActivity.icon, stateAccent)}
+          <span
+            className={`truncate text-[10.5px] font-semibold ${
+              isLight ? "text-slate-900" : "text-white"
+            }`}
+          >
+            {activeLiveActivity.title}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {rightBadge && (
+            <span
+              style={{ color: stateAccent }}
+              className="font-mono text-[9.5px] font-semibold tabular-nums"
+            >
+              {rightBadge}
+            </span>
+          )}
+          <PrivacyDotsBadge
+            privacy={privacyState}
+            enabled={privacyIndicatorEnabled}
+          />
+        </div>
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-3 bottom-0 h-[2px] overflow-hidden rounded-full ${
+            isLight ? "bg-slate-900/10" : "bg-white/12"
+          }`}
+        >
+          <div
+            style={{
+              width: pct !== null ? `${pct}%` : "48%",
+              backgroundColor: stateAccent,
+              transition: "width 200ms ease",
+            }}
+            className={`h-full rounded-full ${pct === null ? "animate-pulse" : ""}`}
+          />
+        </div>
       </div>
     );
   }
@@ -658,6 +845,10 @@ export function CompactView({
             <span>{liveTimerBadge.label}</span>
           </button>
         )}
+        <PrivacyDotsBadge
+          privacy={privacyState}
+          enabled={privacyIndicatorEnabled}
+        />
         {visualizerEnabled && isPlaying && (
           <FftVisualizer
             variant="compact"

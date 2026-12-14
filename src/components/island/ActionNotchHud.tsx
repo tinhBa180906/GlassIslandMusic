@@ -9,6 +9,8 @@ import {
   Hash,
   Headphones,
   Leaf,
+  Mic,
+  MicOff,
   Pipette,
   Plane,
   Rocket,
@@ -428,6 +430,37 @@ export function ActionNotchHud({
             {hud.detail}
           </span>
         )}
+      </div>
+    );
+  }
+
+  if (hud.kind === "mic_mute") {
+    const isMuted = Boolean(hud.muted);
+    const color = isMuted ? "#FB7185" : "#30D158";
+    return (
+      <div
+        onClick={onExpand}
+        className="track-meta-enter flex h-full w-full cursor-pointer items-center justify-between gap-2 px-3"
+      >
+        <div className="flex items-center gap-2">
+          {isMuted ? (
+            <MicOff className="h-3.5 w-3.5 shrink-0" style={{ color }} />
+          ) : (
+            <Mic className="h-3.5 w-3.5 shrink-0" style={{ color }} />
+          )}
+          <span className="text-[11px] font-semibold text-white">
+            {hud.title}
+          </span>
+        </div>
+        <span
+          style={{
+            backgroundColor: `${color}22`,
+            color,
+          }}
+          className="rounded-full px-2 py-0.5 font-mono text-[9.5px] font-bold tracking-wide uppercase"
+        >
+          {isMuted ? "Muted" : "Live"}
+        </span>
       </div>
     );
   }

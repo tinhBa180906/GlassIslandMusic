@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
-import { Bell, ChevronUp, Moon, Settings, Sun, Zap } from "lucide-react";
+import {
+  Bell,
+  ChevronUp,
+  Mic,
+  MicOff,
+  Moon,
+  Settings,
+  Sun,
+  Zap,
+} from "lucide-react";
 import type { LiveClockSnapshot } from "../../hooks/useLiveClock";
 import {
   openSettings,
@@ -8,6 +17,7 @@ import {
 } from "../../ipc";
 import {
   useHudStore,
+  usePrivacyStore,
   useUiStore,
   type IslandPanelTab,
   type ThemeMode,
@@ -58,6 +68,13 @@ export function TopStatusHeader({
   const activeHud = useHudStore((s) => s.activeHud);
   const unreadCount = useHudStore((s) => s.unreadCount);
   const showHeaderBatteryPill = useUiStore((s) => s.showHeaderBatteryPill);
+  const privacyIndicatorEnabled = useUiStore((s) => s.privacyIndicatorEnabled);
+  const micActive = usePrivacyStore((s) => s.micActive);
+  const cameraActive = usePrivacyStore((s) => s.cameraActive);
+  const micMuted = usePrivacyStore((s) => s.micMuted);
+  const micApps = usePrivacyStore((s) => s.micApps);
+  const cameraApps = usePrivacyStore((s) => s.cameraApps);
+  const toggleMicMute = usePrivacyStore((s) => s.toggleMicMute);
   const [battery, setBattery] = useState<BatteryTelemetry | null>(null);
 
   useEffect(() => {
@@ -202,6 +219,43 @@ export function TopStatusHeader({
             {clock.time}
           </span>
         </span>
+        <button
+          type="button"
+          onClick={() => void toggleMicMute()}
+          title={
+            [
+              cameraActive ? `Camera: ${cameraApps.join(", ") || "Active"}` : null,
+              micActive ? `Mic: ${micApps.join(", ") || "Active"}` : null,
+              micMuted ? "Click to Unmute Mic" : "Click to Mute Mic",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          }
+          aria-label={micMuted ? "Unmute Microphone" : "Mute Microphone"}
+          className={`inline-flex h-5 cursor-pointer items-center gap-1 rounded-full px-1.5 transition-colors active:scale-90 ${
+            micMuted
+              ? isLight
+                ? "bg-rose-500/15 text-rose-600 hover:bg-rose-500/25"
+                : "bg-rose-500/22 text-rose-300 hover:bg-rose-500/32"
+              : privacyIndicatorEnabled && (cameraActive || micActive)
+                ? isLight
+                  ? "bg-slate-900/[0.08] text-slate-800 hover:bg-slate-900/[0.14]"
+                  : "bg-white/12 text-white hover:bg-white/20"
+                : actionBtnClass
+          }`}
+        >
+          {privacyIndicatorEnabled && cameraActive && (
+            <span className="h-1.5 w-1.5 rounded-full bg-[#30D158] shadow-[0_0_5px_rgba(48,209,88,0.85)]" />
+          )}
+          {privacyIndicatorEnabled && micActive && !micMuted && (
+            <span className="h-1.5 w-1.5 rounded-full bg-[#FF9F0A] shadow-[0_0_5px_rgba(255,159,10,0.85)]" />
+          )}
+          {micMuted ? (
+            <MicOff className="h-3 w-3" strokeWidth={2} />
+          ) : (
+            <Mic className="h-3 w-3" strokeWidth={1.9} />
+          )}
+        </button>
         <button
           type="button"
           onClick={() => {

@@ -20,7 +20,8 @@ export type NotchHudKind =
   | "eyedropper"
   | "shelf"
   | "app_launch"
-  | "download_done";
+  | "download_done"
+  | "mic_mute";
 
 export interface RingStrokeDash {
   circumference: number;
@@ -116,6 +117,8 @@ export function getHudBehaviorSpec(kind: NotchHudKind): HudBehaviorSpec {
       return { durationMs: 1900, priority: 2, compactWidthPx: 244 };
     case "download_done":
       return { durationMs: 3400, priority: 3, compactWidthPx: 278 };
+    case "mic_mute":
+      return { durationMs: 1850, priority: 3, compactWidthPx: 214 };
   }
 }
 
@@ -174,6 +177,7 @@ export function shouldDisplayHudEvent(
     case "airplane":
       return prefs.hudAirplaneEnabled;
     case "audio_device":
+    case "mic_mute":
       return prefs.hudAudioDeviceEnabled;
     case "network":
     case "battery_saver":
