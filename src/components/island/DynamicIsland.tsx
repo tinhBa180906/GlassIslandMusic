@@ -34,6 +34,7 @@ import {
   HELLO_INTRO_DURATION_MS,
   computeCompactShellDimensions,
   resolveCompactDisplayMode,
+  resolveCompactPrivacyDots,
 } from "../../utils/idleDisplayLogic";
 import { formatStopwatchMmSs, formatTimerMmSs } from "../../utils/timerLogic";
 import {
@@ -184,9 +185,12 @@ export function DynamicIsland() {
     micApps: privacyMicApps,
     cameraApps: privacyCameraApps,
   };
-  const hasActivePrivacyIndicator = Boolean(
-    privacyIndicatorEnabled && (privacyCameraActive || privacyMicActive),
-  );
+  const hasActivePrivacyIndicator = resolveCompactPrivacyDots({
+    privacyIndicatorEnabled,
+    cameraActive: privacyCameraActive,
+    micActive: privacyMicActive,
+    micMuted: privacyMicMuted,
+  }).hasAnyDot;
 
   useEffect(() => {
     initDownloadStoreListener();

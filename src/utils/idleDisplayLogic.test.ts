@@ -7,6 +7,7 @@ import {
   formatCompactCountdown,
   resolveActiveIdleWidgets,
   resolveCompactDisplayMode,
+  resolveCompactPrivacyDots,
 } from "./idleDisplayLogic.ts";
 
 test("resolveCompactDisplayMode follows strict priority hierarchy down to custom_idle, pet, and thin_line", () => {
@@ -251,4 +252,72 @@ test("formatCompactCountdown formats MM:SS, H:MM:SS, and flags final 10s urgency
     text: "00:00",
     isUrgent: false,
   });
+});
+
+test("resolveCompactPrivacyDots enforces pure iOS dot-only behavior with zero persistent muted icons", () => {
+  // Muted with nothing active -> nothing shown
+  assert.deepEqual(
+    resolveCompactPrivacyDots({
+      privacyIndicatorEnabled: true,
+      cameraActive: false,
+      micActive: false,
+      micMuted: true,
+    }),
+    { showCameraDot: false, showMicDot: false, hasAnyDot: false },
+  );
+
+  // Mic active but muted -> mic dot hidden, nothing shown
+  assert.deepEqual(
+    resolveCompactPrivacyDots({
+      privacyIndicatorEnabled: true,
+      cameraActive: false,
+      micActive: true,
+      micMuted: true,
+    }),
+    { showCameraDot: false, showMicDot: false, hasAnyDot: false },
+  );
+
+  // Mic active & unmuted -> orange dot only
+  assert.deepEqual(
+    resolveCompactPrivacyDots({
+      privacyIndicatorEnabled: true,
+      cameraActive: false,
+      micActive: true,
+      micMuted: false,
+    }),
+    { showCameraDot: false, showMicDot: true, hasAnyDot: true },
+  );
+
+  // Camera active & mic muted -> green dot only
+  assert.deepEqual(
+    resolveCompactPrivacyDots({
+      privacyIndicatorEnabled: true,
+      cameraActive: true,
+      micActive: false,
+      micMuted: true,
+    }),
+    { showCameraDot: true, showMicDot: false, hasAnyDot: true },
+  );
+
+  // Both active & unmuted -> both dots
+  assert.deepEqual(
+    resolveCompactPrivacyDots({
+      privacyIndicatorEnabled: true,
+      cameraActive: true,
+      micActive: true,
+      micMuted: false,
+    }),
+    { showCameraDot: true, showMicDot: true, hasAnyDot: true },
+  );
+
+  // Disabled setting -> nothing shown even when active
+  assert.deepEqual(
+    resolveCompactPrivacyDots({
+      privacyIndicatorEnabled: false,
+      cameraActive: true,
+      micActive: true,
+      micMuted: false,
+    }),
+    { showCameraDot: false, showMicDot: false, hasAnyDot: false },
+  );
 });

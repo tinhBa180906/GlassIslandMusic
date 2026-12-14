@@ -1266,26 +1266,49 @@ export function AppearanceTab() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            {privacyCameraActive || privacyMicActive ? (
-              <>
-                {privacyCameraActive && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/12 px-2.5 py-0.5 text-emerald-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#30D158]" />
-                    Camera: {privacyCameraApps.join(", ") || "Active"}
-                  </span>
-                )}
-                {privacyMicActive && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/12 px-2.5 py-0.5 text-amber-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#FF9F0A]" />
-                    Mic: {privacyMicApps.join(", ") || "Active"}
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="text-slate-400">
-                No apps currently using Mic or Camera
-              </span>
-            )}
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
+                privacyCameraActive
+                  ? "border-emerald-400/30 bg-emerald-500/12 text-emerald-200"
+                  : "border-white/10 bg-white/[0.04] text-slate-400"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  privacyCameraActive ? "bg-[#30D158]" : "bg-slate-500"
+                }`}
+              />
+              {privacyCameraActive
+                ? `Camera: Active (${privacyCameraApps.join(", ") || "App"})`
+                : "Camera: Off"}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
+                privacyMicActive && !privacyMicMuted
+                  ? "border-amber-400/30 bg-amber-500/12 text-amber-200"
+                  : "border-white/10 bg-white/[0.04] text-slate-400"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  privacyMicActive && !privacyMicMuted
+                    ? "bg-[#FF9F0A]"
+                    : "bg-slate-500"
+                }`}
+              />
+              {privacyMicActive
+                ? `Mic: Active (${privacyMicApps.join(", ") || "App"})`
+                : "Mic: Off"}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] ${
+                privacyMicMuted
+                  ? "border-rose-400/30 bg-rose-500/12 text-rose-200"
+                  : "border-white/10 bg-white/[0.04] text-slate-300"
+              }`}
+            >
+              System Mic: {privacyMicMuted ? "Muted" : "Live"}
+            </span>
           </div>
           <button
             type="button"

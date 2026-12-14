@@ -255,6 +255,36 @@ export function computeCompactShellDimensions(
   }
 }
 
+export interface CompactPrivacyDotsState {
+  showCameraDot: boolean;
+  showMicDot: boolean;
+  hasAnyDot: boolean;
+}
+
+/**
+ * Pure iOS-style privacy dot resolver (`HOTFIX-3.8.2`):
+ * - Green dot (`showCameraDot`) ONLY when `cameraActive` is true.
+ * - Orange dot (`showMicDot`) ONLY when `micActive && !micMuted`.
+ * - NEVER shows a persistent icon when neither is active or when mic is muted and camera is off.
+ */
+export function resolveCompactPrivacyDots(input: {
+  privacyIndicatorEnabled: boolean;
+  cameraActive: boolean;
+  micActive: boolean;
+  micMuted: boolean;
+}): CompactPrivacyDotsState {
+  if (!input.privacyIndicatorEnabled) {
+    return { showCameraDot: false, showMicDot: false, hasAnyDot: false };
+  }
+  const showCameraDot = Boolean(input.cameraActive);
+  const showMicDot = Boolean(input.micActive && !input.micMuted);
+  return {
+    showCameraDot,
+    showMicDot,
+    hasAnyDot: showCameraDot || showMicDot,
+  };
+}
+
 export interface CompactCountdownFormat {
   text: string;
   isUrgent: boolean;

@@ -9,7 +9,6 @@ import {
   Download,
   GitBranch,
   Mic,
-  MicOff,
   Sparkles,
   Square,
   StickyNote,
@@ -42,6 +41,7 @@ import {
 import {
   formatCompactCountdown,
   resolveActiveIdleWidgets,
+  resolveCompactPrivacyDots,
   type CompactDisplayMode,
   type IdleWidgetKind,
 } from "../../utils/idleDisplayLogic";
@@ -143,19 +143,23 @@ function PrivacyDotsBadge({
   privacy: PrivacyStateSnapshot | null;
   enabled: boolean;
 }) {
-  if (!enabled || !privacy || (!privacy.cameraActive && !privacy.micActive)) {
+  const dots = resolveCompactPrivacyDots({
+    privacyIndicatorEnabled: enabled,
+    cameraActive: Boolean(privacy?.cameraActive),
+    micActive: Boolean(privacy?.micActive),
+    micMuted: Boolean(privacy?.micMuted),
+  });
+  if (!dots.hasAnyDot) {
     return null;
   }
   const tooltipParts: string[] = [];
-  if (privacy.cameraActive) {
+  if (dots.showCameraDot) {
     tooltipParts.push(
-      `Camera: ${privacy.cameraApps.join(", ") || "Active"}`,
+      `Camera: ${privacy?.cameraApps.join(", ") || "Active"}`,
     );
   }
-  if (privacy.micActive) {
-    tooltipParts.push(
-      `Mic${privacy.micMuted ? " (Muted)" : ""}: ${privacy.micApps.join(", ") || "Active"}`,
-    );
+  if (dots.showMicDot) {
+    tooltipParts.push(`Mic: ${privacy?.micApps.join(", ") || "Active"}`);
   }
   return (
     <span
@@ -163,15 +167,12 @@ function PrivacyDotsBadge({
       aria-label={tooltipParts.join(", ")}
       className="inline-flex shrink-0 items-center gap-1"
     >
-      {privacy.cameraActive && (
-        <span className="h-[6px] w-[6px] rounded-full bg-[#30D158] shadow-[0_0_6px_rgba(48,209,88,0.85)]" />
+      {dots.showCameraDot && (
+        <span className="h-2 w-2 rounded-full bg-[#30D158] shadow-[0_0_6px_rgba(48,209,88,0.85)]" />
       )}
-      {privacy.micActive &&
-        (privacy.micMuted ? (
-          <MicOff className="h-3 w-3 text-rose-400" strokeWidth={2.2} />
-        ) : (
-          <span className="h-[6px] w-[6px] rounded-full bg-[#FF9F0A] shadow-[0_0_6px_rgba(255,159,10,0.85)]" />
-        ))}
+      {dots.showMicDot && (
+        <span className="h-2 w-2 rounded-full bg-[#FF9F0A] shadow-[0_0_6px_rgba(255,159,10,0.85)]" />
+      )}
     </span>
   );
 }
@@ -236,11 +237,13 @@ export function CompactView({
 
   const isLight = themeMode === "light";
 
-  const hasPrivacyDot = Boolean(
-    privacyIndicatorEnabled &&
-      privacyState &&
-      (privacyState.cameraActive || privacyState.micActive),
-  );
+  const privacyDots = resolveCompactPrivacyDots({
+    privacyIndicatorEnabled,
+    cameraActive: Boolean(privacyState?.cameraActive),
+    micActive: Boolean(privacyState?.micActive),
+    micMuted: Boolean(privacyState?.micMuted),
+  });
+  const hasPrivacyDot = privacyDots.hasAnyDot;
 
   // Smart Auto-Tuck Micro-Notch (132x10px) OR Slim Idle Horizontal Line (132x8 / 120x6 when Pet & Widgets are OFF)
   if (isTucked || (compactMode === "thin_line" && !hasPrivacyDot)) {
@@ -295,13 +298,11 @@ export function CompactView({
             isLight ? "text-slate-800" : "text-white/85"
           }`}
         >
-          {privacyState?.cameraActive && privacyState?.micActive
+          {privacyDots.showCameraDot && privacyDots.showMicDot
             ? "Cam · Mic"
-            : privacyState?.cameraActive
+            : privacyDots.showCameraDot
               ? "Camera"
-              : privacyState?.micMuted
-                ? "Muted"
-                : "Mic Live"}
+              : "Mic Live"}
         </span>
       </div>
     );

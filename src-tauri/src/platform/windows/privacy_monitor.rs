@@ -5,6 +5,7 @@
 //!   `eConsole` & `eCommunications`) active capture session scan for zero false negatives.
 //! - Controls default capture endpoint mute state (`eCapture`) via Core Audio `IAudioEndpointVolume`.
 
+use std::collections::HashSet;
 use std::ffi::c_void;
 use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
@@ -113,6 +114,28 @@ pub fn format_consent_store_app_name(raw_key_name: &str) -> String {
     }
 }
 
+/// Pure helper: extracts the lowercase `.exe` file name from a `NonPackaged` ConsentStore
+/// subkey (e.g. `C:#Users#...#Discord.exe` -> `Some("discord.exe")`).
+pub fn extract_non_packaged_exe_name(raw_key: &str) -> Option<String> {
+    let leaf = raw_key.trim().rsplit(['#', '\\', '/']).next()?.trim();
+    let lower = leaf.to_ascii_lowercase();
+    if lower.ends_with(".exe") && lower.len() > 4 {
+        Some(lower)
+    } else {
+        None
+    }
+}
+
+/// Pure helper: verifies a `NonPackaged` ConsentStore registry entry belongs to a currently
+/// running process so crashed or forcibly terminated apps with stale `LastUsedTimeStop == 0`
+/// cannot leave zombie privacy dots active.
+pub fn is_non_packaged_entry_alive(raw_key: &str, running_exes_lower: &HashSet<String>) -> bool {
+    match extract_non_packaged_exe_name(raw_key) {
+        Some(exe_lower) => running_exes_lower.contains(&exe_lower),
+        None => true,
+    }
+}
+
 fn push_unique_app_case_insensitive(out_apps: &mut Vec<String>, name: String) {
     let clean = name.trim();
     if clean.is_empty() {
@@ -212,11 +235,97 @@ unsafe fn read_reg_qword(reg: &AdvapiReg, hkey: isize, value_name: &str) -> u64 
 }
 
 #[cfg(target_os = "windows")]
+#[repr(C)]
+struct ProcessEntry32W {
+    dw_size: u32,
+    cnt_usage: u32,
+    th32_process_id: u32,
+    th32_default_heap_id: usize,
+    th32_module_id: u32,
+    cnt_threads: u32,
+    th32_parent_process_id: u32,
+    pc_pri_class_base: i32,
+    dw_flags: u32,
+    sz_exe_file: [u16; 260],
+}
+
+#[cfg(target_os = "windows")]
+fn query_running_process_exes() -> Option<HashSet<String>> {
+    type CreateToolhelp32SnapshotFn = unsafe extern "system" fn(u32, u32) -> *mut c_void;
+    type Process32FirstWFn = unsafe extern "system" fn(*mut c_void, *mut ProcessEntry32W) -> i32;
+    type Process32NextWFn = unsafe extern "system" fn(*mut c_void, *mut ProcessEntry32W) -> i32;
+    type CloseHandleFn = unsafe extern "system" fn(*mut c_void) -> i32;
+
+    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+    let invalid_handle: *mut c_void = (-1isize) as *mut c_void;
+
+    // SAFETY: Dynamically resolves documented `kernel32.dll` Toolhelp32 APIs, initializes
+    // `ProcessEntry32W::dw_size` to its exact struct size, enumerates process executable names,
+    // and always closes the snapshot handle before returning.
+    unsafe {
+        let kernel32 = GetModuleHandleW(w!("kernel32.dll")).ok()?;
+        let create_snap: CreateToolhelp32SnapshotFn =
+            std::mem::transmute(GetProcAddress(kernel32, s!("CreateToolhelp32Snapshot"))?);
+        let first_proc: Process32FirstWFn =
+            std::mem::transmute(GetProcAddress(kernel32, s!("Process32FirstW"))?);
+        let next_proc: Process32NextWFn =
+            std::mem::transmute(GetProcAddress(kernel32, s!("Process32NextW"))?);
+        let close_handle: CloseHandleFn =
+            std::mem::transmute(GetProcAddress(kernel32, s!("CloseHandle"))?);
+
+        let snap = create_snap(TH32CS_SNAPPROCESS, 0);
+        if snap.is_null() || snap == invalid_handle {
+            return None;
+        }
+
+        let mut running = HashSet::new();
+        let mut entry = ProcessEntry32W {
+            dw_size: std::mem::size_of::<ProcessEntry32W>() as u32,
+            cnt_usage: 0,
+            th32_process_id: 0,
+            th32_default_heap_id: 0,
+            th32_module_id: 0,
+            cnt_threads: 0,
+            th32_parent_process_id: 0,
+            pc_pri_class_base: 0,
+            dw_flags: 0,
+            sz_exe_file: [0u16; 260],
+        };
+
+        if first_proc(snap, &mut entry) != 0 {
+            loop {
+                let nul_pos = entry
+                    .sz_exe_file
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.sz_exe_file.len());
+                if nul_pos > 0 {
+                    let exe = String::from_utf16_lossy(&entry.sz_exe_file[..nul_pos])
+                        .trim()
+                        .to_ascii_lowercase();
+                    if !exe.is_empty() {
+                        running.insert(exe);
+                    }
+                }
+                entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+                if next_proc(snap, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+
+        let _ = close_handle(snap);
+        Some(running)
+    }
+}
+
+#[cfg(target_os = "windows")]
 unsafe fn scan_consent_key_children(
     reg: &AdvapiReg,
     parent_hkey: isize,
-    recurse_non_packaged: bool,
-    out_apps: &mut Vec<String>,
+    in_non_packaged: bool,
+    out_packaged_apps: &mut Vec<String>,
+    out_non_packaged_raw: &mut Vec<String>,
 ) {
     let mut index: u32 = 0;
     let mut name_buf = [0u16; 512];
@@ -258,15 +367,25 @@ unsafe fn scan_consent_key_children(
         }
 
         if subkey_name.eq_ignore_ascii_case("NonPackaged") {
-            if recurse_non_packaged {
-                scan_consent_key_children(reg, child_hkey, false, out_apps);
+            if !in_non_packaged {
+                scan_consent_key_children(
+                    reg,
+                    child_hkey,
+                    true,
+                    out_packaged_apps,
+                    out_non_packaged_raw,
+                );
             }
         } else {
             let start = read_reg_qword(reg, child_hkey, "LastUsedTimeStart");
             let stop = read_reg_qword(reg, child_hkey, "LastUsedTimeStop");
             if is_capability_session_active(start, stop) {
-                let friendly = format_consent_store_app_name(&subkey_name);
-                push_unique_app_case_insensitive(out_apps, friendly);
+                if in_non_packaged {
+                    out_non_packaged_raw.push(subkey_name);
+                } else {
+                    let friendly = format_consent_store_app_name(&subkey_name);
+                    push_unique_app_case_insensitive(out_packaged_apps, friendly);
+                }
             }
         }
         let _ = (reg.close_key)(child_hkey);
@@ -274,12 +393,16 @@ unsafe fn scan_consent_key_children(
 }
 
 #[cfg(target_os = "windows")]
-fn query_active_consent_apps(capability: &str) -> Vec<String> {
+fn query_active_consent_apps(
+    capability: &str,
+    running_exes_cache: &mut Option<Option<HashSet<String>>>,
+) -> Vec<String> {
     let subkey = format!(
         "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\{capability}"
     );
     let wide_subkey: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
     let mut apps = Vec::new();
+    let mut non_packaged_raw = Vec::new();
 
     // SAFETY: Dynamically resolves documented `advapi32.dll` registry functions; scans both
     // `HKCU` and `HKLM` with `KEY_READ | KEY_WOW64_64KEY` and closes every opened `HKEY`.
@@ -298,17 +421,35 @@ fn query_active_consent_apps(capability: &str) -> Vec<String> {
             ) == 0
                 && root_hkey != 0
             {
-                scan_consent_key_children(&reg, root_hkey, true, &mut apps);
+                scan_consent_key_children(&reg, root_hkey, false, &mut apps, &mut non_packaged_raw);
                 let _ = (reg.close_key)(root_hkey);
             }
         }
     }
+
+    if !non_packaged_raw.is_empty() {
+        let running_opt = running_exes_cache.get_or_insert_with(query_running_process_exes);
+        for raw_key in non_packaged_raw {
+            let is_alive = match running_opt.as_ref() {
+                Some(running_set) => is_non_packaged_entry_alive(&raw_key, running_set),
+                None => true,
+            };
+            if is_alive {
+                let friendly = format_consent_store_app_name(&raw_key);
+                push_unique_app_case_insensitive(&mut apps, friendly);
+            }
+        }
+    }
+
     apps.sort();
     apps
 }
 
 #[cfg(not(target_os = "windows"))]
-fn query_active_consent_apps(_capability: &str) -> Vec<String> {
+fn query_active_consent_apps(
+    _capability: &str,
+    _running_exes_cache: &mut Option<Option<HashSet<String>>>,
+) -> Vec<String> {
     Vec::new()
 }
 
@@ -511,10 +652,9 @@ fn query_wasapi_active_capture_apps() -> Vec<String> {
                                     let _ = release_ctrl2(ctrl2);
                                 }
                                 if !is_system {
-                                    push_unique_app_case_insensitive(
-                                        &mut apps,
-                                        app_name.unwrap_or_else(|| "Active Microphone".to_owned()),
-                                    );
+                                    if let Some(resolved_name) = app_name {
+                                        push_unique_app_case_insensitive(&mut apps, resolved_name);
+                                    }
                                 }
                             }
                             let _ = release_ctrl(ctrl);
@@ -595,17 +735,15 @@ fn apply_system_mic_mute(_muted: bool) -> bool {
 }
 
 pub fn sample_privacy_state() -> PrivacyStateSnapshot {
-    let mut mic_apps = query_active_consent_apps("microphone");
+    let mut running_exes_cache: Option<Option<HashSet<String>>> = None;
+    let mut mic_apps = query_active_consent_apps("microphone", &mut running_exes_cache);
     let wasapi_mic_apps = query_wasapi_active_capture_apps();
     for app in wasapi_mic_apps {
-        if app == "Active Microphone" && !mic_apps.is_empty() {
-            continue;
-        }
         push_unique_app_case_insensitive(&mut mic_apps, app);
     }
     mic_apps.sort();
 
-    let camera_apps = query_active_consent_apps("webcam");
+    let camera_apps = query_active_consent_apps("webcam", &mut running_exes_cache);
     let (mic_supported, mic_muted) = query_system_mic_mute();
     PrivacyStateSnapshot {
         mic_active: !mic_apps.is_empty(),
@@ -666,7 +804,7 @@ pub fn spawn_privacy_monitor(app: AppHandle, shutdown: CancellationToken) {
             let mut last = initial;
 
             while !shutdown.is_cancelled() {
-                std::thread::sleep(Duration::from_millis(850));
+                std::thread::sleep(Duration::from_millis(300));
                 if shutdown.is_cancelled() {
                     break;
                 }
@@ -733,5 +871,39 @@ mod tests {
             format_consent_store_app_name("C:#Apps#myRecorder.exe"),
             "MyRecorder"
         );
+    }
+
+    #[test]
+    fn non_packaged_stale_process_guard_filters_dead_apps() {
+        assert_eq!(
+            extract_non_packaged_exe_name(
+                "C:#Users#Tinh#AppData#Local#Discord#app-1.0.9163#Discord.exe"
+            ),
+            Some("discord.exe".to_owned())
+        );
+        assert_eq!(
+            extract_non_packaged_exe_name("Microsoft.WindowsCamera_8wekyb3d8bbwe"),
+            None
+        );
+
+        let mut running = HashSet::new();
+        running.insert("discord.exe".to_owned());
+        running.insert("chrome.exe".to_owned());
+
+        // Running Discord entry stays active
+        assert!(is_non_packaged_entry_alive(
+            "C:#Users#Tinh#AppData#Local#Discord#app-1.0.9163#Discord.exe",
+            &running
+        ));
+        // Crashed/exited OBS entry with stale LastUsedTimeStop == 0 is filtered out
+        assert!(!is_non_packaged_entry_alive(
+            "C:#Program Files#obs-studio#bin#64bit#obs64.exe",
+            &running
+        ));
+        // Non-exe entries pass through safely
+        assert!(is_non_packaged_entry_alive(
+            "Microsoft.WindowsCamera_8wekyb3d8bbwe",
+            &running
+        ));
     }
 }
