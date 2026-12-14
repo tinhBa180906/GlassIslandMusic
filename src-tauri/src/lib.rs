@@ -38,7 +38,6 @@ use crate::platform::windows::media_session::SystemMediaService;
 use crate::platform::windows::notification_monitor::spawn_notification_monitor;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::power::spawn_power_session_watcher;
-use crate::platform::windows::privacy_monitor::spawn_privacy_monitor;
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
@@ -216,7 +215,6 @@ pub fn run() {
             spawn_action_hud_monitor(app.handle().clone(), shutdown_token.clone());
             spawn_notification_monitor(app.handle().clone(), shutdown_token.clone());
             spawn_download_monitor(app.handle().clone(), shutdown_token.clone());
-            spawn_privacy_monitor(app.handle().clone(), shutdown_token.clone());
             let live_activities =
                 LiveActivitiesService::spawn(app.handle().clone(), shutdown_token.clone(), true);
 
@@ -436,8 +434,7 @@ pub fn run() {
             commands::live_activities::live_activities_set_enabled,
             commands::live_activities::live_activities_upsert,
             commands::live_activities::live_activities_dismiss,
-            commands::live_activities::live_activities_clear_all,
-            commands::live_activities::privacy_get_state
+            commands::live_activities::live_activities_clear_all
         ]);
 
     match builder.build(tauri::generate_context!()) {

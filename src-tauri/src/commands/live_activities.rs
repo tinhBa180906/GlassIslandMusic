@@ -4,7 +4,6 @@ use crate::core::{AppError, AppResult, CoreError};
 use crate::platform::windows::live_activity_server::{
     LiveActivitiesStateSnapshot, LiveActivityItem, LiveActivityUpsertInput,
 };
-use crate::platform::windows::privacy_monitor::{get_privacy_state_snapshot, PrivacyStateSnapshot};
 use crate::AppState;
 
 #[tauri::command(rename_all = "snake_case")]
@@ -41,9 +40,4 @@ pub fn live_activities_dismiss(id: String, state: State<'_, AppState>) -> AppRes
 #[tauri::command(rename_all = "snake_case")]
 pub fn live_activities_clear_all(state: State<'_, AppState>) -> AppResult<bool> {
     Ok(state.live_activities.clear_all())
-}
-
-#[tauri::command(rename_all = "snake_case")]
-pub fn privacy_get_state() -> AppResult<PrivacyStateSnapshot> {
-    Ok(get_privacy_state_snapshot())
 }

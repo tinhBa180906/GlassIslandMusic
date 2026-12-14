@@ -15,15 +15,12 @@ import {
 } from "../../ipc";
 import {
   useHudStore,
-  usePrivacyStore,
   useUiStore,
   type IslandPanelTab,
   type ThemeMode,
 } from "../../store";
-import { filterVisiblePrivacyApps } from "../../utils/idleDisplayLogic";
 import { DOCK_TABS, getSourceAccentColor } from "../../utils/mediaSyncLogic";
 import { MiniPetEmblem } from "./MiniPetEmblem";
-import { PrivacyIndicatorOrbs } from "./PrivacyIndicatorOrbs";
 import { InlineSplitPillBadge } from "./SplitPill";
 import type { SplitActivityEvent } from "./splitPillLogic";
 
@@ -68,21 +65,6 @@ export function TopStatusHeader({
   const activeHud = useHudStore((s) => s.activeHud);
   const unreadCount = useHudStore((s) => s.unreadCount);
   const showHeaderBatteryPill = useUiStore((s) => s.showHeaderBatteryPill);
-  const privacyIndicatorEnabled = useUiStore((s) => s.privacyIndicatorEnabled);
-  const ignoredPrivacyApps = useUiStore((s) => s.ignoredPrivacyApps);
-  const rawMicActive = usePrivacyStore((s) => s.micActive);
-  const rawCameraActive = usePrivacyStore((s) => s.cameraActive);
-  const rawMicApps = usePrivacyStore((s) => s.micApps);
-  const rawCameraApps = usePrivacyStore((s) => s.cameraApps);
-  const cameraApps = filterVisiblePrivacyApps(
-    rawCameraApps,
-    ignoredPrivacyApps,
-  );
-  const micApps = filterVisiblePrivacyApps(rawMicApps, ignoredPrivacyApps);
-  const cameraActive =
-    rawCameraActive && (rawCameraApps.length === 0 || cameraApps.length > 0);
-  const micActive =
-    rawMicActive && (rawMicApps.length === 0 || micApps.length > 0);
   const [battery, setBattery] = useState<BatteryTelemetry | null>(null);
 
   useEffect(() => {
@@ -227,16 +209,6 @@ export function TopStatusHeader({
             {clock.time}
           </span>
         </span>
-        {privacyIndicatorEnabled && (cameraActive || micActive) && (
-          <PrivacyIndicatorOrbs
-            showCamera={cameraActive}
-            showMic={micActive}
-            cameraApps={cameraApps}
-            micApps={micApps}
-            themeMode={themeMode}
-            size="header"
-          />
-        )}
         <button
           type="button"
           onClick={() => {

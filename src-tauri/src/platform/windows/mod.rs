@@ -14,7 +14,6 @@ pub mod notification_monitor;
 pub mod ocr;
 pub mod pc_telemetry;
 pub mod power;
-pub mod privacy_monitor;
 pub mod recording_writer;
 pub mod region_snip;
 pub mod runtime_flags;
