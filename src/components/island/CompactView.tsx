@@ -141,12 +141,10 @@ function PrivacyDotsBadge({
   privacy,
   enabled,
   themeMode = "dark",
-  wrapCapsule = false,
 }: {
   privacy: PrivacyStateSnapshot | null;
   enabled: boolean;
   themeMode?: ThemeMode;
-  wrapCapsule?: boolean;
 }) {
   const dots = resolveCompactPrivacyDots({
     privacyIndicatorEnabled: enabled,
@@ -164,7 +162,6 @@ function PrivacyDotsBadge({
       micApps={privacy?.micApps ?? []}
       themeMode={themeMode}
       size="compact"
-      wrapCapsule={wrapCapsule}
     />
   );
 }
@@ -284,7 +281,6 @@ export function CompactView({
           privacy={privacyState}
           enabled={privacyIndicatorEnabled}
           themeMode={themeMode}
-          wrapCapsule
         />
         <span
           className={`font-mono text-[9.5px] font-semibold uppercase tracking-wide ${
@@ -869,7 +865,6 @@ export function CompactView({
           privacy={privacyState}
           enabled={privacyIndicatorEnabled}
           themeMode={themeMode}
-          wrapCapsule
         />
         {visualizerEnabled && isPlaying && (
           <FftVisualizer

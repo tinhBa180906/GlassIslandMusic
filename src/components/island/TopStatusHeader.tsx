@@ -235,7 +235,6 @@ export function TopStatusHeader({
             micApps={micApps}
             themeMode={themeMode}
             size="header"
-            wrapCapsule
           />
         )}
         <button

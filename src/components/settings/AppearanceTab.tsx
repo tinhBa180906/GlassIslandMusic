@@ -1348,13 +1348,12 @@ export function AppearanceTab() {
               </span>
             </div>
             <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
-              <span>Orbs:</span>
+              <span>Indicators:</span>
               <PrivacyIndicatorOrbs
                 showCamera
                 showMic
                 size="preview"
                 themeMode="dark"
-                wrapCapsule
               />
             </div>
           </div>

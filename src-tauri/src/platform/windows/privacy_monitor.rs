@@ -777,23 +777,43 @@ fn query_active_consent_apps(
 // WASAPI Real-Time Active Microphone Capture Session Scanner
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProcessLookupResult {
+    Found(String),
+    AccessDenied,
+    NotFound,
+}
+
+/// Pure helper: resolves a WASAPI capture session's process lookup result into an optional
+/// display label. Keeps `AccessDenied` (elevated apps like Admin Discord/OBS) active as
+/// `"Microphone"`, skips exited (`NotFound`) processes, and filters ignored OS/driver exes.
+pub fn resolve_wasapi_capture_app_label(lookup: ProcessLookupResult) -> Option<String> {
+    match lookup {
+        ProcessLookupResult::Found(raw_path) => {
+            if is_ignored_background_capture_exe(&raw_path) {
+                None
+            } else {
+                Some(format_consent_store_app_name(&raw_path))
+            }
+        }
+        ProcessLookupResult::AccessDenied => Some("Microphone".to_owned()),
+        ProcessLookupResult::NotFound => None,
+    }
+}
+
 #[cfg(target_os = "windows")]
 const CLSID_MM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xbcde0395_e52f_467c_8e3d_c4579291692e);
 #[cfg(target_os = "windows")]
 const IID_IMM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xa95664d2_9614_4f35_a746_de8db63617e6);
 #[cfg(target_os = "windows")]
-const IID_IAUDIO_ENDPOINT_VOLUME: GUID = GUID::from_u128(0x5cdf2c82_841e_4546_9722_0cf74078229a);
-#[cfg(target_os = "windows")]
 const IID_IAUDIO_SESSION_MANAGER2: GUID = GUID::from_u128(0x77aa99a0_1bd6_484f_8bc7_2c654c9a9b6f);
 #[cfg(target_os = "windows")]
 const IID_IAUDIO_SESSION_CONTROL2: GUID = GUID::from_u128(0xbfb7ff88_7239_4fc9_8fa2_07c950be9c6d);
-#[cfg(target_os = "windows")]
-const IID_ISIMPLE_AUDIO_VOLUME: GUID = GUID::from_u128(0x87ce5498_68d6_44e5_9215_6da47ef883d8);
 
 #[cfg(target_os = "windows")]
-unsafe fn with_capture_endpoint_interface<T, F>(role: u32, iid: &GUID, f: F) -> Option<T>
+unsafe fn for_each_active_capture_session_manager<F>(mut f: F)
 where
-    F: FnOnce(*mut c_void, *const *const c_void) -> Option<T>,
+    F: FnMut(*mut c_void, *const *const c_void),
 {
     type CoInitializeExFn = unsafe extern "system" fn(*mut c_void, u32) -> i32;
     type CoCreateInstanceFn = unsafe extern "system" fn(
@@ -804,8 +824,10 @@ where
         *mut *mut c_void,
     ) -> i32;
     type ReleaseFn = unsafe extern "system" fn(*mut c_void) -> u32;
-    type GetDefaultEndpointFn =
+    type EnumAudioEndpointsFn =
         unsafe extern "system" fn(*mut c_void, u32, u32, *mut *mut c_void) -> i32;
+    type CollectionGetCountFn = unsafe extern "system" fn(*mut c_void, *mut u32) -> i32;
+    type CollectionItemFn = unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void) -> i32;
     type ActivateFn = unsafe extern "system" fn(
         *mut c_void,
         *const GUID,
@@ -817,14 +839,22 @@ where
     const COINIT_MULTITHREADED_RAW: u32 = 0x0;
     const CLSCTX_ALL: u32 = 0x17;
     const E_CAPTURE: u32 = 1;
+    const DEVICE_STATE_ACTIVE: u32 = 0x0000_0001;
 
-    let ole32 = GetModuleHandleW(w!("ole32.dll"))
+    let Some(ole32) = GetModuleHandleW(w!("ole32.dll"))
         .or_else(|_| LoadLibraryW(w!("ole32.dll")))
-        .ok()?;
-    let co_init: CoInitializeExFn =
-        std::mem::transmute(GetProcAddress(ole32, s!("CoInitializeEx"))?);
-    let co_create: CoCreateInstanceFn =
-        std::mem::transmute(GetProcAddress(ole32, s!("CoCreateInstance"))?);
+        .ok()
+    else {
+        return;
+    };
+    let Some(co_init_ptr) = GetProcAddress(ole32, s!("CoInitializeEx")) else {
+        return;
+    };
+    let Some(co_create_ptr) = GetProcAddress(ole32, s!("CoCreateInstance")) else {
+        return;
+    };
+    let co_init: CoInitializeExFn = std::mem::transmute(co_init_ptr);
+    let co_create: CoCreateInstanceFn = std::mem::transmute(co_create_ptr);
     let _ = co_init(std::ptr::null_mut(), COINIT_MULTITHREADED_RAW);
 
     let mut enumerator: *mut c_void = std::ptr::null_mut();
@@ -836,112 +866,126 @@ where
         &mut enumerator,
     );
     if hr < 0 || enumerator.is_null() {
-        return None;
+        return;
     }
 
     let enum_vtbl = *(enumerator as *const *const *const c_void);
     let release_enum: ReleaseFn = std::mem::transmute(*enum_vtbl.add(2));
-    let get_default: GetDefaultEndpointFn = std::mem::transmute(*enum_vtbl.add(4));
+    let enum_endpoints: EnumAudioEndpointsFn = std::mem::transmute(*enum_vtbl.add(3));
 
-    let mut device: *mut c_void = std::ptr::null_mut();
-    let hr_dev = get_default(enumerator, E_CAPTURE, role, &mut device);
+    let mut collection: *mut c_void = std::ptr::null_mut();
+    let hr_col = enum_endpoints(enumerator, E_CAPTURE, DEVICE_STATE_ACTIVE, &mut collection);
     let _ = release_enum(enumerator);
-    if hr_dev < 0 || device.is_null() {
-        return None;
+    if hr_col < 0 || collection.is_null() {
+        return;
     }
 
-    let dev_vtbl = *(device as *const *const *const c_void);
-    let release_dev: ReleaseFn = std::mem::transmute(*dev_vtbl.add(2));
-    let activate: ActivateFn = std::mem::transmute(*dev_vtbl.add(3));
+    let col_vtbl = *(collection as *const *const *const c_void);
+    let release_col: ReleaseFn = std::mem::transmute(*col_vtbl.add(2));
+    let get_count: CollectionGetCountFn = std::mem::transmute(*col_vtbl.add(3));
+    let get_item: CollectionItemFn = std::mem::transmute(*col_vtbl.add(4));
 
-    let mut iface: *mut c_void = std::ptr::null_mut();
-    let hr_act = activate(device, iid, CLSCTX_ALL, std::ptr::null_mut(), &mut iface);
-    let _ = release_dev(device);
-    if hr_act < 0 || iface.is_null() {
-        return None;
+    let mut dev_count: u32 = 0;
+    if get_count(collection, &mut dev_count) >= 0 {
+        for idx in 0..dev_count.min(32) {
+            let mut device: *mut c_void = std::ptr::null_mut();
+            if get_item(collection, idx, &mut device) < 0 || device.is_null() {
+                continue;
+            }
+            let dev_vtbl = *(device as *const *const *const c_void);
+            let release_dev: ReleaseFn = std::mem::transmute(*dev_vtbl.add(2));
+            let activate: ActivateFn = std::mem::transmute(*dev_vtbl.add(3));
+
+            let mut mgr: *mut c_void = std::ptr::null_mut();
+            let hr_act = activate(
+                device,
+                &IID_IAUDIO_SESSION_MANAGER2,
+                CLSCTX_ALL,
+                std::ptr::null_mut(),
+                &mut mgr,
+            );
+            let _ = release_dev(device);
+            if hr_act >= 0 && !mgr.is_null() {
+                let mgr_vtbl = *(mgr as *const *const *const c_void);
+                let release_mgr: ReleaseFn = std::mem::transmute(*mgr_vtbl.add(2));
+                f(mgr, mgr_vtbl);
+                let _ = release_mgr(mgr);
+            }
+        }
     }
 
-    let iface_vtbl = *(iface as *const *const *const c_void);
-    let release_iface: ReleaseFn = std::mem::transmute(*iface_vtbl.add(2));
-    let res = f(iface, iface_vtbl);
-    let _ = release_iface(iface);
-    res
+    let _ = release_col(collection);
 }
 
 #[cfg(target_os = "windows")]
-unsafe fn query_process_image_path(pid: u32) -> Option<String> {
+unsafe fn query_process_image_path_status(pid: u32) -> ProcessLookupResult {
     if pid == 0 {
-        return None;
+        return ProcessLookupResult::NotFound;
     }
     type OpenProcessFn = unsafe extern "system" fn(u32, i32, u32) -> *mut c_void;
     type QueryFullProcessImageNameWFn =
         unsafe extern "system" fn(*mut c_void, u32, *mut u16, *mut u32) -> i32;
     type CloseHandleFn = unsafe extern "system" fn(*mut c_void) -> i32;
+    type GetLastErrorFn = unsafe extern "system" fn() -> u32;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const ERROR_ACCESS_DENIED: u32 = 5;
 
-    let kernel32 = GetModuleHandleW(w!("kernel32.dll")).ok()?;
-    let open_process: OpenProcessFn =
-        std::mem::transmute(GetProcAddress(kernel32, s!("OpenProcess"))?);
-    let query_name: QueryFullProcessImageNameWFn =
-        std::mem::transmute(GetProcAddress(kernel32, s!("QueryFullProcessImageNameW"))?);
-    let close_handle: CloseHandleFn =
-        std::mem::transmute(GetProcAddress(kernel32, s!("CloseHandle"))?);
+    let Ok(kernel32) = GetModuleHandleW(w!("kernel32.dll")) else {
+        return ProcessLookupResult::NotFound;
+    };
+    let Some(open_ptr) = GetProcAddress(kernel32, s!("OpenProcess")) else {
+        return ProcessLookupResult::NotFound;
+    };
+    let Some(query_ptr) = GetProcAddress(kernel32, s!("QueryFullProcessImageNameW")) else {
+        return ProcessLookupResult::NotFound;
+    };
+    let Some(close_ptr) = GetProcAddress(kernel32, s!("CloseHandle")) else {
+        return ProcessLookupResult::NotFound;
+    };
+    let Some(last_err_ptr) = GetProcAddress(kernel32, s!("GetLastError")) else {
+        return ProcessLookupResult::NotFound;
+    };
+
+    let open_process: OpenProcessFn = std::mem::transmute(open_ptr);
+    let query_name: QueryFullProcessImageNameWFn = std::mem::transmute(query_ptr);
+    let close_handle: CloseHandleFn = std::mem::transmute(close_ptr);
+    let get_last_error: GetLastErrorFn = std::mem::transmute(last_err_ptr);
 
     let handle = open_process(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
     if handle.is_null() {
-        return None;
+        return if get_last_error() == ERROR_ACCESS_DENIED {
+            ProcessLookupResult::AccessDenied
+        } else {
+            ProcessLookupResult::NotFound
+        };
     }
+
     let mut buf = [0u16; 512];
     let mut len = buf.len() as u32;
     let ok = query_name(handle, 0, buf.as_mut_ptr(), &mut len) != 0;
+    let err = if ok { 0 } else { get_last_error() };
     let _ = close_handle(handle);
     if !ok || len == 0 {
-        return None;
+        return if err == ERROR_ACCESS_DENIED {
+            ProcessLookupResult::AccessDenied
+        } else {
+            ProcessLookupResult::NotFound
+        };
     }
     let slice_len = (len as usize).min(buf.len());
-    Some(String::from_utf16_lossy(&buf[..slice_len]))
+    ProcessLookupResult::Found(String::from_utf16_lossy(&buf[..slice_len]))
 }
 
 #[cfg(target_os = "windows")]
 unsafe fn query_process_exe_name(pid: u32) -> Option<String> {
-    let path = query_process_image_path(pid)?;
-    Some(format_consent_store_app_name(&path))
-}
-
-/// Read-only hardware/OS microphone endpoint mute check (`IAudioEndpointVolume::GetMute`).
-/// When the system capture endpoint itself is muted, no app can capture microphone audio.
-#[cfg(target_os = "windows")]
-fn is_default_capture_endpoint_muted() -> bool {
-    type GetMuteFn = unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
-
-    // SAFETY: `IAudioEndpointVolume` vtable slot 15 is `GetMute(BOOL*)` per `endpointvolume.h`.
-    unsafe {
-        for role in [0u32, 2u32] {
-            if let Some(muted) =
-                with_capture_endpoint_interface(role, &IID_IAUDIO_ENDPOINT_VOLUME, |ep, vtbl| {
-                    let get_mute: GetMuteFn = std::mem::transmute(*vtbl.add(15));
-                    let mut mute_val: i32 = 0;
-                    if get_mute(ep, &mut mute_val) >= 0 {
-                        Some(mute_val != 0)
-                    } else {
-                        None
-                    }
-                })
-            {
-                return muted;
-            }
-        }
+    match query_process_image_path_status(pid) {
+        ProcessLookupResult::Found(path) => Some(format_consent_store_app_name(&path)),
+        ProcessLookupResult::AccessDenied | ProcessLookupResult::NotFound => None,
     }
-    false
 }
 
-#[cfg(not(target_os = "windows"))]
-fn is_default_capture_endpoint_muted() -> bool {
-    false
-}
-
-/// Real-time WASAPI `IAudioSessionManager2` capture session scan (`eCapture` on `eConsole` &
-/// `eCommunications`) reporting only `AudioSessionStateActive` sessions with a verified live PID.
+/// Real-time WASAPI `IAudioSessionManager2` capture session scan across ALL active `eCapture`
+/// endpoints (`EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)`).
 #[cfg(target_os = "windows")]
 fn query_wasapi_active_capture_apps() -> Vec<String> {
     type QueryInterfaceFn =
@@ -956,110 +1000,71 @@ fn query_wasapi_active_capture_apps() -> Vec<String> {
 
     const AUDIO_SESSION_STATE_ACTIVE: u32 = 1;
     let mut apps = Vec::new();
+    let self_pid = std::process::id();
 
-    // SAFETY: Uses documented COM vtable slots from `audiopolicy.h` on `IAudioSessionManager2`
-    // (slot 5), `IAudioSessionEnumerator` (slots 3, 4), `IAudioSessionControl` (slot 3), and
-    // `IAudioSessionControl2` (slots 14, 15). Every acquired COM pointer is released before return.
+    // SAFETY: Uses documented COM vtable slots from `mmdeviceapi.h` & `audiopolicy.h` on
+    // `IMMDeviceEnumerator` (slot 3), `IMMDeviceCollection` (slots 3, 4), `IMMDevice` (slot 3),
+    // `IAudioSessionManager2` (slot 5), `IAudioSessionEnumerator` (slots 3, 4),
+    // `IAudioSessionControl` (slot 3), and `IAudioSessionControl2` (slots 14, 15).
+    // Every acquired COM pointer is released before return.
     unsafe {
-        for role in [0u32, 2u32] {
-            let _ =
-                with_capture_endpoint_interface(role, &IID_IAUDIO_SESSION_MANAGER2, |mgr, vtbl| {
-                    let get_enum: GetSessionEnumeratorFn = std::mem::transmute(*vtbl.add(5));
-                    let mut sess_enum: *mut c_void = std::ptr::null_mut();
-                    if get_enum(mgr, &mut sess_enum) < 0 || sess_enum.is_null() {
-                        return None;
+        for_each_active_capture_session_manager(|mgr, vtbl| {
+            let get_enum: GetSessionEnumeratorFn = std::mem::transmute(*vtbl.add(5));
+            let mut sess_enum: *mut c_void = std::ptr::null_mut();
+            if get_enum(mgr, &mut sess_enum) < 0 || sess_enum.is_null() {
+                return;
+            }
+            let enum_vtbl = *(sess_enum as *const *const *const c_void);
+            let release_enum: ReleaseFn = std::mem::transmute(*enum_vtbl.add(2));
+            let get_count: GetCountFn = std::mem::transmute(*enum_vtbl.add(3));
+            let get_session: GetSessionFn = std::mem::transmute(*enum_vtbl.add(4));
+
+            let mut count: i32 = 0;
+            if get_count(sess_enum, &mut count) >= 0 && count > 0 {
+                for i in 0..count.min(64) {
+                    let mut ctrl: *mut c_void = std::ptr::null_mut();
+                    if get_session(sess_enum, i, &mut ctrl) < 0 || ctrl.is_null() {
+                        continue;
                     }
-                    let enum_vtbl = *(sess_enum as *const *const *const c_void);
-                    let release_enum: ReleaseFn = std::mem::transmute(*enum_vtbl.add(2));
-                    let get_count: GetCountFn = std::mem::transmute(*enum_vtbl.add(3));
-                    let get_session: GetSessionFn = std::mem::transmute(*enum_vtbl.add(4));
+                    let ctrl_vtbl = *(ctrl as *const *const *const c_void);
+                    let qi: QueryInterfaceFn = std::mem::transmute(*ctrl_vtbl.add(0));
+                    let release_ctrl: ReleaseFn = std::mem::transmute(*ctrl_vtbl.add(2));
+                    let get_state: GetStateFn = std::mem::transmute(*ctrl_vtbl.add(3));
 
-                    let mut count: i32 = 0;
-                    if get_count(sess_enum, &mut count) >= 0 && count > 0 {
-                        for i in 0..count.min(64) {
-                            let mut ctrl: *mut c_void = std::ptr::null_mut();
-                            if get_session(sess_enum, i, &mut ctrl) < 0 || ctrl.is_null() {
-                                continue;
-                            }
-                            let ctrl_vtbl = *(ctrl as *const *const *const c_void);
-                            let qi: QueryInterfaceFn = std::mem::transmute(*ctrl_vtbl.add(0));
-                            let release_ctrl: ReleaseFn = std::mem::transmute(*ctrl_vtbl.add(2));
-                            let get_state: GetStateFn = std::mem::transmute(*ctrl_vtbl.add(3));
-
-                            let mut state: u32 = 0;
-                            if get_state(ctrl, &mut state) >= 0
-                                && state == AUDIO_SESSION_STATE_ACTIVE
-                            {
-                                // Skip capture sessions muted individually in Windows Volume Mixer
-                                type GetSessionMuteFn =
-                                    unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
-                                let mut session_muted = false;
-                                let mut vol_iface: *mut c_void = std::ptr::null_mut();
-                                if qi(ctrl, &IID_ISIMPLE_AUDIO_VOLUME, &mut vol_iface) >= 0
-                                    && !vol_iface.is_null()
-                                {
-                                    let vol_vtbl = *(vol_iface as *const *const *const c_void);
-                                    let release_vol: ReleaseFn =
-                                        std::mem::transmute(*vol_vtbl.add(2));
-                                    let get_mute: GetSessionMuteFn =
-                                        std::mem::transmute(*vol_vtbl.add(6));
-                                    let mut muted_val: i32 = 0;
-                                    if get_mute(vol_iface, &mut muted_val) >= 0 && muted_val != 0 {
-                                        session_muted = true;
-                                    }
-                                    let _ = release_vol(vol_iface);
-                                }
-                                if session_muted {
-                                    let _ = release_ctrl(ctrl);
-                                    continue;
-                                }
-
-                                let mut ctrl2: *mut c_void = std::ptr::null_mut();
-                                let mut app_name: Option<String> = None;
-                                let mut is_system = false;
-                                let self_pid = std::process::id();
-                                if qi(ctrl, &IID_IAUDIO_SESSION_CONTROL2, &mut ctrl2) >= 0
-                                    && !ctrl2.is_null()
-                                {
-                                    let ctrl2_vtbl = *(ctrl2 as *const *const *const c_void);
-                                    let release_ctrl2: ReleaseFn =
-                                        std::mem::transmute(*ctrl2_vtbl.add(2));
-                                    let get_pid: GetProcessIdFn =
-                                        std::mem::transmute(*ctrl2_vtbl.add(14));
-                                    let is_sys: IsSystemSoundsFn =
-                                        std::mem::transmute(*ctrl2_vtbl.add(15));
-                                    if is_sys(ctrl2) == 0 {
-                                        is_system = true;
-                                    } else {
-                                        let mut pid: u32 = 0;
-                                        if get_pid(ctrl2, &mut pid) >= 0
-                                            && pid > 0
-                                            && pid != self_pid
-                                        {
-                                            if let Some(raw_path) = query_process_image_path(pid) {
-                                                if !is_ignored_background_capture_exe(&raw_path) {
-                                                    app_name = Some(format_consent_store_app_name(
-                                                        &raw_path,
-                                                    ));
-                                                }
-                                            }
-                                        }
-                                    }
-                                    let _ = release_ctrl2(ctrl2);
-                                }
-                                if !is_system {
-                                    if let Some(resolved_name) = app_name {
-                                        push_unique_app_case_insensitive(&mut apps, resolved_name);
-                                    }
+                    let mut state: u32 = 0;
+                    if get_state(ctrl, &mut state) >= 0 && state == AUDIO_SESSION_STATE_ACTIVE {
+                        let mut ctrl2: *mut c_void = std::ptr::null_mut();
+                        let mut app_name: Option<String> = None;
+                        let mut is_system = false;
+                        if qi(ctrl, &IID_IAUDIO_SESSION_CONTROL2, &mut ctrl2) >= 0
+                            && !ctrl2.is_null()
+                        {
+                            let ctrl2_vtbl = *(ctrl2 as *const *const *const c_void);
+                            let release_ctrl2: ReleaseFn = std::mem::transmute(*ctrl2_vtbl.add(2));
+                            let get_pid: GetProcessIdFn = std::mem::transmute(*ctrl2_vtbl.add(14));
+                            let is_sys: IsSystemSoundsFn = std::mem::transmute(*ctrl2_vtbl.add(15));
+                            if is_sys(ctrl2) == 0 {
+                                is_system = true;
+                            } else {
+                                let mut pid: u32 = 0;
+                                if get_pid(ctrl2, &mut pid) >= 0 && pid > 0 && pid != self_pid {
+                                    let lookup = query_process_image_path_status(pid);
+                                    app_name = resolve_wasapi_capture_app_label(lookup);
                                 }
                             }
-                            let _ = release_ctrl(ctrl);
+                            let _ = release_ctrl2(ctrl2);
+                        }
+                        if !is_system {
+                            if let Some(resolved_name) = app_name {
+                                push_unique_app_case_insensitive(&mut apps, resolved_name);
+                            }
                         }
                     }
-                    let _ = release_enum(sess_enum);
-                    Some(())
-                });
-        }
+                    let _ = release_ctrl(ctrl);
+                }
+            }
+            let _ = release_enum(sess_enum);
+        });
     }
     apps
 }
@@ -1072,16 +1077,11 @@ fn query_wasapi_active_capture_apps() -> Vec<String> {
 pub fn sample_privacy_state() -> PrivacyStateSnapshot {
     let mut running_exes_cache: Option<Option<HashSet<String>>> = None;
 
-    let mic_apps = if is_default_capture_endpoint_muted() {
-        Vec::new()
-    } else {
-        let mut detected = query_active_consent_apps("microphone", &mut running_exes_cache);
-        for app in query_wasapi_active_capture_apps() {
-            push_unique_app_case_insensitive(&mut detected, app);
-        }
-        detected.sort();
-        detected
-    };
+    let mut mic_apps = query_active_consent_apps("microphone", &mut running_exes_cache);
+    for app in query_wasapi_active_capture_apps() {
+        push_unique_app_case_insensitive(&mut mic_apps, app);
+    }
+    mic_apps.sort();
 
     let consent_camera_apps = query_active_consent_apps("webcam", &mut running_exes_cache);
     let mf_streams = camera_stream_tracker().snapshot_map();
@@ -1279,6 +1279,32 @@ mod tests {
                 "expected '{allowed}' to be allowed"
             );
         }
+    }
+
+    #[test]
+    fn resolve_wasapi_capture_app_label_keeps_elevated_and_filters_ignored_or_exited() {
+        assert_eq!(
+            resolve_wasapi_capture_app_label(ProcessLookupResult::Found(
+                "C:\\Users\\Tinh\\AppData\\Local\\Discord\\app-1.0.9163\\Discord.exe".to_owned()
+            )),
+            Some("Discord".to_owned())
+        );
+        assert_eq!(
+            resolve_wasapi_capture_app_label(ProcessLookupResult::Found(
+                "C:\\Windows\\System32\\RtkAudUService64.exe".to_owned()
+            )),
+            None
+        );
+        // Elevated process (ERROR_ACCESS_DENIED) is preserved as active microphone!
+        assert_eq!(
+            resolve_wasapi_capture_app_label(ProcessLookupResult::AccessDenied),
+            Some("Microphone".to_owned())
+        );
+        // Exited process (NotFound) is skipped cleanly
+        assert_eq!(
+            resolve_wasapi_capture_app_label(ProcessLookupResult::NotFound),
+            None
+        );
     }
 
     #[cfg(target_os = "windows")]
