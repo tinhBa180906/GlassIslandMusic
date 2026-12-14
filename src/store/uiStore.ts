@@ -84,6 +84,7 @@ const TOP_EDGE_OFFSET_X_KEY = "glassisland.ui.top_edge_offset_x.v1";
 const LIVE_ACTIVITIES_ENABLED_KEY = "glassisland.ui.live_activities_enabled.v1";
 const PRIVACY_INDICATOR_ENABLED_KEY =
   "glassisland.ui.privacy_indicator_enabled.v1";
+const IGNORED_PRIVACY_APPS_KEY = "glassisland.ui.ignored_privacy_apps.v1";
 
 function loadStoredTopEdgeOffsetX(): number {
   try {
@@ -296,6 +297,7 @@ interface UiStoreState {
   topEdgeOffsetX: number;
   liveActivitiesEnabled: boolean;
   privacyIndicatorEnabled: boolean;
+  ignoredPrivacyApps: string[];
   eyedropperActive: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
@@ -345,6 +347,8 @@ interface UiStoreState {
   resetTopEdgePosition: () => void;
   setLiveActivitiesEnabled: (enabled: boolean) => void;
   setPrivacyIndicatorEnabled: (enabled: boolean) => void;
+  ignorePrivacyApp: (appName: string) => void;
+  unignorePrivacyApp: (appName: string) => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
@@ -386,6 +390,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   topEdgeOffsetX: loadStoredTopEdgeOffsetX(),
   liveActivitiesEnabled: loadStoredBool(LIVE_ACTIVITIES_ENABLED_KEY, true),
   privacyIndicatorEnabled: loadStoredBool(PRIVACY_INDICATOR_ENABLED_KEY, true),
+  ignoredPrivacyApps: loadStoredStringArray(IGNORED_PRIVACY_APPS_KEY),
   eyedropperActive: false,
   isSearchFocused: false,
   ecoModeActive: false,
@@ -625,6 +630,32 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ privacyIndicatorEnabled });
   },
 
+  ignorePrivacyApp: (appName) =>
+    set((state) => {
+      const clean = appName.trim();
+      if (!clean) return state;
+      if (
+        state.ignoredPrivacyApps.some(
+          (item) => item.toLowerCase() === clean.toLowerCase(),
+        )
+      ) {
+        return state;
+      }
+      const next = [...state.ignoredPrivacyApps, clean];
+      persistStorage(IGNORED_PRIVACY_APPS_KEY, JSON.stringify(next));
+      return { ignoredPrivacyApps: next };
+    }),
+
+  unignorePrivacyApp: (appName) =>
+    set((state) => {
+      const target = appName.trim().toLowerCase();
+      const next = state.ignoredPrivacyApps.filter(
+        (item) => item.toLowerCase() !== target,
+      );
+      persistStorage(IGNORED_PRIVACY_APPS_KEY, JSON.stringify(next));
+      return { ignoredPrivacyApps: next };
+    }),
+
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
@@ -794,6 +825,11 @@ if (typeof window !== "undefined") {
       case PRIVACY_INDICATOR_ENABLED_KEY:
         useUiStore.setState({
           privacyIndicatorEnabled: event.newValue !== "false",
+        });
+        break;
+      case IGNORED_PRIVACY_APPS_KEY:
+        useUiStore.setState({
+          ignoredPrivacyApps: loadStoredStringArray(IGNORED_PRIVACY_APPS_KEY),
         });
         break;
     }

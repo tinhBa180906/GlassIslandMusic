@@ -262,6 +262,25 @@ export interface CompactPrivacyDotsState {
 }
 
 /**
+ * Filters detected privacy apps against the user's case-insensitive exclusion list
+ * (`HOTFIX-3.8.5`) so unwanted background apps can be silenced in 1 click.
+ */
+export function filterVisiblePrivacyApps(
+  apps: readonly string[],
+  ignoredApps: readonly string[],
+): string[] {
+  if (apps.length === 0) return [];
+  if (ignoredApps.length === 0) return [...apps];
+  const ignoredSet = new Set(
+    ignoredApps
+      .map((name) => name.trim().toLowerCase())
+      .filter((name) => name.length > 0),
+  );
+  if (ignoredSet.size === 0) return [...apps];
+  return apps.filter((app) => !ignoredSet.has(app.trim().toLowerCase()));
+}
+
+/**
  * Pure iOS-style privacy dot resolver (`HOTFIX-3.8.4`):
  * - Green dot (`showCameraDot`) ONLY when `cameraActive` is true.
  * - Orange dot (`showMicDot`) ONLY when `micActive` is true.

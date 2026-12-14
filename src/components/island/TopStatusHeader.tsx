@@ -20,8 +20,10 @@ import {
   type IslandPanelTab,
   type ThemeMode,
 } from "../../store";
+import { filterVisiblePrivacyApps } from "../../utils/idleDisplayLogic";
 import { DOCK_TABS, getSourceAccentColor } from "../../utils/mediaSyncLogic";
 import { MiniPetEmblem } from "./MiniPetEmblem";
+import { PrivacyIndicatorOrbs } from "./PrivacyIndicatorOrbs";
 import { InlineSplitPillBadge } from "./SplitPill";
 import type { SplitActivityEvent } from "./splitPillLogic";
 
@@ -67,10 +69,20 @@ export function TopStatusHeader({
   const unreadCount = useHudStore((s) => s.unreadCount);
   const showHeaderBatteryPill = useUiStore((s) => s.showHeaderBatteryPill);
   const privacyIndicatorEnabled = useUiStore((s) => s.privacyIndicatorEnabled);
-  const micActive = usePrivacyStore((s) => s.micActive);
-  const cameraActive = usePrivacyStore((s) => s.cameraActive);
-  const micApps = usePrivacyStore((s) => s.micApps);
-  const cameraApps = usePrivacyStore((s) => s.cameraApps);
+  const ignoredPrivacyApps = useUiStore((s) => s.ignoredPrivacyApps);
+  const rawMicActive = usePrivacyStore((s) => s.micActive);
+  const rawCameraActive = usePrivacyStore((s) => s.cameraActive);
+  const rawMicApps = usePrivacyStore((s) => s.micApps);
+  const rawCameraApps = usePrivacyStore((s) => s.cameraApps);
+  const cameraApps = filterVisiblePrivacyApps(
+    rawCameraApps,
+    ignoredPrivacyApps,
+  );
+  const micApps = filterVisiblePrivacyApps(rawMicApps, ignoredPrivacyApps);
+  const cameraActive =
+    rawCameraActive && (rawCameraApps.length === 0 || cameraApps.length > 0);
+  const micActive =
+    rawMicActive && (rawMicApps.length === 0 || micApps.length > 0);
   const [battery, setBattery] = useState<BatteryTelemetry | null>(null);
 
   useEffect(() => {
@@ -216,28 +228,15 @@ export function TopStatusHeader({
           </span>
         </span>
         {privacyIndicatorEnabled && (cameraActive || micActive) && (
-          <span
-            title={[
-              cameraActive ? `Camera: ${cameraApps.join(", ") || "Active"}` : null,
-              micActive ? `Mic: ${micApps.join(", ") || "Active"}` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            aria-label={[
-              cameraActive ? `Camera active: ${cameraApps.join(", ") || "Active"}` : null,
-              micActive ? `Microphone active: ${micApps.join(", ") || "Active"}` : null,
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            className={`inline-flex h-5 items-center gap-1 rounded-full px-1.5 ${chromePillClass}`}
-          >
-            {cameraActive && (
-              <span className="h-2 w-2 rounded-full bg-[#30D158] shadow-[0_0_6px_rgba(48,209,88,0.85)]" />
-            )}
-            {micActive && (
-              <span className="h-2 w-2 rounded-full bg-[#FF9F0A] shadow-[0_0_6px_rgba(255,159,10,0.85)]" />
-            )}
-          </span>
+          <PrivacyIndicatorOrbs
+            showCamera={cameraActive}
+            showMic={micActive}
+            cameraApps={cameraApps}
+            micApps={micApps}
+            themeMode={themeMode}
+            size="header"
+            wrapCapsule
+          />
         )}
         <button
           type="button"

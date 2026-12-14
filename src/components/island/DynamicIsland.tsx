@@ -33,6 +33,7 @@ import { getHudBehaviorSpec } from "../../utils/hudLogic";
 import {
   HELLO_INTRO_DURATION_MS,
   computeCompactShellDimensions,
+  filterVisiblePrivacyApps,
   resolveCompactDisplayMode,
   resolveCompactPrivacyDots,
 } from "../../utils/idleDisplayLogic";
@@ -175,16 +176,31 @@ export function DynamicIsland() {
   const privacyCameraActive = usePrivacyStore((s) => s.cameraActive);
   const privacyMicApps = usePrivacyStore((s) => s.micApps);
   const privacyCameraApps = usePrivacyStore((s) => s.cameraApps);
+  const ignoredPrivacyApps = useUiStore((s) => s.ignoredPrivacyApps);
+  const visibleCameraApps = filterVisiblePrivacyApps(
+    privacyCameraApps,
+    ignoredPrivacyApps,
+  );
+  const visibleMicApps = filterVisiblePrivacyApps(
+    privacyMicApps,
+    ignoredPrivacyApps,
+  );
+  const effectiveCameraActive =
+    privacyCameraActive &&
+    (privacyCameraApps.length === 0 || visibleCameraApps.length > 0);
+  const effectiveMicActive =
+    privacyMicActive &&
+    (privacyMicApps.length === 0 || visibleMicApps.length > 0);
   const privacySnapshot = {
-    micActive: privacyMicActive,
-    cameraActive: privacyCameraActive,
-    micApps: privacyMicApps,
-    cameraApps: privacyCameraApps,
+    micActive: effectiveMicActive,
+    cameraActive: effectiveCameraActive,
+    micApps: visibleMicApps,
+    cameraApps: visibleCameraApps,
   };
   const hasActivePrivacyIndicator = resolveCompactPrivacyDots({
     privacyIndicatorEnabled,
-    cameraActive: privacyCameraActive,
-    micActive: privacyMicActive,
+    cameraActive: effectiveCameraActive,
+    micActive: effectiveMicActive,
   }).hasAnyDot;
 
   useEffect(() => {

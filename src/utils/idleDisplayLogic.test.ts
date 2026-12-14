@@ -4,6 +4,7 @@ import {
   HELLO_INTRO_DIMENSIONS,
   HELLO_INTRO_DURATION_MS,
   computeCompactShellDimensions,
+  filterVisiblePrivacyApps,
   formatCompactCountdown,
   resolveActiveIdleWidgets,
   resolveCompactDisplayMode,
@@ -301,6 +302,29 @@ test("resolveCompactPrivacyDots enforces pure iOS dot-only behavior when active"
       privacyIndicatorEnabled: false,
       cameraActive: true,
       micActive: true,
+    }),
+    { showCameraDot: false, showMicDot: false, hasAnyDot: false },
+  );
+});
+
+test("filterVisiblePrivacyApps filters ignored background apps case-insensitively", () => {
+  assert.deepEqual(
+    filterVisiblePrivacyApps(["Discord", "Voicemeeter", "Chrome"], [
+      "voicemeeter",
+    ]),
+    ["Discord", "Chrome"],
+  );
+
+  // When every detected mic app is ignored, effective mic active becomes false
+  const remainingMic = filterVisiblePrivacyApps(["Voicemeeter"], [
+    "VOICEMEETER",
+  ]);
+  assert.deepEqual(remainingMic, []);
+  assert.deepEqual(
+    resolveCompactPrivacyDots({
+      privacyIndicatorEnabled: true,
+      cameraActive: false,
+      micActive: remainingMic.length > 0,
     }),
     { showCameraDot: false, showMicDot: false, hasAnyDot: false },
   );

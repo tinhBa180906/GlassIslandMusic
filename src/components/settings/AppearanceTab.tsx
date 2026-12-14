@@ -40,9 +40,11 @@ import {
 } from "../../store";
 import {
   MAX_IDLE_NOTE_CHARS,
+  filterVisiblePrivacyApps,
   resolveActiveIdleWidgets,
   type IdleWidgetKind,
 } from "../../utils/idleDisplayLogic";
+import { PrivacyIndicatorOrbs } from "../island/PrivacyIndicatorOrbs";
 import {
   ACCENT_PRESETS,
   computeNotchSurfaceAppearance,
@@ -116,6 +118,7 @@ export function AppearanceTab() {
   const topEdgeOffsetX = useUiStore((s) => s.topEdgeOffsetX);
   const liveActivitiesEnabled = useUiStore((s) => s.liveActivitiesEnabled);
   const privacyIndicatorEnabled = useUiStore((s) => s.privacyIndicatorEnabled);
+  const ignoredPrivacyApps = useUiStore((s) => s.ignoredPrivacyApps);
 
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const setLiquidWaveEnabled = useUiStore((s) => s.setLiquidWaveEnabled);
@@ -145,14 +148,30 @@ export function AppearanceTab() {
   const setPrivacyIndicatorEnabled = useUiStore(
     (s) => s.setPrivacyIndicatorEnabled,
   );
+  const ignorePrivacyApp = useUiStore((s) => s.ignorePrivacyApp);
+  const unignorePrivacyApp = useUiStore((s) => s.unignorePrivacyApp);
 
   const [apiSnap, setApiSnap] = useState<LiveActivitiesStateSnapshot | null>(
     null,
   );
-  const privacyCameraActive = usePrivacyStore((s) => s.cameraActive);
-  const privacyMicActive = usePrivacyStore((s) => s.micActive);
-  const privacyCameraApps = usePrivacyStore((s) => s.cameraApps);
-  const privacyMicApps = usePrivacyStore((s) => s.micApps);
+  const rawPrivacyCameraActive = usePrivacyStore((s) => s.cameraActive);
+  const rawPrivacyMicActive = usePrivacyStore((s) => s.micActive);
+  const rawPrivacyCameraApps = usePrivacyStore((s) => s.cameraApps);
+  const rawPrivacyMicApps = usePrivacyStore((s) => s.micApps);
+  const privacyCameraApps = filterVisiblePrivacyApps(
+    rawPrivacyCameraApps,
+    ignoredPrivacyApps,
+  );
+  const privacyMicApps = filterVisiblePrivacyApps(
+    rawPrivacyMicApps,
+    ignoredPrivacyApps,
+  );
+  const privacyCameraActive =
+    rawPrivacyCameraActive &&
+    (rawPrivacyCameraApps.length === 0 || privacyCameraApps.length > 0);
+  const privacyMicActive =
+    rawPrivacyMicActive &&
+    (rawPrivacyMicApps.length === 0 || privacyMicApps.length > 0);
   const [copiedKey, setCopiedKey] = useState<"endpoint" | "cli" | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
 
@@ -1260,41 +1279,103 @@ export function AppearanceTab() {
           onChange={setPrivacyIndicatorEnabled}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
-                privacyCameraActive
-                  ? "border-emerald-400/30 bg-emerald-500/12 text-emerald-200"
-                  : "border-white/10 bg-white/[0.04] text-slate-400"
-              }`}
-            >
+        <div className="flex flex-col gap-2.5 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  privacyCameraActive ? "bg-[#30D158]" : "bg-slate-500"
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
+                  privacyCameraActive
+                    ? "border-emerald-400/30 bg-emerald-500/12 text-emerald-200"
+                    : "border-white/10 bg-white/[0.04] text-slate-400"
                 }`}
-              />
-              {privacyCameraActive
-                ? `Camera: Active (${privacyCameraApps.join(", ") || "App"})`
-                : "Camera: Off"}
-            </span>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
-                privacyMicActive
-                  ? "border-amber-400/30 bg-amber-500/12 text-amber-200"
-                  : "border-white/10 bg-white/[0.04] text-slate-400"
-              }`}
-            >
+              >
+                <PrivacyIndicatorOrbs
+                  showCamera
+                  showMic={false}
+                  size="preview"
+                  themeMode="dark"
+                />
+                <span>
+                  {privacyCameraActive
+                    ? `Camera: Active (${privacyCameraApps.join(", ") || "App"})`
+                    : "Camera: Off"}
+                </span>
+                {privacyCameraActive &&
+                  privacyCameraApps.map((app) => (
+                    <button
+                      key={`cam-${app}`}
+                      type="button"
+                      onClick={() => ignorePrivacyApp(app)}
+                      title={`Ignore ${app}`}
+                      aria-label={`Ignore ${app}`}
+                      className="ml-0.5 inline-flex h-3.5 w-3.5 cursor-pointer items-center justify-center rounded-full text-emerald-200/70 transition-colors hover:bg-emerald-400/20 hover:text-white"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  ))}
+              </span>
               <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  privacyMicActive ? "bg-[#FF9F0A]" : "bg-slate-500"
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
+                  privacyMicActive
+                    ? "border-amber-400/30 bg-amber-500/12 text-amber-200"
+                    : "border-white/10 bg-white/[0.04] text-slate-400"
                 }`}
+              >
+                <PrivacyIndicatorOrbs
+                  showCamera={false}
+                  showMic
+                  size="preview"
+                  themeMode="dark"
+                />
+                <span>
+                  {privacyMicActive
+                    ? `Mic: Active (${privacyMicApps.join(", ") || "App"})`
+                    : "Mic: Off"}
+                </span>
+                {privacyMicActive &&
+                  privacyMicApps.map((app) => (
+                    <button
+                      key={`mic-${app}`}
+                      type="button"
+                      onClick={() => ignorePrivacyApp(app)}
+                      title={`Ignore ${app}`}
+                      aria-label={`Ignore ${app}`}
+                      className="ml-0.5 inline-flex h-3.5 w-3.5 cursor-pointer items-center justify-center rounded-full text-amber-200/70 transition-colors hover:bg-amber-400/20 hover:text-white"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  ))}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+              <span>Orbs:</span>
+              <PrivacyIndicatorOrbs
+                showCamera
+                showMic
+                size="preview"
+                themeMode="dark"
+                wrapCapsule
               />
-              {privacyMicActive
-                ? `Mic: Active (${privacyMicApps.join(", ") || "App"})`
-                : "Mic: Off"}
-            </span>
+            </div>
           </div>
+
+          {ignoredPrivacyApps.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+              <span className="text-slate-500">Ignored apps:</span>
+              {ignoredPrivacyApps.map((app) => (
+                <button
+                  key={`ignored-${app}`}
+                  type="button"
+                  onClick={() => unignorePrivacyApp(app)}
+                  title={`Restore ${app}`}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-slate-300 transition-colors hover:border-white/20 hover:bg-white/[0.1] hover:text-white"
+                >
+                  <span>{app}</span>
+                  <X className="h-2.5 w-2.5 text-slate-400" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <ToggleRow

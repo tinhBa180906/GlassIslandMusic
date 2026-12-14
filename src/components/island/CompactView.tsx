@@ -55,6 +55,7 @@ import { ActionNotchHud } from "./ActionNotchHud";
 import { HelloIntroView } from "./HelloIntroView";
 import { IdlePetFace } from "./IdlePetFace";
 import { MiniPetEmblem } from "./MiniPetEmblem";
+import { PrivacyIndicatorOrbs } from "./PrivacyIndicatorOrbs";
 import { ScrollingLyricText } from "./ScrollingLyricText";
 import { VinylArtwork } from "./VinylArtwork";
 
@@ -139,9 +140,13 @@ function renderLiveActivityIcon(icon: LiveActivityIconKind, color: string) {
 function PrivacyDotsBadge({
   privacy,
   enabled,
+  themeMode = "dark",
+  wrapCapsule = false,
 }: {
   privacy: PrivacyStateSnapshot | null;
   enabled: boolean;
+  themeMode?: ThemeMode;
+  wrapCapsule?: boolean;
 }) {
   const dots = resolveCompactPrivacyDots({
     privacyIndicatorEnabled: enabled,
@@ -151,28 +156,16 @@ function PrivacyDotsBadge({
   if (!dots.hasAnyDot) {
     return null;
   }
-  const tooltipParts: string[] = [];
-  if (dots.showCameraDot) {
-    tooltipParts.push(
-      `Camera: ${privacy?.cameraApps.join(", ") || "Active"}`,
-    );
-  }
-  if (dots.showMicDot) {
-    tooltipParts.push(`Mic: ${privacy?.micApps.join(", ") || "Active"}`);
-  }
   return (
-    <span
-      title={tooltipParts.join(" · ")}
-      aria-label={tooltipParts.join(", ")}
-      className="inline-flex shrink-0 items-center gap-1"
-    >
-      {dots.showCameraDot && (
-        <span className="h-2 w-2 rounded-full bg-[#30D158] shadow-[0_0_6px_rgba(48,209,88,0.85)]" />
-      )}
-      {dots.showMicDot && (
-        <span className="h-2 w-2 rounded-full bg-[#FF9F0A] shadow-[0_0_6px_rgba(255,159,10,0.85)]" />
-      )}
-    </span>
+    <PrivacyIndicatorOrbs
+      showCamera={dots.showCameraDot}
+      showMic={dots.showMicDot}
+      cameraApps={privacy?.cameraApps ?? []}
+      micApps={privacy?.micApps ?? []}
+      themeMode={themeMode}
+      size="compact"
+      wrapCapsule={wrapCapsule}
+    />
   );
 }
 
@@ -290,6 +283,8 @@ export function CompactView({
         <PrivacyDotsBadge
           privacy={privacyState}
           enabled={privacyIndicatorEnabled}
+          themeMode={themeMode}
+          wrapCapsule
         />
         <span
           className={`font-mono text-[9.5px] font-semibold uppercase tracking-wide ${
@@ -873,6 +868,8 @@ export function CompactView({
         <PrivacyDotsBadge
           privacy={privacyState}
           enabled={privacyIndicatorEnabled}
+          themeMode={themeMode}
+          wrapCapsule
         />
         {visualizerEnabled && isPlaying && (
           <FftVisualizer

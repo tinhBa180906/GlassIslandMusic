@@ -204,6 +204,76 @@ pub fn is_non_packaged_entry_alive(raw_key: &str, running_exes_lower: &HashSet<S
     }
 }
 
+/// Pure helper: excludes known Windows OS services, OEM audio enhancement daemons, and
+/// always-on GPU/game overlay recorders that hold silent `eCapture` handles permanently.
+/// Accepts bare filenames (`svchost.exe`), full paths, or `#`-delimited ConsentStore keys.
+pub fn is_ignored_background_capture_exe(exe_name: &str) -> bool {
+    let trimmed = exe_name.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let leaf = trimmed
+        .rsplit(['#', '\\', '/'])
+        .next()
+        .unwrap_or(trimmed)
+        .trim();
+    let without_pfn = leaf.split('_').next().unwrap_or(leaf);
+    let lower = without_pfn.to_ascii_lowercase();
+    let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
+
+    matches!(
+        stem,
+        // Windows OS / Audio services
+        "audiodg"
+            | "svchost"
+            | "system"
+            | "dwm"
+            | "explorer"
+            | "sihost"
+            | "ctfmon"
+            | "searchhost"
+            | "searchapp"
+            | "shellexperiencehost"
+            | "startmenuexperiencehost"
+            | "runtimebroker"
+            | "backgroundtaskhost"
+            | "applicationframehost"
+            | "dllhost"
+            | "taskhostw"
+            | "textinputhost"
+            | "lockapp"
+            | "widgets"
+            | "phoneexperiencehost"
+            // OEM Audio / Noise-Cancellation Drivers
+            | "rtkauduservice64"
+            | "rtkauduservice"
+            | "ravbg64"
+            | "fmapp"
+            | "wavessyssvc64"
+            | "wavesmaxxaudiopro"
+            | "nahimicsvc64"
+            | "nahimicsvc32"
+            | "nahimicservice"
+            | "dolbydax2api"
+            | "dolbydax3api"
+            | "intelcphdcpsvc"
+            | "intelaudioservice"
+            | "dtsapo4service"
+            | "asusnoisecanceling"
+            | "acpowernotification"
+            // Always-on GPU / Game Overlay Recorders (passive buffer)
+            | "nvcontainer"
+            | "nvidia share"
+            | "nvsphelper64"
+            | "gamebar"
+            | "gamebarftserver"
+            | "amddvr"
+            | "radeonsoftware"
+            // Self process
+            | "glassisland-music"
+    )
+}
+
 /// Pure helper: aggregates live Media Foundation streaming apps across multiple cameras together
 /// with verified live ConsentStore webcam apps, deduplicated case-insensitively and sorted.
 pub fn aggregate_camera_streams(
@@ -628,7 +698,7 @@ unsafe fn scan_consent_key_children(
             if is_capability_session_active(start, stop) {
                 if in_non_packaged {
                     out_non_packaged_raw.push(subkey_name);
-                } else {
+                } else if !is_ignored_background_capture_exe(&subkey_name) {
                     let friendly = format_consent_store_app_name(&subkey_name);
                     push_unique_app_case_insensitive(out_packaged_apps, friendly);
                 }
@@ -675,7 +745,11 @@ fn query_active_consent_apps(
 
     if !non_packaged_raw.is_empty() {
         let running_opt = running_exes_cache.get_or_insert_with(query_running_process_exes);
+        let filter_bg_capture = capability.eq_ignore_ascii_case("microphone");
         for raw_key in non_packaged_raw {
+            if filter_bg_capture && is_ignored_background_capture_exe(&raw_key) {
+                continue;
+            }
             let is_alive = match running_opt.as_ref() {
                 Some(running_set) => is_non_packaged_entry_alive(&raw_key, running_set),
                 None => true,
@@ -708,9 +782,13 @@ const CLSID_MM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xbcde0395_e52f_467c_8e
 #[cfg(target_os = "windows")]
 const IID_IMM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xa95664d2_9614_4f35_a746_de8db63617e6);
 #[cfg(target_os = "windows")]
+const IID_IAUDIO_ENDPOINT_VOLUME: GUID = GUID::from_u128(0x5cdf2c82_841e_4546_9722_0cf74078229a);
+#[cfg(target_os = "windows")]
 const IID_IAUDIO_SESSION_MANAGER2: GUID = GUID::from_u128(0x77aa99a0_1bd6_484f_8bc7_2c654c9a9b6f);
 #[cfg(target_os = "windows")]
 const IID_IAUDIO_SESSION_CONTROL2: GUID = GUID::from_u128(0xbfb7ff88_7239_4fc9_8fa2_07c950be9c6d);
+#[cfg(target_os = "windows")]
+const IID_ISIMPLE_AUDIO_VOLUME: GUID = GUID::from_u128(0x87ce5498_68d6_44e5_9215_6da47ef883d8);
 
 #[cfg(target_os = "windows")]
 unsafe fn with_capture_endpoint_interface<T, F>(role: u32, iid: &GUID, f: F) -> Option<T>
@@ -791,7 +869,7 @@ where
 }
 
 #[cfg(target_os = "windows")]
-unsafe fn query_process_exe_name(pid: u32) -> Option<String> {
+unsafe fn query_process_image_path(pid: u32) -> Option<String> {
     if pid == 0 {
         return None;
     }
@@ -821,8 +899,45 @@ unsafe fn query_process_exe_name(pid: u32) -> Option<String> {
         return None;
     }
     let slice_len = (len as usize).min(buf.len());
-    let path = String::from_utf16_lossy(&buf[..slice_len]);
+    Some(String::from_utf16_lossy(&buf[..slice_len]))
+}
+
+#[cfg(target_os = "windows")]
+unsafe fn query_process_exe_name(pid: u32) -> Option<String> {
+    let path = query_process_image_path(pid)?;
     Some(format_consent_store_app_name(&path))
+}
+
+/// Read-only hardware/OS microphone endpoint mute check (`IAudioEndpointVolume::GetMute`).
+/// When the system capture endpoint itself is muted, no app can capture microphone audio.
+#[cfg(target_os = "windows")]
+fn is_default_capture_endpoint_muted() -> bool {
+    type GetMuteFn = unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
+
+    // SAFETY: `IAudioEndpointVolume` vtable slot 15 is `GetMute(BOOL*)` per `endpointvolume.h`.
+    unsafe {
+        for role in [0u32, 2u32] {
+            if let Some(muted) =
+                with_capture_endpoint_interface(role, &IID_IAUDIO_ENDPOINT_VOLUME, |ep, vtbl| {
+                    let get_mute: GetMuteFn = std::mem::transmute(*vtbl.add(15));
+                    let mut mute_val: i32 = 0;
+                    if get_mute(ep, &mut mute_val) >= 0 {
+                        Some(mute_val != 0)
+                    } else {
+                        None
+                    }
+                })
+            {
+                return muted;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_default_capture_endpoint_muted() -> bool {
+    false
 }
 
 /// Real-time WASAPI `IAudioSessionManager2` capture session scan (`eCapture` on `eConsole` &
@@ -875,9 +990,34 @@ fn query_wasapi_active_capture_apps() -> Vec<String> {
                             if get_state(ctrl, &mut state) >= 0
                                 && state == AUDIO_SESSION_STATE_ACTIVE
                             {
+                                // Skip capture sessions muted individually in Windows Volume Mixer
+                                type GetSessionMuteFn =
+                                    unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
+                                let mut session_muted = false;
+                                let mut vol_iface: *mut c_void = std::ptr::null_mut();
+                                if qi(ctrl, &IID_ISIMPLE_AUDIO_VOLUME, &mut vol_iface) >= 0
+                                    && !vol_iface.is_null()
+                                {
+                                    let vol_vtbl = *(vol_iface as *const *const *const c_void);
+                                    let release_vol: ReleaseFn =
+                                        std::mem::transmute(*vol_vtbl.add(2));
+                                    let get_mute: GetSessionMuteFn =
+                                        std::mem::transmute(*vol_vtbl.add(6));
+                                    let mut muted_val: i32 = 0;
+                                    if get_mute(vol_iface, &mut muted_val) >= 0 && muted_val != 0 {
+                                        session_muted = true;
+                                    }
+                                    let _ = release_vol(vol_iface);
+                                }
+                                if session_muted {
+                                    let _ = release_ctrl(ctrl);
+                                    continue;
+                                }
+
                                 let mut ctrl2: *mut c_void = std::ptr::null_mut();
                                 let mut app_name: Option<String> = None;
                                 let mut is_system = false;
+                                let self_pid = std::process::id();
                                 if qi(ctrl, &IID_IAUDIO_SESSION_CONTROL2, &mut ctrl2) >= 0
                                     && !ctrl2.is_null()
                                 {
@@ -892,8 +1032,17 @@ fn query_wasapi_active_capture_apps() -> Vec<String> {
                                         is_system = true;
                                     } else {
                                         let mut pid: u32 = 0;
-                                        if get_pid(ctrl2, &mut pid) >= 0 && pid > 0 {
-                                            app_name = query_process_exe_name(pid);
+                                        if get_pid(ctrl2, &mut pid) >= 0
+                                            && pid > 0
+                                            && pid != self_pid
+                                        {
+                                            if let Some(raw_path) = query_process_image_path(pid) {
+                                                if !is_ignored_background_capture_exe(&raw_path) {
+                                                    app_name = Some(format_consent_store_app_name(
+                                                        &raw_path,
+                                                    ));
+                                                }
+                                            }
                                         }
                                     }
                                     let _ = release_ctrl2(ctrl2);
@@ -923,11 +1072,16 @@ fn query_wasapi_active_capture_apps() -> Vec<String> {
 pub fn sample_privacy_state() -> PrivacyStateSnapshot {
     let mut running_exes_cache: Option<Option<HashSet<String>>> = None;
 
-    let mut mic_apps = query_active_consent_apps("microphone", &mut running_exes_cache);
-    for app in query_wasapi_active_capture_apps() {
-        push_unique_app_case_insensitive(&mut mic_apps, app);
-    }
-    mic_apps.sort();
+    let mic_apps = if is_default_capture_endpoint_muted() {
+        Vec::new()
+    } else {
+        let mut detected = query_active_consent_apps("microphone", &mut running_exes_cache);
+        for app in query_wasapi_active_capture_apps() {
+            push_unique_app_case_insensitive(&mut detected, app);
+        }
+        detected.sort();
+        detected
+    };
 
     let consent_camera_apps = query_active_consent_apps("webcam", &mut running_exes_cache);
     let mf_streams = camera_stream_tracker().snapshot_map();
@@ -1090,6 +1244,41 @@ mod tests {
         // Camera stops streaming -> immediately cleared
         streams.clear();
         assert!(aggregate_camera_streams(&streams, Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn ignored_background_capture_exe_filters_system_drivers_and_allows_user_apps() {
+        for ignored in [
+            "svchost.exe",
+            "audiodg.exe",
+            "C:\\Windows\\System32\\RtkAudUService64.exe",
+            "C:#Program Files#NVIDIA Corporation#NvContainer#nvcontainer.exe",
+            "NVIDIA Share.exe",
+            "GameBar.exe",
+            "glassisland-music.exe",
+            "NahimicSvc64.exe",
+            "WavesSysSvc64.exe",
+        ] {
+            assert!(
+                is_ignored_background_capture_exe(ignored),
+                "expected '{ignored}' to be ignored"
+            );
+        }
+
+        for allowed in [
+            "Discord.exe",
+            "chrome.exe",
+            "msedge.exe",
+            "Zoom.exe",
+            "obs64.exe",
+            "Teams.exe",
+            "SoundRec.exe",
+        ] {
+            assert!(
+                !is_ignored_background_capture_exe(allowed),
+                "expected '{allowed}' to be allowed"
+            );
+        }
     }
 
     #[cfg(target_os = "windows")]
