@@ -82,6 +82,52 @@ const STARTUP_HELLO_REPLAY_KEY = "glassisland.ui.startup_hello_replay.v1";
 const TOP_EDGE_DRAG_ENABLED_KEY = "glassisland.ui.top_edge_drag_enabled.v1";
 const TOP_EDGE_OFFSET_X_KEY = "glassisland.ui.top_edge_offset_x.v1";
 const LIVE_ACTIVITIES_ENABLED_KEY = "glassisland.ui.live_activities_enabled.v1";
+const MONITOR_MODE_STORAGE_KEY = "glassisland.ui.monitor_mode.v1";
+const SELECTED_MONITOR_ID_STORAGE_KEY = "glassisland.ui.selected_monitor_id.v1";
+const AUTO_HIDE_FULLSCREEN_STORAGE_KEY =
+  "glassisland.ui.auto_hide_fullscreen.v1";
+const IDE_AUTO_POMODORO_STORAGE_KEY = "glassisland.ui.ide_auto_pomodoro.v1";
+const IDE_PROCESS_NAMES_STORAGE_KEY = "glassisland.ui.ide_process_names.v1";
+
+export type MonitorMode = "fixed" | "follow_cursor";
+
+export const DEFAULT_IDE_PROCESS_NAMES: readonly string[] = [
+  "Code.exe",
+  "Cursor.exe",
+  "idea64.exe",
+  "rider64.exe",
+  "pycharm64.exe",
+  "webstorm64.exe",
+  "clion64.exe",
+  "devenv.exe",
+  "zed.exe",
+  "antigravity.exe",
+];
+
+function loadStoredMonitorMode(): MonitorMode {
+  try {
+    return window.localStorage.getItem(MONITOR_MODE_STORAGE_KEY) ===
+      "follow_cursor"
+      ? "follow_cursor"
+      : "fixed";
+  } catch {
+    return "fixed";
+  }
+}
+
+function loadStoredMonitorId(): string {
+  try {
+    const raw = window.localStorage.getItem(SELECTED_MONITOR_ID_STORAGE_KEY);
+    return raw && raw.trim().length > 0 ? raw.trim() : "PRIMARY";
+  } catch {
+    return "PRIMARY";
+  }
+}
+
+function loadStoredIdeProcessNames(): string[] {
+  const stored = loadStoredStringArray(IDE_PROCESS_NAMES_STORAGE_KEY);
+  return stored.length > 0 ? stored : [...DEFAULT_IDE_PROCESS_NAMES];
+}
 
 function loadStoredTopEdgeOffsetX(): number {
   try {
@@ -293,6 +339,12 @@ interface UiStoreState {
   topEdgeDragEnabled: boolean;
   topEdgeOffsetX: number;
   liveActivitiesEnabled: boolean;
+  monitorMode: MonitorMode;
+  selectedMonitorId: string;
+  autoHideOnFullscreen: boolean;
+  ideAutoPomodoroEnabled: boolean;
+  ideProcessNames: string[];
+  lastForegroundExe: string;
   eyedropperActive: boolean;
   isSearchFocused: boolean;
   ecoModeActive: boolean;
@@ -341,6 +393,12 @@ interface UiStoreState {
   setTopEdgeOffsetX: (offsetX: number) => void;
   resetTopEdgePosition: () => void;
   setLiveActivitiesEnabled: (enabled: boolean) => void;
+  setMonitorMode: (mode: MonitorMode) => void;
+  setSelectedMonitorId: (monitorId: string) => void;
+  setAutoHideOnFullscreen: (enabled: boolean) => void;
+  setIdeAutoPomodoroEnabled: (enabled: boolean) => void;
+  setIdeProcessNames: (names: string[]) => void;
+  setLastForegroundExe: (exe: string) => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
   setEcoModeActive: (active: boolean) => void;
@@ -381,6 +439,12 @@ export const useUiStore = create<UiStoreState>((set) => ({
   topEdgeDragEnabled: loadStoredBool(TOP_EDGE_DRAG_ENABLED_KEY, false),
   topEdgeOffsetX: loadStoredTopEdgeOffsetX(),
   liveActivitiesEnabled: loadStoredBool(LIVE_ACTIVITIES_ENABLED_KEY, true),
+  monitorMode: loadStoredMonitorMode(),
+  selectedMonitorId: loadStoredMonitorId(),
+  autoHideOnFullscreen: loadStoredBool(AUTO_HIDE_FULLSCREEN_STORAGE_KEY, true),
+  ideAutoPomodoroEnabled: loadStoredBool(IDE_AUTO_POMODORO_STORAGE_KEY, true),
+  ideProcessNames: loadStoredIdeProcessNames(),
+  lastForegroundExe: "",
   eyedropperActive: false,
   isSearchFocused: false,
   ecoModeActive: false,
@@ -612,6 +676,50 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ liveActivitiesEnabled });
   },
 
+  setMonitorMode: (monitorMode) => {
+    persistStorage(MONITOR_MODE_STORAGE_KEY, monitorMode);
+    set({ monitorMode });
+  },
+
+  setSelectedMonitorId: (selectedMonitorId) => {
+    const clean = selectedMonitorId.trim() || "PRIMARY";
+    persistStorage(SELECTED_MONITOR_ID_STORAGE_KEY, clean);
+    set({ selectedMonitorId: clean });
+  },
+
+  setAutoHideOnFullscreen: (autoHideOnFullscreen) => {
+    persistStorage(
+      AUTO_HIDE_FULLSCREEN_STORAGE_KEY,
+      String(autoHideOnFullscreen),
+    );
+    set({ autoHideOnFullscreen });
+  },
+
+  setIdeAutoPomodoroEnabled: (ideAutoPomodoroEnabled) => {
+    persistStorage(
+      IDE_AUTO_POMODORO_STORAGE_KEY,
+      String(ideAutoPomodoroEnabled),
+    );
+    set({ ideAutoPomodoroEnabled });
+  },
+
+  setIdeProcessNames: (names) => {
+    const deduped: string[] = [];
+    for (const raw of names) {
+      const clean = raw.trim();
+      if (!clean) continue;
+      if (!deduped.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        deduped.push(clean);
+      }
+    }
+    const finalNames =
+      deduped.length > 0 ? deduped : [...DEFAULT_IDE_PROCESS_NAMES];
+    persistStorage(IDE_PROCESS_NAMES_STORAGE_KEY, JSON.stringify(finalNames));
+    set({ ideProcessNames: finalNames });
+  },
+
+  setLastForegroundExe: (lastForegroundExe) => set({ lastForegroundExe }),
+
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
 
   setSearchFocused: (isSearchFocused) => set({ isSearchFocused }),
@@ -776,6 +884,32 @@ if (typeof window !== "undefined") {
       case LIVE_ACTIVITIES_ENABLED_KEY:
         useUiStore.setState({
           liveActivitiesEnabled: event.newValue !== "false",
+        });
+        break;
+      case MONITOR_MODE_STORAGE_KEY:
+        useUiStore.setState({
+          monitorMode:
+            event.newValue === "follow_cursor" ? "follow_cursor" : "fixed",
+        });
+        break;
+      case SELECTED_MONITOR_ID_STORAGE_KEY:
+        useUiStore.setState({
+          selectedMonitorId: event.newValue?.trim() || "PRIMARY",
+        });
+        break;
+      case AUTO_HIDE_FULLSCREEN_STORAGE_KEY:
+        useUiStore.setState({
+          autoHideOnFullscreen: event.newValue !== "false",
+        });
+        break;
+      case IDE_AUTO_POMODORO_STORAGE_KEY:
+        useUiStore.setState({
+          ideAutoPomodoroEnabled: event.newValue !== "false",
+        });
+        break;
+      case IDE_PROCESS_NAMES_STORAGE_KEY:
+        useUiStore.setState({
+          ideProcessNames: loadStoredIdeProcessNames(),
         });
         break;
     }

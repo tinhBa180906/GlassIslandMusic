@@ -10,6 +10,7 @@ pub mod playback;
 pub mod productivity_v2;
 pub mod search;
 pub mod settings;
+pub mod smart_drop;
 pub mod todos;
 pub mod weather;
 pub mod window;

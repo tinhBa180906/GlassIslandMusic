@@ -52,6 +52,40 @@ export async function getMonitors(): Promise<MonitorInfo[]> {
   return invokeCommand<MonitorInfo[]>("list_monitors");
 }
 
+export type MonitorRoutingMode = "fixed" | "follow_cursor";
+
+export async function setMonitorRouting(
+  mode: MonitorRoutingMode,
+  monitorId: string | null,
+): Promise<MonitorInfo> {
+  return invokeCommand<
+    MonitorInfo,
+    { mode: MonitorRoutingMode; monitor_id: string | null }
+  >("set_monitor_routing", {
+    mode,
+    monitor_id: monitorId,
+  });
+}
+
+export async function setContextRules(
+  autoHideOnFullscreen: boolean,
+  ideProcessNames: string[],
+): Promise<void> {
+  return invokeCommand<
+    void,
+    { auto_hide_on_fullscreen: boolean; ide_process_names: string[] }
+  >("set_context_rules", {
+    auto_hide_on_fullscreen: autoHideOnFullscreen,
+    ide_process_names: ideProcessNames,
+  });
+}
+
+export async function setIslandInteractionBusy(busy: boolean): Promise<void> {
+  return invokeCommand<void, { busy: boolean }>("set_island_interaction_busy", {
+    busy,
+  });
+}
+
 export async function openSettings(): Promise<void> {
   return invokeCommand<void>("open_settings");
 }

@@ -13,6 +13,63 @@ pub struct PhysicalMonitorDescriptor {
     pub dpi_x: u32,
 }
 
+pub const MONITOR_FOLLOW_DWELL_MS: u64 = 350;
+
+/// Pure dwell-hysteresis state machine for `follow_cursor` multi-monitor routing (`FEAT-3.9.0`).
+/// Prevents rapid jitter when the mouse brushes across a monitor seam by requiring the cursor
+/// to remain on a candidate monitor for at least `dwell_ms` before committing a switch.
+#[derive(Debug, Clone)]
+pub struct MonitorFollowTracker {
+    current_monitor_id: String,
+    pending_monitor_id: Option<String>,
+    pending_since_ms: u64,
+    dwell_ms: u64,
+}
+
+impl MonitorFollowTracker {
+    pub fn new(initial_monitor_id: String, dwell_ms: u64) -> Self {
+        Self {
+            current_monitor_id: initial_monitor_id,
+            pending_monitor_id: None,
+            pending_since_ms: 0,
+            dwell_ms,
+        }
+    }
+
+    pub fn set_current(&mut self, monitor_id: String) {
+        self.current_monitor_id = monitor_id;
+        self.pending_monitor_id = None;
+        self.pending_since_ms = 0;
+    }
+
+    /// Evaluates cursor monitor at `now_ms`. Returns `Some(new_monitor_id)` only when the
+    /// cursor has stayed on a different monitor for `>= dwell_ms`.
+    pub fn observe(&mut self, cursor_monitor_id: &str, now_ms: u64) -> Option<String> {
+        let trimmed = cursor_monitor_id.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case(&self.current_monitor_id) {
+            self.pending_monitor_id = None;
+            return None;
+        }
+
+        match &self.pending_monitor_id {
+            Some(pending) if pending.eq_ignore_ascii_case(trimmed) => {
+                if now_ms.saturating_sub(self.pending_since_ms) >= self.dwell_ms {
+                    let committed = trimmed.to_owned();
+                    self.current_monitor_id = committed.clone();
+                    self.pending_monitor_id = None;
+                    return Some(committed);
+                }
+                None
+            }
+            _ => {
+                self.pending_monitor_id = Some(trimmed.to_owned());
+                self.pending_since_ms = now_ms;
+                None
+            }
+        }
+    }
+}
+
 /// Resolves a saved `target_monitor_id` against the currently connected monitors.
 ///
 /// - Empty or `"PRIMARY"` (case-insensitive) selects the primary monitor (or index 0).
@@ -177,10 +234,45 @@ mod win32_monitors {
 
         Ok(ctx.monitors)
     }
+
+    /// Returns the `monitor_id` of the monitor currently containing the mouse cursor.
+    pub fn get_cursor_monitor_id() -> Option<String> {
+        use windows::Win32::Foundation::POINT;
+        use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTONEAREST};
+        use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+        let mut pt = POINT::default();
+        // SAFETY: `GetCursorPos`, `MonitorFromPoint`, and `GetMonitorInfoW` are read-only
+        // Win32 queries operating on stack-allocated POD structs.
+        unsafe {
+            if GetCursorPos(&mut pt).is_err() {
+                return None;
+            }
+            let hmon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+            let mut info_ex = MONITORINFOEXW::default();
+            info_ex.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+            if !GetMonitorInfoW(hmon, (&mut info_ex.monitorInfo) as *mut _).as_bool() {
+                return None;
+            }
+            let nul_pos = info_ex
+                .szDevice
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(info_ex.szDevice.len());
+            let device_id = String::from_utf16_lossy(&info_ex.szDevice[..nul_pos])
+                .trim()
+                .to_owned();
+            if device_id.is_empty() {
+                None
+            } else {
+                Some(device_id)
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
-pub use win32_monitors::enumerate_physical_monitors;
+pub use win32_monitors::{enumerate_physical_monitors, get_cursor_monitor_id};
 
 #[cfg(test)]
 mod tests {
@@ -258,5 +350,31 @@ mod tests {
         );
         // Empty monitor list returns None safely
         assert!(resolve_target_monitor(&[], "PRIMARY").is_none());
+    }
+
+    #[test]
+    fn monitor_follow_tracker_enforces_350ms_dwell_hysteresis() {
+        let mut tracker =
+            MonitorFollowTracker::new(r"\\.\DISPLAY1".to_owned(), MONITOR_FOLLOW_DWELL_MS);
+
+        // Same monitor -> no switch
+        assert_eq!(tracker.observe(r"\\.\DISPLAY1", 1000), None);
+
+        // First sighting on DISPLAY2 starts dwell timer (no immediate switch)
+        assert_eq!(tracker.observe(r"\\.\DISPLAY2", 1100), None);
+        assert_eq!(tracker.observe(r"\\.\DISPLAY2", 1300), None);
+
+        // Brief return to DISPLAY1 cancels pending switch
+        assert_eq!(tracker.observe(r"\\.\DISPLAY1", 1400), None);
+
+        // Sustained dwell >= 350ms on DISPLAY2 commits switch
+        assert_eq!(tracker.observe(r"\\.\DISPLAY2", 1500), None);
+        assert_eq!(tracker.observe(r"\\.\DISPLAY2", 1849), None);
+        assert_eq!(
+            tracker.observe(r"\\.\DISPLAY2", 1850),
+            Some(r"\\.\DISPLAY2".to_owned())
+        );
+        // Subsequent ticks on DISPLAY2 do not re-trigger
+        assert_eq!(tracker.observe(r"\\.\DISPLAY2", 2500), None);
     }
 }

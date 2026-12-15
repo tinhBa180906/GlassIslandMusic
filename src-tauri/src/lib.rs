@@ -331,6 +331,9 @@ pub fn run() {
             commands::window::set_glass_mode,
             commands::window::list_monitors,
             commands::window::get_monitors,
+            commands::window::set_monitor_routing,
+            commands::window::set_context_rules,
+            commands::window::set_island_interaction_busy,
             commands::window::open_settings,
             commands::window::fetch_artwork_bytes,
             commands::audio::subscribe_fft_channel,
@@ -434,7 +437,12 @@ pub fn run() {
             commands::live_activities::live_activities_set_enabled,
             commands::live_activities::live_activities_upsert,
             commands::live_activities::live_activities_dismiss,
-            commands::live_activities::live_activities_clear_all
+            commands::live_activities::live_activities_clear_all,
+            commands::smart_drop::smart_drop_inspect_files,
+            commands::smart_drop::smart_drop_compress_images,
+            commands::smart_drop::smart_drop_convert_images,
+            commands::smart_drop::smart_drop_merge_images_to_pdf,
+            commands::smart_drop::smart_drop_reveal_in_explorer
         ]);
 
     match builder.build(tauri::generate_context!()) {
