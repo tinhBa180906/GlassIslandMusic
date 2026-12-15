@@ -4,6 +4,7 @@ import {
   Activity,
   Check,
   Copy,
+  Cpu,
   Monitor,
   Play,
   Plus,
@@ -16,11 +17,13 @@ import {
   getMonitors,
   liveActivitiesGetState,
   liveActivitiesSetEnabled,
+  liveActivitiesSetProbesConfig,
   liveActivitiesUpsert,
   setContextRules,
   setMonitorRouting,
   type ContextStateEvent,
   type LiveActivitiesStateSnapshot,
+  type SystemProbesConfig,
 } from "../../ipc";
 import { useUiStore } from "../../store";
 import type { MonitorInfo } from "../../types";
@@ -74,6 +77,13 @@ export function AutomationTab() {
   const ideAutoPomodoroEnabled = useUiStore((s) => s.ideAutoPomodoroEnabled);
   const ideProcessNames = useUiStore((s) => s.ideProcessNames);
   const lastForegroundExe = useUiStore((s) => s.lastForegroundExe);
+  const probeNetworkEnabled = useUiStore((s) => s.probeNetworkEnabled);
+  const probeNetworkThresholdMbps = useUiStore(
+    (s) => s.probeNetworkThresholdMbps,
+  );
+  const probeNetworkAlwaysShow = useUiStore((s) => s.probeNetworkAlwaysShow);
+  const probeDockerEnabled = useUiStore((s) => s.probeDockerEnabled);
+  const probeRenderEnabled = useUiStore((s) => s.probeRenderEnabled);
 
   const setLiveActivitiesEnabled = useUiStore(
     (s) => s.setLiveActivitiesEnabled,
@@ -86,6 +96,15 @@ export function AutomationTab() {
   );
   const setIdeProcessNames = useUiStore((s) => s.setIdeProcessNames);
   const setLastForegroundExe = useUiStore((s) => s.setLastForegroundExe);
+  const setProbeNetworkEnabled = useUiStore((s) => s.setProbeNetworkEnabled);
+  const setProbeNetworkThresholdMbps = useUiStore(
+    (s) => s.setProbeNetworkThresholdMbps,
+  );
+  const setProbeNetworkAlwaysShow = useUiStore(
+    (s) => s.setProbeNetworkAlwaysShow,
+  );
+  const setProbeDockerEnabled = useUiStore((s) => s.setProbeDockerEnabled);
+  const setProbeRenderEnabled = useUiStore((s) => s.setProbeRenderEnabled);
 
   const [detectedMonitors, setDetectedMonitors] = useState<MonitorInfo[]>([]);
   const [monitorsLoading, setMonitorsLoading] = useState(false);
@@ -110,18 +129,29 @@ export function AutomationTab() {
       .then((snap) => setApiSnap(snap))
       .catch(() => {});
 
-    let unlisten: (() => void) | null = null;
+    let unlistenContext: (() => void) | null = null;
+    let unlistenLive: (() => void) | null = null;
     void listen<ContextStateEvent>("context:state", (evt) => {
       if (evt.payload) {
         setLastForegroundExe(evt.payload.foregroundExe);
       }
     })
       .then((fn) => {
-        unlisten = fn;
+        unlistenContext = fn;
+      })
+      .catch(() => {});
+    void listen<LiveActivitiesStateSnapshot>("live-activities:state", (evt) => {
+      if (evt.payload) {
+        setApiSnap(evt.payload);
+      }
+    })
+      .then((fn) => {
+        unlistenLive = fn;
       })
       .catch(() => {});
     return () => {
-      if (unlisten) unlisten();
+      if (unlistenContext) unlistenContext();
+      if (unlistenLive) unlistenLive();
     };
   }, [setLastForegroundExe]);
 
@@ -165,6 +195,22 @@ export function AutomationTab() {
       .then((snap) => setApiSnap(snap))
       .catch(() => {});
   };
+
+  const syncProbesToRust = (overrides: Partial<SystemProbesConfig>) => {
+    const nextConfig: SystemProbesConfig = {
+      networkEnabled: overrides.networkEnabled ?? probeNetworkEnabled,
+      networkThresholdMbps:
+        overrides.networkThresholdMbps ?? probeNetworkThresholdMbps,
+      networkAlwaysShow: overrides.networkAlwaysShow ?? probeNetworkAlwaysShow,
+      dockerEnabled: overrides.dockerEnabled ?? probeDockerEnabled,
+      renderEnabled: overrides.renderEnabled ?? probeRenderEnabled,
+    };
+    void liveActivitiesSetProbesConfig(nextConfig).catch(() => {});
+  };
+
+  const activeSources = Array.from(
+    new Set((apiSnap?.items ?? []).map((item) => item.source).filter(Boolean)),
+  );
 
   const handleCopySnippet = (key: "endpoint" | "cli", text: string) => {
     void clipboardWriteText(text)
@@ -399,6 +445,11 @@ export function AutomationTab() {
               >
                 {apiSnap?.running ? "Listening · 127.0.0.1:17845" : "Stopped"}
               </span>
+              <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                {activeSources.length > 0
+                  ? `Active: ${activeSources.join(" · ")}`
+                  : "Idle · Ready for VS Code & Browser Extensions"}
+              </span>
             </div>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
               Push real-time build progress, CI jobs, or script status to the
@@ -467,6 +518,105 @@ export function AutomationTab() {
             <span>Send Demo Activity</span>
           </button>
         </div>
+      </section>
+
+      {/* 4. Built-In System & Container Monitors (FEAT-4.0.0-P1) */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div className="flex items-start justify-between gap-4 px-5 py-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Cpu className="h-4 w-4 text-[#7C93FF]" />
+              <h3 className="text-[13px] font-semibold text-white">
+                Built-In System &amp; Container Monitors
+              </h3>
+            </div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+              Native Rust local probes feeding the notch directly with zero
+              subprocess popups or browser overhead.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col">
+          <UnifiedToggleRow
+            title="Real-Time Network Speed"
+            description="Surfaces live aggregate download & upload speed on the notch during large transfers."
+            checked={probeNetworkEnabled}
+            onChange={(next) => {
+              setProbeNetworkEnabled(next);
+              syncProbesToRust({ networkEnabled: next });
+            }}
+          />
+          {probeNetworkEnabled && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-3.5">
+              <span className="text-[11px] font-medium text-slate-300">
+                Trigger Threshold
+              </span>
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/10 bg-black/25 p-0.5 text-[10.5px]">
+                {[1, 2, 5, 10].map((mbps) => {
+                  const selected =
+                    !probeNetworkAlwaysShow &&
+                    probeNetworkThresholdMbps === mbps;
+                  return (
+                    <button
+                      key={mbps}
+                      type="button"
+                      onClick={() => {
+                        setProbeNetworkAlwaysShow(false);
+                        setProbeNetworkThresholdMbps(mbps);
+                        syncProbesToRust({
+                          networkAlwaysShow: false,
+                          networkThresholdMbps: mbps,
+                        });
+                      }}
+                      className={`cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 font-medium transition-colors ${
+                        selected
+                          ? "bg-[#4F6AF5] text-white shadow-sm"
+                          : "text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      {mbps} MB/s
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProbeNetworkAlwaysShow(true);
+                    syncProbesToRust({ networkAlwaysShow: true });
+                  }}
+                  className={`cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 font-medium transition-colors ${
+                    probeNetworkAlwaysShow
+                      ? "bg-[#4F6AF5] text-white shadow-sm"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  Always
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <UnifiedToggleRow
+          title="Docker Containers"
+          description="Reads Docker Desktop locally via named pipe — zero terminal popups."
+          checked={probeDockerEnabled}
+          onChange={(next) => {
+            setProbeDockerEnabled(next);
+            syncProbesToRust({ dockerEnabled: next });
+          }}
+        />
+
+        <UnifiedToggleRow
+          title="Video Render & Encode Watcher"
+          description="Tracks FFmpeg, HandBrake, Blender, Media Encoder & Resolve with live elapsed duration."
+          checked={probeRenderEnabled}
+          onChange={(next) => {
+            setProbeRenderEnabled(next);
+            syncProbesToRust({ renderEnabled: next });
+          }}
+        />
       </section>
     </div>
   );

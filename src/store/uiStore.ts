@@ -92,6 +92,24 @@ const REPLACE_NATIVE_VOLUME_OSD_KEY =
   "glassisland.ui.replace_native_volume_osd.v1";
 const ZERO_OSD_BRIGHTNESS_HOTKEYS_KEY =
   "glassisland.ui.zero_osd_brightness_hotkeys.v1";
+const PROBE_NETWORK_ENABLED_KEY = "glassisland.ui.probe_network_enabled.v1";
+const PROBE_NETWORK_THRESHOLD_KEY =
+  "glassisland.ui.probe_network_threshold_mbps.v1";
+const PROBE_NETWORK_ALWAYS_SHOW_KEY =
+  "glassisland.ui.probe_network_always_show.v1";
+const PROBE_DOCKER_ENABLED_KEY = "glassisland.ui.probe_docker_enabled.v1";
+const PROBE_RENDER_ENABLED_KEY = "glassisland.ui.probe_render_enabled.v1";
+
+function loadStoredProbeThreshold(): number {
+  try {
+    const raw = window.localStorage.getItem(PROBE_NETWORK_THRESHOLD_KEY);
+    if (!raw) return 2;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 2;
+  } catch {
+    return 2;
+  }
+}
 
 export type MonitorMode = "fixed" | "follow_cursor";
 
@@ -350,6 +368,11 @@ interface UiStoreState {
   ideProcessNames: string[];
   replaceNativeVolumeOsd: boolean;
   zeroOsdBrightnessHotkeys: boolean;
+  probeNetworkEnabled: boolean;
+  probeNetworkThresholdMbps: number;
+  probeNetworkAlwaysShow: boolean;
+  probeDockerEnabled: boolean;
+  probeRenderEnabled: boolean;
   lastForegroundExe: string;
   eyedropperActive: boolean;
   isSearchFocused: boolean;
@@ -406,6 +429,11 @@ interface UiStoreState {
   setIdeProcessNames: (names: string[]) => void;
   setReplaceNativeVolumeOsd: (enabled: boolean) => void;
   setZeroOsdBrightnessHotkeys: (enabled: boolean) => void;
+  setProbeNetworkEnabled: (enabled: boolean) => void;
+  setProbeNetworkThresholdMbps: (mbps: number) => void;
+  setProbeNetworkAlwaysShow: (alwaysShow: boolean) => void;
+  setProbeDockerEnabled: (enabled: boolean) => void;
+  setProbeRenderEnabled: (enabled: boolean) => void;
   setLastForegroundExe: (exe: string) => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
@@ -457,6 +485,11 @@ export const useUiStore = create<UiStoreState>((set) => ({
     ZERO_OSD_BRIGHTNESS_HOTKEYS_KEY,
     false,
   ),
+  probeNetworkEnabled: loadStoredBool(PROBE_NETWORK_ENABLED_KEY, true),
+  probeNetworkThresholdMbps: loadStoredProbeThreshold(),
+  probeNetworkAlwaysShow: loadStoredBool(PROBE_NETWORK_ALWAYS_SHOW_KEY, false),
+  probeDockerEnabled: loadStoredBool(PROBE_DOCKER_ENABLED_KEY, true),
+  probeRenderEnabled: loadStoredBool(PROBE_RENDER_ENABLED_KEY, true),
   lastForegroundExe: "",
   eyedropperActive: false,
   isSearchFocused: false,
@@ -747,6 +780,35 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ zeroOsdBrightnessHotkeys });
   },
 
+  setProbeNetworkEnabled: (probeNetworkEnabled) => {
+    persistStorage(PROBE_NETWORK_ENABLED_KEY, String(probeNetworkEnabled));
+    set({ probeNetworkEnabled });
+  },
+
+  setProbeNetworkThresholdMbps: (mbps) => {
+    const safe = Number.isFinite(mbps) && mbps > 0 ? mbps : 2;
+    persistStorage(PROBE_NETWORK_THRESHOLD_KEY, String(safe));
+    set({ probeNetworkThresholdMbps: safe });
+  },
+
+  setProbeNetworkAlwaysShow: (probeNetworkAlwaysShow) => {
+    persistStorage(
+      PROBE_NETWORK_ALWAYS_SHOW_KEY,
+      String(probeNetworkAlwaysShow),
+    );
+    set({ probeNetworkAlwaysShow });
+  },
+
+  setProbeDockerEnabled: (probeDockerEnabled) => {
+    persistStorage(PROBE_DOCKER_ENABLED_KEY, String(probeDockerEnabled));
+    set({ probeDockerEnabled });
+  },
+
+  setProbeRenderEnabled: (probeRenderEnabled) => {
+    persistStorage(PROBE_RENDER_ENABLED_KEY, String(probeRenderEnabled));
+    set({ probeRenderEnabled });
+  },
+
   setLastForegroundExe: (lastForegroundExe) => set({ lastForegroundExe }),
 
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
@@ -949,6 +1011,34 @@ if (typeof window !== "undefined") {
       case ZERO_OSD_BRIGHTNESS_HOTKEYS_KEY:
         useUiStore.setState({
           zeroOsdBrightnessHotkeys: event.newValue === "true",
+        });
+        break;
+      case PROBE_NETWORK_ENABLED_KEY:
+        useUiStore.setState({
+          probeNetworkEnabled: event.newValue !== "false",
+        });
+        break;
+      case PROBE_NETWORK_THRESHOLD_KEY: {
+        const parsed = Number(event.newValue);
+        useUiStore.setState({
+          probeNetworkThresholdMbps:
+            Number.isFinite(parsed) && parsed > 0 ? parsed : 2,
+        });
+        break;
+      }
+      case PROBE_NETWORK_ALWAYS_SHOW_KEY:
+        useUiStore.setState({
+          probeNetworkAlwaysShow: event.newValue === "true",
+        });
+        break;
+      case PROBE_DOCKER_ENABLED_KEY:
+        useUiStore.setState({
+          probeDockerEnabled: event.newValue !== "false",
+        });
+        break;
+      case PROBE_RENDER_ENABLED_KEY:
+        useUiStore.setState({
+          probeRenderEnabled: event.newValue !== "false",
         });
         break;
     }

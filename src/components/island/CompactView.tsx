@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import {
+  Activity,
   ArrowDown,
   Battery,
   BatteryCharging,
@@ -127,6 +128,8 @@ function renderLiveActivityIcon(icon: LiveActivityIconKind, color: string) {
       return <Sparkles className={cls} style={{ color }} />;
     case "bell":
       return <Bell className={cls} style={{ color }} />;
+    case "activity":
+      return <Activity className={cls} style={{ color }} />;
     default:
       return <Terminal className={cls} style={{ color }} />;
   }

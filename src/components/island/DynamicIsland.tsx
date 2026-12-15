@@ -9,6 +9,7 @@ import { useNotchBehavior } from "../../hooks/useNotchBehavior";
 import { usePetTelemetry } from "../../hooks/usePetTelemetry";
 import {
   FFT_BAND_COUNT,
+  liveActivitiesSetProbesConfig,
   setContextRules,
   setIslandInteractionBusy,
   setIslandTopEdgeOffset,
@@ -128,6 +129,13 @@ export function DynamicIsland() {
   const zeroOsdBrightnessHotkeys = useUiStore(
     (s) => s.zeroOsdBrightnessHotkeys,
   );
+  const probeNetworkEnabled = useUiStore((s) => s.probeNetworkEnabled);
+  const probeNetworkThresholdMbps = useUiStore(
+    (s) => s.probeNetworkThresholdMbps,
+  );
+  const probeNetworkAlwaysShow = useUiStore((s) => s.probeNetworkAlwaysShow);
+  const probeDockerEnabled = useUiStore((s) => s.probeDockerEnabled);
+  const probeRenderEnabled = useUiStore((s) => s.probeRenderEnabled);
   const setLastForegroundExe = useUiStore((s) => s.setLastForegroundExe);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
@@ -210,6 +218,23 @@ export function DynamicIsland() {
       zeroOsdBrightnessHotkeys,
     ).catch(() => {});
   }, [replaceNativeVolumeOsd, zeroOsdBrightnessHotkeys]);
+
+  // Hydrate & sync Built-In Native System/Docker/Render Probes (`FEAT-4.0.0-P1`)
+  useEffect(() => {
+    void liveActivitiesSetProbesConfig({
+      networkEnabled: probeNetworkEnabled,
+      networkThresholdMbps: probeNetworkThresholdMbps,
+      networkAlwaysShow: probeNetworkAlwaysShow,
+      dockerEnabled: probeDockerEnabled,
+      renderEnabled: probeRenderEnabled,
+    }).catch(() => {});
+  }, [
+    probeNetworkEnabled,
+    probeNetworkThresholdMbps,
+    probeNetworkAlwaysShow,
+    probeDockerEnabled,
+    probeRenderEnabled,
+  ]);
 
   // Listen to Rust `context:state` for IDE -> Auto Pomodoro (15s cooldown & non-destructive guard)
   useEffect(() => {
