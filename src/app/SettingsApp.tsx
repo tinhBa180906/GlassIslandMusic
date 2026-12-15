@@ -190,7 +190,7 @@ export function SettingsApp() {
   const hydrateAll = useSettingsStore((s) => s.hydrateAll);
   const clearFeedback = useSettingsStore((s) => s.clearFeedback);
 
-  const [appVersion, setAppVersion] = useState<string>("v3.9.0");
+  const [appVersion, setAppVersion] = useState<string>("v4.0.0");
 
   useEffect(() => {
     void hydrateAll();

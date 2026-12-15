@@ -1,0 +1,71 @@
+{
+  "name": "glassisland-live-activities",
+  "displayName": "GlassIsland Live Activities",
+  "description": "Streams real-time VS Code & Cursor builds, long-running terminal/AI agent commands, compiler errors, and debug sessions to GlassIsland Music.",
+  "publisher": "glassisland",
+  "version": "4.0.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "glassisland.testConnection",
+        "title": "GlassIsland: Send Test Activity"
+      },
+      {
+        "command": "glassisland.clearActivities",
+        "title": "GlassIsland: Clear IDE Activities"
+      }
+    ],
+    "configuration": {
+      "title": "GlassIsland Live Activities",
+      "properties": {
+        "glassisland.endpoint": {
+          "type": "string",
+          "default": "http://127.0.0.1:17845",
+          "description": "Local loopback URL for the GlassIsland Music Live Activities API."
+        },
+        "glassisland.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable or disable streaming IDE activities to GlassIsland Music."
+        },
+        "glassisland.trackTasks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Stream VS Code / Cursor tasks and build runs to the notch."
+        },
+        "glassisland.trackTerminalCommands": {
+          "type": "boolean",
+          "default": true,
+          "description": "Stream terminal & AI agent commands running longer than terminalMinDurationMs."
+        },
+        "glassisland.terminalMinDurationMs": {
+          "type": "number",
+          "default": 2000,
+          "minimum": 500,
+          "maximum": 60000,
+          "description": "Minimum command duration (ms) before surfacing a terminal command on the notch."
+        },
+        "glassisland.trackDiagnostics": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show workspace compiler error count when errors > 0 and clear automatically at 0."
+        },
+        "glassisland.trackDebugSessions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show active debugging sessions on the notch."
+        }
+      }
+    }
+  }
+}

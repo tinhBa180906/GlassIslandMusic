@@ -32,6 +32,8 @@ pub struct LiveActivityItem {
     pub subtitle: Option<String>,
     pub status_text: Option<String>,
     pub progress: Option<f32>,
+    #[serde(default)]
+    pub indeterminate: bool,
     pub state: String,
     pub icon: String,
     pub accent_color: Option<String>,
@@ -55,6 +57,8 @@ pub struct LiveActivityUpsertInput {
     #[serde(default)]
     pub progress: Option<f32>,
     #[serde(default)]
+    pub indeterminate: Option<bool>,
+    #[serde(default)]
     pub state: Option<String>,
     #[serde(default)]
     pub icon: Option<String>,
@@ -62,7 +66,7 @@ pub struct LiveActivityUpsertInput {
     pub accent_color: Option<String>,
     #[serde(default)]
     pub priority: Option<u8>,
-    #[serde(default)]
+    #[serde(default, alias = "ttlSecs")]
     pub ttl_seconds: Option<u64>,
 }
 
@@ -130,6 +134,7 @@ pub fn normalize_activity_icon(raw: Option<&str>) -> String {
         Some("cpu") => "cpu".to_owned(),
         Some("sparkles") => "sparkles".to_owned(),
         Some("bell") => "bell".to_owned(),
+        Some("activity") => "activity".to_owned(),
         _ => "terminal".to_owned(),
     }
 }
@@ -178,6 +183,7 @@ impl LiveActivityRegistry {
             .progress
             .filter(|p| p.is_finite())
             .map(|p| p.clamp(0.0, 100.0));
+        let indeterminate = input.indeterminate.unwrap_or(false) && progress.is_none();
         let state = normalize_activity_state(input.state.as_deref());
         let icon = normalize_activity_icon(input.icon.as_deref());
         let accent_color = sanitize_hex_color(input.accent_color.as_deref());
@@ -192,6 +198,7 @@ impl LiveActivityRegistry {
             subtitle,
             status_text,
             progress,
+            indeterminate,
             state,
             icon,
             accent_color,
@@ -388,12 +395,47 @@ pub fn parse_http_request(raw: &[u8]) -> Result<ParsedHttpRequest, HttpParseErro
     })
 }
 
-fn is_allowed_localhost_origin(origin: &str) -> bool {
-    let lower = origin.trim().to_ascii_lowercase();
-    lower.starts_with("http://localhost")
-        || lower.starts_with("http://127.0.0.1")
-        || lower.starts_with("https://localhost")
-        || lower.starts_with("https://127.0.0.1")
+/// Validates whether an HTTP `Origin` header is allowed to access the local Live Activities API.
+/// Permits loopback (`localhost` / `127.0.0.1` with optional port) and browser extension origins
+/// (`chrome-extension://*`, `extension://*`, `moz-extension://*`), while rejecting arbitrary web
+/// origins and look-alike domains (e.g. `http://localhost.evil.com`).
+pub fn is_allowed_local_cors_origin(origin: &str) -> bool {
+    let trimmed = origin.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+
+    for ext_prefix in ["chrome-extension://", "extension://", "moz-extension://"] {
+        if let Some(rest) = lower.strip_prefix(ext_prefix) {
+            return !rest.is_empty()
+                && !rest.contains('/')
+                && rest
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+        }
+    }
+
+    let rest = if let Some(r) = lower.strip_prefix("http://") {
+        r
+    } else if let Some(r) = lower.strip_prefix("https://") {
+        r
+    } else {
+        return false;
+    };
+
+    for host in ["localhost", "127.0.0.1"] {
+        if let Some(after_host) = rest.strip_prefix(host) {
+            if after_host.is_empty() {
+                return true;
+            }
+            if let Some(port) = after_host.strip_prefix(':') {
+                return !port.is_empty() && port.chars().all(|c| c.is_ascii_digit());
+            }
+        }
+    }
+
+    false
 }
 
 fn encode_ws_text_frame(payload: &str) -> Vec<u8> {
@@ -553,6 +595,19 @@ impl LiveActivitiesService {
             .upsert(input, now_epoch_ms())?;
         self.emit_and_broadcast();
         Ok(item)
+    }
+
+    /// Direct in-process upsert for native Rust system probes (zero HTTP loopback overhead).
+    pub fn upsert_internal(
+        &self,
+        input: LiveActivityUpsertInput,
+    ) -> Result<LiveActivityItem, String> {
+        self.upsert(input)
+    }
+
+    /// Direct in-process removal for native Rust system probes.
+    pub fn remove_internal(&self, id: &str) -> bool {
+        self.dismiss(id)
     }
 
     pub fn dismiss(&self, id: &str) -> bool {
@@ -757,7 +812,7 @@ impl LiveActivitiesService {
         let cors_origin = req
             .headers
             .get("origin")
-            .filter(|o| is_allowed_localhost_origin(o))
+            .filter(|o| is_allowed_local_cors_origin(o))
             .map(String::as_str);
 
         if req.method == "OPTIONS" {
@@ -940,7 +995,8 @@ fn write_http_response(
         Some(origin) => format!(
             "Access-Control-Allow-Origin: {origin}\r\n\
              Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n\
-             Access-Control-Allow-Headers: Content-Type, Authorization, X-GlassIsland-Token\r\n"
+             Access-Control-Allow-Headers: Content-Type, Authorization, X-GlassIsland-Token\r\n\
+             Access-Control-Allow-Private-Network: true\r\n"
         ),
         None => String::new(),
     };
@@ -972,6 +1028,7 @@ mod tests {
                 subtitle: None,
                 status_text: Some(format!("{}%", i * 10)),
                 progress: Some(f32::from(i) * 10.0),
+                indeterminate: None,
                 state: Some("active".to_owned()),
                 icon: Some("git".to_owned()),
                 accent_color: Some("#38bdf8".to_owned()),
@@ -1030,5 +1087,26 @@ mod tests {
             compute_websocket_accept("dGhlIHNhbXBsZSBub25jZQ=="),
             "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
         );
+    }
+
+    #[test]
+    fn local_cors_origin_allows_loopback_and_extensions_and_blocks_external() {
+        assert!(is_allowed_local_cors_origin(
+            "chrome-extension://abcdefghijklmnop"
+        ));
+        assert!(is_allowed_local_cors_origin("extension://edge-ext-123"));
+        assert!(is_allowed_local_cors_origin("moz-extension://1234-5678"));
+        assert!(is_allowed_local_cors_origin("http://localhost"));
+        assert!(is_allowed_local_cors_origin("http://localhost:3000"));
+        assert!(is_allowed_local_cors_origin("http://127.0.0.1:17845"));
+        assert!(is_allowed_local_cors_origin("https://127.0.0.1:8443"));
+
+        assert!(!is_allowed_local_cors_origin("https://evil.com"));
+        assert!(!is_allowed_local_cors_origin("http://192.168.1.10:3000"));
+        assert!(!is_allowed_local_cors_origin("http://localhost.evil.com"));
+        assert!(!is_allowed_local_cors_origin("http://127.0.0.1.evil.com"));
+        assert!(!is_allowed_local_cors_origin("chrome-extension://"));
+        assert!(!is_allowed_local_cors_origin("chrome-extension://abc/evil"));
+        assert!(!is_allowed_local_cors_origin(""));
     }
 }

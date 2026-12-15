@@ -39,6 +39,7 @@ use crate::platform::windows::notification_monitor::spawn_notification_monitor;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::power::spawn_power_session_watcher;
 use crate::platform::windows::runtime_flags::PlatformRuntimeFlags;
+use crate::platform::windows::system_probes::SystemProbesService;
 #[cfg(target_os = "windows")]
 use crate::platform::windows::win32_window::{
     configure_island_window_for_monitor, configure_settings_window_chrome, hwnd_from_raw,
@@ -67,6 +68,7 @@ pub struct AppState {
     pub clipboard_echo_guard: Arc<ClipboardSelfEchoGuard>,
     pub system_media: Arc<SystemMediaService>,
     pub live_activities: LiveActivitiesService,
+    pub system_probes: SystemProbesService,
     pub shutdown_token: CancellationToken,
 }
 
@@ -217,6 +219,8 @@ pub fn run() {
             spawn_download_monitor(app.handle().clone(), shutdown_token.clone());
             let live_activities =
                 LiveActivitiesService::spawn(app.handle().clone(), shutdown_token.clone(), true);
+            let system_probes =
+                SystemProbesService::spawn(live_activities.clone(), shutdown_token.clone());
 
             let app_state = AppState {
                 db: Arc::clone(&db),
@@ -235,6 +239,7 @@ pub fn run() {
                 clipboard_echo_guard: Arc::clone(&clipboard_echo_guard),
                 system_media,
                 live_activities,
+                system_probes,
                 shutdown_token: shutdown_token.clone(),
             };
             app.manage(app_state);
@@ -439,6 +444,9 @@ pub fn run() {
             commands::live_activities::live_activities_upsert,
             commands::live_activities::live_activities_dismiss,
             commands::live_activities::live_activities_clear_all,
+            commands::live_activities::live_activities_set_probes_config,
+            commands::live_activities::live_activities_get_probes_config,
+            commands::live_activities::live_activities_open_integration_folder,
             commands::smart_drop::smart_drop_inspect_files,
             commands::smart_drop::smart_drop_compress_images,
             commands::smart_drop::smart_drop_convert_images,

@@ -3,10 +3,15 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   Check,
+  Code2,
   Copy,
+  Cpu,
+  FolderOpen,
+  Globe,
   Monitor,
   Play,
   Plus,
+  Puzzle,
   RefreshCw,
   Terminal,
   X,
@@ -15,12 +20,15 @@ import {
   clipboardWriteText,
   getMonitors,
   liveActivitiesGetState,
+  liveActivitiesOpenIntegrationFolder,
   liveActivitiesSetEnabled,
+  liveActivitiesSetProbesConfig,
   liveActivitiesUpsert,
   setContextRules,
   setMonitorRouting,
   type ContextStateEvent,
   type LiveActivitiesStateSnapshot,
+  type SystemProbesConfig,
 } from "../../ipc";
 import { useUiStore } from "../../store";
 import type { MonitorInfo } from "../../types";
@@ -74,6 +82,13 @@ export function AutomationTab() {
   const ideAutoPomodoroEnabled = useUiStore((s) => s.ideAutoPomodoroEnabled);
   const ideProcessNames = useUiStore((s) => s.ideProcessNames);
   const lastForegroundExe = useUiStore((s) => s.lastForegroundExe);
+  const probeNetworkEnabled = useUiStore((s) => s.probeNetworkEnabled);
+  const probeNetworkThresholdMbps = useUiStore(
+    (s) => s.probeNetworkThresholdMbps,
+  );
+  const probeNetworkAlwaysShow = useUiStore((s) => s.probeNetworkAlwaysShow);
+  const probeDockerEnabled = useUiStore((s) => s.probeDockerEnabled);
+  const probeRenderEnabled = useUiStore((s) => s.probeRenderEnabled);
 
   const setLiveActivitiesEnabled = useUiStore(
     (s) => s.setLiveActivitiesEnabled,
@@ -86,6 +101,15 @@ export function AutomationTab() {
   );
   const setIdeProcessNames = useUiStore((s) => s.setIdeProcessNames);
   const setLastForegroundExe = useUiStore((s) => s.setLastForegroundExe);
+  const setProbeNetworkEnabled = useUiStore((s) => s.setProbeNetworkEnabled);
+  const setProbeNetworkThresholdMbps = useUiStore(
+    (s) => s.setProbeNetworkThresholdMbps,
+  );
+  const setProbeNetworkAlwaysShow = useUiStore(
+    (s) => s.setProbeNetworkAlwaysShow,
+  );
+  const setProbeDockerEnabled = useUiStore((s) => s.setProbeDockerEnabled);
+  const setProbeRenderEnabled = useUiStore((s) => s.setProbeRenderEnabled);
 
   const [detectedMonitors, setDetectedMonitors] = useState<MonitorInfo[]>([]);
   const [monitorsLoading, setMonitorsLoading] = useState(false);
@@ -93,7 +117,10 @@ export function AutomationTab() {
   const [apiSnap, setApiSnap] = useState<LiveActivitiesStateSnapshot | null>(
     null,
   );
-  const [copiedKey, setCopiedKey] = useState<"endpoint" | "cli" | null>(null);
+  const [copiedKey, setCopiedKey] = useState<
+    "endpoint" | "cli" | "vscode" | "chrome" | "edge" | null
+  >(null);
+  const [folderFeedback, setFolderFeedback] = useState<string | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
 
   const refreshDetectedMonitors = () => {
@@ -110,18 +137,29 @@ export function AutomationTab() {
       .then((snap) => setApiSnap(snap))
       .catch(() => {});
 
-    let unlisten: (() => void) | null = null;
+    let unlistenContext: (() => void) | null = null;
+    let unlistenLive: (() => void) | null = null;
     void listen<ContextStateEvent>("context:state", (evt) => {
       if (evt.payload) {
         setLastForegroundExe(evt.payload.foregroundExe);
       }
     })
       .then((fn) => {
-        unlisten = fn;
+        unlistenContext = fn;
+      })
+      .catch(() => {});
+    void listen<LiveActivitiesStateSnapshot>("live-activities:state", (evt) => {
+      if (evt.payload) {
+        setApiSnap(evt.payload);
+      }
+    })
+      .then((fn) => {
+        unlistenLive = fn;
       })
       .catch(() => {});
     return () => {
-      if (unlisten) unlisten();
+      if (unlistenContext) unlistenContext();
+      if (unlistenLive) unlistenLive();
     };
   }, [setLastForegroundExe]);
 
@@ -166,7 +204,26 @@ export function AutomationTab() {
       .catch(() => {});
   };
 
-  const handleCopySnippet = (key: "endpoint" | "cli", text: string) => {
+  const syncProbesToRust = (overrides: Partial<SystemProbesConfig>) => {
+    const nextConfig: SystemProbesConfig = {
+      networkEnabled: overrides.networkEnabled ?? probeNetworkEnabled,
+      networkThresholdMbps:
+        overrides.networkThresholdMbps ?? probeNetworkThresholdMbps,
+      networkAlwaysShow: overrides.networkAlwaysShow ?? probeNetworkAlwaysShow,
+      dockerEnabled: overrides.dockerEnabled ?? probeDockerEnabled,
+      renderEnabled: overrides.renderEnabled ?? probeRenderEnabled,
+    };
+    void liveActivitiesSetProbesConfig(nextConfig).catch(() => {});
+  };
+
+  const activeSources = Array.from(
+    new Set((apiSnap?.items ?? []).map((item) => item.source).filter(Boolean)),
+  );
+
+  const handleCopySnippet = (
+    key: "endpoint" | "cli" | "vscode" | "chrome" | "edge",
+    text: string,
+  ) => {
     void clipboardWriteText(text)
       .then(() => {
         setCopiedKey(key);
@@ -176,6 +233,25 @@ export function AutomationTab() {
         );
       })
       .catch(() => {});
+  };
+
+  const handleOpenExtensionFolder = (target: "vscode" | "browser") => {
+    setFolderFeedback(null);
+    void liveActivitiesOpenIntegrationFolder(target)
+      .then(() => {
+        setFolderFeedback(
+          target === "vscode"
+            ? "Opened VS Code extension folder in Explorer."
+            : "Opened Chrome / Edge extension folder in Explorer.",
+        );
+        window.setTimeout(() => setFolderFeedback(null), 2600);
+      })
+      .catch(() => {
+        setFolderFeedback(
+          `Could not locate integrations/${target}-glassisland folder.`,
+        );
+        window.setTimeout(() => setFolderFeedback(null), 3200);
+      });
   };
 
   const handleSendDemoActivity = () => {
@@ -399,6 +475,11 @@ export function AutomationTab() {
               >
                 {apiSnap?.running ? "Listening · 127.0.0.1:17845" : "Stopped"}
               </span>
+              <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                {activeSources.length > 0
+                  ? `Active: ${activeSources.join(" · ")}`
+                  : "Idle · Ready for VS Code & Browser Extensions"}
+              </span>
             </div>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
               Push real-time build progress, CI jobs, or script status to the
@@ -466,6 +547,233 @@ export function AutomationTab() {
             <Play className="h-3 w-3 fill-current" />
             <span>Send Demo Activity</span>
           </button>
+        </div>
+      </section>
+
+      {/* 4. Built-In System & Container Monitors (FEAT-4.0.0-P1) */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div className="flex items-start justify-between gap-4 px-5 py-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Cpu className="h-4 w-4 text-[#7C93FF]" />
+              <h3 className="text-[13px] font-semibold text-white">
+                Built-In System &amp; Container Monitors
+              </h3>
+            </div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+              Native Rust local probes feeding the notch directly with zero
+              subprocess popups or browser overhead.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col">
+          <UnifiedToggleRow
+            title="Real-Time Network Speed"
+            description="Surfaces live aggregate download & upload speed on the notch during large transfers."
+            checked={probeNetworkEnabled}
+            onChange={(next) => {
+              setProbeNetworkEnabled(next);
+              syncProbesToRust({ networkEnabled: next });
+            }}
+          />
+          {probeNetworkEnabled && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-3.5">
+              <span className="text-[11px] font-medium text-slate-300">
+                Trigger Threshold
+              </span>
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/10 bg-black/25 p-0.5 text-[10.5px]">
+                {[1, 2, 5, 10].map((mbps) => {
+                  const selected =
+                    !probeNetworkAlwaysShow &&
+                    probeNetworkThresholdMbps === mbps;
+                  return (
+                    <button
+                      key={mbps}
+                      type="button"
+                      onClick={() => {
+                        setProbeNetworkAlwaysShow(false);
+                        setProbeNetworkThresholdMbps(mbps);
+                        syncProbesToRust({
+                          networkAlwaysShow: false,
+                          networkThresholdMbps: mbps,
+                        });
+                      }}
+                      className={`cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 font-medium transition-colors ${
+                        selected
+                          ? "bg-[#4F6AF5] text-white shadow-sm"
+                          : "text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      {mbps} MB/s
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProbeNetworkAlwaysShow(true);
+                    syncProbesToRust({ networkAlwaysShow: true });
+                  }}
+                  className={`cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 font-medium transition-colors ${
+                    probeNetworkAlwaysShow
+                      ? "bg-[#4F6AF5] text-white shadow-sm"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  Always
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <UnifiedToggleRow
+          title="Docker Containers"
+          description="Reads Docker Desktop locally via named pipe — zero terminal popups."
+          checked={probeDockerEnabled}
+          onChange={(next) => {
+            setProbeDockerEnabled(next);
+            syncProbesToRust({ dockerEnabled: next });
+          }}
+        />
+
+        <UnifiedToggleRow
+          title="Video Render & Encode Watcher"
+          description="Tracks FFmpeg, HandBrake, Blender, Media Encoder & Resolve with live elapsed duration."
+          checked={probeRenderEnabled}
+          onChange={(next) => {
+            setProbeRenderEnabled(next);
+            syncProbesToRust({ renderEnabled: next });
+          }}
+        />
+      </section>
+
+      {/* 5. Plug-and-Play Extensions Ecosystem Hub (FEAT-4.0.0-P2) */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div className="flex items-start justify-between gap-4 px-5 py-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Puzzle className="h-4 w-4 text-[#7C93FF]" />
+              <h3 className="text-[13px] font-semibold text-white">
+                Plug-and-Play Extensions
+              </h3>
+              {folderFeedback && (
+                <span className="rounded-full border border-sky-400/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-200">
+                  {folderFeedback}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+              Zero-dependency companion extensions for VS Code / Cursor and
+              Chrome / Edge connecting directly to 127.0.0.1:17845.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2">
+          {/* VS Code & Cursor Extension */}
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <Code2 className="h-4 w-4 text-[#7C93FF]" />
+                <h4 className="text-xs font-semibold text-white">
+                  VS Code &amp; Cursor Extension
+                </h4>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                Streams tasks, long terminal &amp; AI agent commands (&gt;=2s),
+                workspace compiler errors, and active debug sessions.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopySnippet(
+                    "vscode",
+                    "powershell -ExecutionPolicy Bypass -File .\\integrations\\vscode-glassisland\\install.ps1",
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#4F6AF5] px-2.5 py-1 text-[10.5px] font-semibold text-white transition-colors hover:bg-[#5E77F7]"
+              >
+                {copiedKey === "vscode" ? (
+                  <Check className="h-3 w-3" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                <span>
+                  {copiedKey === "vscode"
+                    ? "Copied!"
+                    : "Copy 1-Click Install"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenExtensionFolder("vscode")}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.12] hover:text-white"
+              >
+                <FolderOpen className="h-3 w-3" />
+                <span>Open Folder</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Chrome & Edge MV3 Extension */}
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-[#7C93FF]" />
+                <h4 className="text-xs font-semibold text-white">
+                  Chrome &amp; Edge Extension (MV3)
+                </h4>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                Tracks large browser downloads with progress bars and live
+                Google Meet, Zoom &amp; Teams meeting timers.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopySnippet("chrome", "chrome://extensions")
+                }
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#4F6AF5] px-2.5 py-1 text-[10.5px] font-semibold text-white transition-colors hover:bg-[#5E77F7]"
+              >
+                {copiedKey === "chrome" ? (
+                  <Check className="h-3 w-3" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                <span>
+                  {copiedKey === "chrome" ? "Copied!" : "chrome://extensions"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopySnippet("edge", "edge://extensions")}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.12] hover:text-white"
+              >
+                {copiedKey === "edge" ? (
+                  <Check className="h-3 w-3 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                <span>
+                  {copiedKey === "edge" ? "Copied!" : "edge://extensions"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenExtensionFolder("browser")}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.12] hover:text-white"
+              >
+                <FolderOpen className="h-3 w-3" />
+                <span>Open Folder</span>
+              </button>
+            </div>
+          </div>
         </div>
       </section>
     </div>

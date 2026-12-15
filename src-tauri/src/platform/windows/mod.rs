@@ -21,4 +21,5 @@ pub mod runtime_flags;
 pub mod shelf;
 pub mod smtc;
 pub mod system_controls;
+pub mod system_probes;
 pub mod win32_window;

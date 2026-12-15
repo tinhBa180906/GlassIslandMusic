@@ -9,7 +9,8 @@ export type LiveActivityIconKind =
   | "calendar"
   | "cpu"
   | "sparkles"
-  | "bell";
+  | "bell"
+  | "activity";
 
 export interface LiveActivityItem {
   id: string;
@@ -18,6 +19,7 @@ export interface LiveActivityItem {
   subtitle: string | null;
   statusText: string | null;
   progress: number | null;
+  indeterminate?: boolean;
   state: LiveActivityStateKind;
   icon: LiveActivityIconKind;
   accentColor: string | null;
@@ -34,6 +36,7 @@ export interface LiveActivityUpsertPayload {
   subtitle?: string;
   statusText?: string;
   progress?: number | null;
+  indeterminate?: boolean;
   state?: LiveActivityStateKind;
   icon?: LiveActivityIconKind;
   accentColor?: string;
@@ -79,6 +82,36 @@ export async function liveActivitiesDismiss(id: string): Promise<boolean> {
   });
 }
 
+export interface SystemProbesConfig {
+  networkEnabled: boolean;
+  networkThresholdMbps: number;
+  networkAlwaysShow: boolean;
+  dockerEnabled: boolean;
+  renderEnabled: boolean;
+}
+
 export async function liveActivitiesClearAll(): Promise<boolean> {
   return invokeCommand<boolean>("live_activities_clear_all");
+}
+
+export async function liveActivitiesSetProbesConfig(
+  config: SystemProbesConfig,
+): Promise<SystemProbesConfig> {
+  return invokeCommand<SystemProbesConfig, { config: SystemProbesConfig }>(
+    "live_activities_set_probes_config",
+    { config },
+  );
+}
+
+export async function liveActivitiesGetProbesConfig(): Promise<SystemProbesConfig> {
+  return invokeCommand<SystemProbesConfig>("live_activities_get_probes_config");
+}
+
+export async function liveActivitiesOpenIntegrationFolder(
+  target: "vscode" | "browser",
+): Promise<string> {
+  return invokeCommand<string, { target: "vscode" | "browser" }>(
+    "live_activities_open_integration_folder",
+    { target },
+  );
 }
