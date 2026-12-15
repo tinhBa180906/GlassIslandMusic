@@ -37,6 +37,7 @@ export type SettingsTabId =
   | "ACCOUNTS"
   | "APPEARANCE"
   | "NOTCH_HUD"
+  | "AUTOMATION"
   | "SYSTEM"
   | "HOTKEYS"
   | "STORAGE";

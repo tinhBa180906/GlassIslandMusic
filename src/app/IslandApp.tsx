@@ -5,6 +5,7 @@ import { DynamicIsland } from "../components/island/DynamicIsland";
 import { classifySystemEventToSplitPill } from "../components/island/splitPillLogic";
 import {
   EVENT_MEDIA_STATE,
+  setIslandInteractionBusy,
   subscribeEvent,
   type SystemMediaState,
 } from "../ipc";
@@ -77,10 +78,15 @@ export function IslandApp() {
       register(
         getCurrentWebview().onDragDropEvent((event) => {
           const shelf = useShelfStore.getState();
-          if (event.payload.type === "over" || event.payload.type === "enter") {
+          if (event.payload.type === "enter") {
+            shelf.setDragHovering(true, event.payload.paths);
+            void setIslandInteractionBusy(true).catch(() => {});
+          } else if (event.payload.type === "over") {
             shelf.setDragHovering(true);
+            void setIslandInteractionBusy(true).catch(() => {});
           } else if (event.payload.type === "drop") {
             shelf.setDragHovering(false);
+            void setIslandInteractionBusy(false).catch(() => {});
             if (event.payload.paths.length > 0) {
               const count = event.payload.paths.length;
               void shelf.addFilePaths(event.payload.paths);
@@ -92,6 +98,7 @@ export function IslandApp() {
             }
           } else {
             shelf.setDragHovering(false);
+            void setIslandInteractionBusy(false).catch(() => {});
           }
         }),
       );
