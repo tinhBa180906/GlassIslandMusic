@@ -446,6 +446,7 @@ pub fn run() {
             commands::live_activities::live_activities_clear_all,
             commands::live_activities::live_activities_set_probes_config,
             commands::live_activities::live_activities_get_probes_config,
+            commands::live_activities::live_activities_open_integration_folder,
             commands::smart_drop::smart_drop_inspect_files,
             commands::smart_drop::smart_drop_compress_images,
             commands::smart_drop::smart_drop_convert_images,

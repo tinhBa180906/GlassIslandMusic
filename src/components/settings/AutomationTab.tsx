@@ -3,11 +3,15 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   Check,
+  Code2,
   Copy,
   Cpu,
+  FolderOpen,
+  Globe,
   Monitor,
   Play,
   Plus,
+  Puzzle,
   RefreshCw,
   Terminal,
   X,
@@ -16,6 +20,7 @@ import {
   clipboardWriteText,
   getMonitors,
   liveActivitiesGetState,
+  liveActivitiesOpenIntegrationFolder,
   liveActivitiesSetEnabled,
   liveActivitiesSetProbesConfig,
   liveActivitiesUpsert,
@@ -112,7 +117,10 @@ export function AutomationTab() {
   const [apiSnap, setApiSnap] = useState<LiveActivitiesStateSnapshot | null>(
     null,
   );
-  const [copiedKey, setCopiedKey] = useState<"endpoint" | "cli" | null>(null);
+  const [copiedKey, setCopiedKey] = useState<
+    "endpoint" | "cli" | "vscode" | "chrome" | "edge" | null
+  >(null);
+  const [folderFeedback, setFolderFeedback] = useState<string | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
 
   const refreshDetectedMonitors = () => {
@@ -212,7 +220,10 @@ export function AutomationTab() {
     new Set((apiSnap?.items ?? []).map((item) => item.source).filter(Boolean)),
   );
 
-  const handleCopySnippet = (key: "endpoint" | "cli", text: string) => {
+  const handleCopySnippet = (
+    key: "endpoint" | "cli" | "vscode" | "chrome" | "edge",
+    text: string,
+  ) => {
     void clipboardWriteText(text)
       .then(() => {
         setCopiedKey(key);
@@ -222,6 +233,25 @@ export function AutomationTab() {
         );
       })
       .catch(() => {});
+  };
+
+  const handleOpenExtensionFolder = (target: "vscode" | "browser") => {
+    setFolderFeedback(null);
+    void liveActivitiesOpenIntegrationFolder(target)
+      .then(() => {
+        setFolderFeedback(
+          target === "vscode"
+            ? "Opened VS Code extension folder in Explorer."
+            : "Opened Chrome / Edge extension folder in Explorer.",
+        );
+        window.setTimeout(() => setFolderFeedback(null), 2600);
+      })
+      .catch(() => {
+        setFolderFeedback(
+          `Could not locate integrations/${target}-glassisland folder.`,
+        );
+        window.setTimeout(() => setFolderFeedback(null), 3200);
+      });
   };
 
   const handleSendDemoActivity = () => {
@@ -617,6 +647,134 @@ export function AutomationTab() {
             syncProbesToRust({ renderEnabled: next });
           }}
         />
+      </section>
+
+      {/* 5. Plug-and-Play Extensions Ecosystem Hub (FEAT-4.0.0-P2) */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div className="flex items-start justify-between gap-4 px-5 py-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Puzzle className="h-4 w-4 text-[#7C93FF]" />
+              <h3 className="text-[13px] font-semibold text-white">
+                Plug-and-Play Extensions
+              </h3>
+              {folderFeedback && (
+                <span className="rounded-full border border-sky-400/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-200">
+                  {folderFeedback}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+              Zero-dependency companion extensions for VS Code / Cursor and
+              Chrome / Edge connecting directly to 127.0.0.1:17845.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2">
+          {/* VS Code & Cursor Extension */}
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <Code2 className="h-4 w-4 text-[#7C93FF]" />
+                <h4 className="text-xs font-semibold text-white">
+                  VS Code &amp; Cursor Extension
+                </h4>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                Streams tasks, long terminal &amp; AI agent commands (&gt;=2s),
+                workspace compiler errors, and active debug sessions.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopySnippet(
+                    "vscode",
+                    "powershell -ExecutionPolicy Bypass -File .\\integrations\\vscode-glassisland\\install.ps1",
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#4F6AF5] px-2.5 py-1 text-[10.5px] font-semibold text-white transition-colors hover:bg-[#5E77F7]"
+              >
+                {copiedKey === "vscode" ? (
+                  <Check className="h-3 w-3" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                <span>
+                  {copiedKey === "vscode"
+                    ? "Copied!"
+                    : "Copy 1-Click Install"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenExtensionFolder("vscode")}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.12] hover:text-white"
+              >
+                <FolderOpen className="h-3 w-3" />
+                <span>Open Folder</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Chrome & Edge MV3 Extension */}
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-[#7C93FF]" />
+                <h4 className="text-xs font-semibold text-white">
+                  Chrome &amp; Edge Extension (MV3)
+                </h4>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                Tracks large browser downloads with progress bars and live
+                Google Meet, Zoom &amp; Teams meeting timers.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopySnippet("chrome", "chrome://extensions")
+                }
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#4F6AF5] px-2.5 py-1 text-[10.5px] font-semibold text-white transition-colors hover:bg-[#5E77F7]"
+              >
+                {copiedKey === "chrome" ? (
+                  <Check className="h-3 w-3" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                <span>
+                  {copiedKey === "chrome" ? "Copied!" : "chrome://extensions"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopySnippet("edge", "edge://extensions")}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.12] hover:text-white"
+              >
+                {copiedKey === "edge" ? (
+                  <Check className="h-3 w-3 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                <span>
+                  {copiedKey === "edge" ? "Copied!" : "edge://extensions"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenExtensionFolder("browser")}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.12] hover:text-white"
+              >
+                <FolderOpen className="h-3 w-3" />
+                <span>Open Folder</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   );

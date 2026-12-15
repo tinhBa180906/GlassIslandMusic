@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GlassIsland Live Activities</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div class="brand">
+          <div class="pill-logo"></div>
+          <div>
+            <h1>GlassIsland</h1>
+            <p class="subtitle">Browser Live Activities</p>
+          </div>
+        </div>
+        <span id="statusBadge" class="status-badge offline">
+          <span class="dot"></span>
+          <span id="statusText">Checking...</span>
+        </span>
+      </header>
+
+      <section class="card">
+        <label class="row">
+          <div>
+            <div class="row-title">Large Downloads</div>
+            <div class="row-desc">Live progress bar on the notch</div>
+          </div>
+          <input id="trackDownloads" type="checkbox" class="toggle" />
+        </label>
+
+        <div class="row compact">
+          <span class="row-desc">Min Download Size</span>
+          <div class="pills" id="minMbGroup">
+            <button type="button" data-mb="1" class="pill-btn">1 MB</button>
+            <button type="button" data-mb="5" class="pill-btn">5 MB</button>
+            <button type="button" data-mb="20" class="pill-btn">20 MB</button>
+          </div>
+        </div>
+
+        <label class="row">
+          <div>
+            <div class="row-title">Live Meetings</div>
+            <div class="row-desc">Google Meet, Zoom &amp; Teams timer</div>
+          </div>
+          <input id="trackMeetings" type="checkbox" class="toggle" />
+        </label>
+
+        <label class="row">
+          <div>
+            <div class="row-title">Web Tab Audio</div>
+            <div class="row-desc">Optional audible tab indicator</div>
+          </div>
+          <input id="trackAudibleTabs" type="checkbox" class="toggle" />
+        </label>
+      </section>
+
+      <footer class="footer">
+        <span id="activeCountLabel" class="count-label">0 active</span>
+        <button id="testPingBtn" type="button" class="primary-btn">
+          Send Test Ping
+        </button>
+      </footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

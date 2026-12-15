@@ -106,3 +106,12 @@ export async function liveActivitiesSetProbesConfig(
 export async function liveActivitiesGetProbesConfig(): Promise<SystemProbesConfig> {
   return invokeCommand<SystemProbesConfig>("live_activities_get_probes_config");
 }
+
+export async function liveActivitiesOpenIntegrationFolder(
+  target: "vscode" | "browser",
+): Promise<string> {
+  return invokeCommand<string, { target: "vscode" | "browser" }>(
+    "live_activities_open_integration_folder",
+    { target },
+  );
+}
