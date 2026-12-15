@@ -88,6 +88,10 @@ const AUTO_HIDE_FULLSCREEN_STORAGE_KEY =
   "glassisland.ui.auto_hide_fullscreen.v1";
 const IDE_AUTO_POMODORO_STORAGE_KEY = "glassisland.ui.ide_auto_pomodoro.v1";
 const IDE_PROCESS_NAMES_STORAGE_KEY = "glassisland.ui.ide_process_names.v1";
+const REPLACE_NATIVE_VOLUME_OSD_KEY =
+  "glassisland.ui.replace_native_volume_osd.v1";
+const ZERO_OSD_BRIGHTNESS_HOTKEYS_KEY =
+  "glassisland.ui.zero_osd_brightness_hotkeys.v1";
 
 export type MonitorMode = "fixed" | "follow_cursor";
 
@@ -344,6 +348,8 @@ interface UiStoreState {
   autoHideOnFullscreen: boolean;
   ideAutoPomodoroEnabled: boolean;
   ideProcessNames: string[];
+  replaceNativeVolumeOsd: boolean;
+  zeroOsdBrightnessHotkeys: boolean;
   lastForegroundExe: string;
   eyedropperActive: boolean;
   isSearchFocused: boolean;
@@ -398,6 +404,8 @@ interface UiStoreState {
   setAutoHideOnFullscreen: (enabled: boolean) => void;
   setIdeAutoPomodoroEnabled: (enabled: boolean) => void;
   setIdeProcessNames: (names: string[]) => void;
+  setReplaceNativeVolumeOsd: (enabled: boolean) => void;
+  setZeroOsdBrightnessHotkeys: (enabled: boolean) => void;
   setLastForegroundExe: (exe: string) => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
@@ -444,6 +452,11 @@ export const useUiStore = create<UiStoreState>((set) => ({
   autoHideOnFullscreen: loadStoredBool(AUTO_HIDE_FULLSCREEN_STORAGE_KEY, true),
   ideAutoPomodoroEnabled: loadStoredBool(IDE_AUTO_POMODORO_STORAGE_KEY, true),
   ideProcessNames: loadStoredIdeProcessNames(),
+  replaceNativeVolumeOsd: loadStoredBool(REPLACE_NATIVE_VOLUME_OSD_KEY, false),
+  zeroOsdBrightnessHotkeys: loadStoredBool(
+    ZERO_OSD_BRIGHTNESS_HOTKEYS_KEY,
+    false,
+  ),
   lastForegroundExe: "",
   eyedropperActive: false,
   isSearchFocused: false,
@@ -718,6 +731,22 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ ideProcessNames: finalNames });
   },
 
+  setReplaceNativeVolumeOsd: (replaceNativeVolumeOsd) => {
+    persistStorage(
+      REPLACE_NATIVE_VOLUME_OSD_KEY,
+      String(replaceNativeVolumeOsd),
+    );
+    set({ replaceNativeVolumeOsd });
+  },
+
+  setZeroOsdBrightnessHotkeys: (zeroOsdBrightnessHotkeys) => {
+    persistStorage(
+      ZERO_OSD_BRIGHTNESS_HOTKEYS_KEY,
+      String(zeroOsdBrightnessHotkeys),
+    );
+    set({ zeroOsdBrightnessHotkeys });
+  },
+
   setLastForegroundExe: (lastForegroundExe) => set({ lastForegroundExe }),
 
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
@@ -910,6 +939,16 @@ if (typeof window !== "undefined") {
       case IDE_PROCESS_NAMES_STORAGE_KEY:
         useUiStore.setState({
           ideProcessNames: loadStoredIdeProcessNames(),
+        });
+        break;
+      case REPLACE_NATIVE_VOLUME_OSD_KEY:
+        useUiStore.setState({
+          replaceNativeVolumeOsd: event.newValue === "true",
+        });
+        break;
+      case ZERO_OSD_BRIGHTNESS_HOTKEYS_KEY:
+        useUiStore.setState({
+          zeroOsdBrightnessHotkeys: event.newValue === "true",
         });
         break;
     }

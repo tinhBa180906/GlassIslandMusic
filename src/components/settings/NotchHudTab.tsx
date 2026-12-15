@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import {
   BellRing,
+  Keyboard,
   LayoutGrid,
   Lock,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import {
+  setNativeOsdReplacement,
   systemGetNotificationAccessStatus,
   systemOpenSettingsUri,
   systemRequestNotificationAccess,
@@ -25,6 +27,10 @@ export function NotchHudTab() {
   const showHeaderBatteryPill = useUiStore((s) => s.showHeaderBatteryPill);
   const hudPrefs = useUiStore((s) => s.hudPrefs);
   const hiddenDockTabs = useUiStore((s) => s.hiddenDockTabs);
+  const replaceNativeVolumeOsd = useUiStore((s) => s.replaceNativeVolumeOsd);
+  const zeroOsdBrightnessHotkeys = useUiStore(
+    (s) => s.zeroOsdBrightnessHotkeys,
+  );
 
   const setSmartAutoTuck = useUiStore((s) => s.setSmartAutoTuck);
   const setGhostClickThrough = useUiStore((s) => s.setGhostClickThrough);
@@ -33,6 +39,26 @@ export function NotchHudTab() {
   );
   const updateHudPref = useUiStore((s) => s.updateHudPref);
   const toggleDockTabVisibility = useUiStore((s) => s.toggleDockTabVisibility);
+  const setReplaceNativeVolumeOsd = useUiStore(
+    (s) => s.setReplaceNativeVolumeOsd,
+  );
+  const setZeroOsdBrightnessHotkeys = useUiStore(
+    (s) => s.setZeroOsdBrightnessHotkeys,
+  );
+
+  const handleToggleReplaceVolumeOsd = (enabled: boolean) => {
+    setReplaceNativeVolumeOsd(enabled);
+    void setNativeOsdReplacement(enabled, zeroOsdBrightnessHotkeys).catch(
+      () => {},
+    );
+  };
+
+  const handleToggleZeroOsdBrightness = (enabled: boolean) => {
+    setZeroOsdBrightnessHotkeys(enabled);
+    void setNativeOsdReplacement(replaceNativeVolumeOsd, enabled).catch(
+      () => {},
+    );
+  };
 
   const [notifAccess, setNotifAccess] =
     useState<NotificationAccessStatus>("pending");
@@ -131,6 +157,34 @@ export function NotchHudTab() {
           description="Display live toast notifications from Zalo, Discord, Messenger, Mail, Browsers, and Windows System on the notch and Notification Center."
           checked={hudPrefs.notificationsEnabled}
           onChange={(v) => updateHudPref("notificationsEnabled", v)}
+        />
+      </section>
+
+      {/* Native System OSD Replacement */}
+      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
+        <div className="flex items-center gap-2 px-4 pt-3.5 pb-2.5">
+          <Keyboard className="h-4 w-4 text-sky-300" />
+          <div>
+            <h3 className="text-sm font-medium text-white">
+              Native System OSD Replacement
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              On-demand keyboard hook — completely unhooked when both toggles
+              are OFF.
+            </p>
+          </div>
+        </div>
+        <HudToggleRow
+          title="Replace Default Windows Volume OSD"
+          description="Intercept hardware volume keys so only GlassIsland shows the volume HUD (suppresses the default Windows volume popup)."
+          checked={replaceNativeVolumeOsd}
+          onChange={handleToggleReplaceVolumeOsd}
+        />
+        <HudToggleRow
+          title="Zero-OSD Brightness Shortcuts (Ctrl + Alt + ↑ / ↓)"
+          description="Adjust display brightness smoothly with GlassIsland HUD without triggering the default Windows brightness popup. (Hardware Fn+Brightness keys are handled by laptop BIOS/ACPI.)"
+          checked={zeroOsdBrightnessHotkeys}
+          onChange={handleToggleZeroOsdBrightness}
         />
       </section>
 

@@ -86,6 +86,19 @@ export async function setIslandInteractionBusy(busy: boolean): Promise<void> {
   });
 }
 
+export async function setNativeOsdReplacement(
+  replaceVolumeOsd: boolean,
+  brightnessHotkeyEnabled: boolean,
+): Promise<void> {
+  return invokeCommand<
+    void,
+    { replace_volume_osd: boolean; brightness_hotkey_enabled: boolean }
+  >("set_native_osd_replacement", {
+    replace_volume_osd: replaceVolumeOsd,
+    brightness_hotkey_enabled: brightnessHotkeyEnabled,
+  });
+}
+
 export async function openSettings(): Promise<void> {
   return invokeCommand<void>("open_settings");
 }

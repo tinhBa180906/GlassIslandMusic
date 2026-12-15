@@ -13,6 +13,7 @@ import {
   setIslandInteractionBusy,
   setIslandTopEdgeOffset,
   setMonitorRouting,
+  setNativeOsdReplacement,
   subscribeFftChannel,
   systemGetPcTelemetry,
   windowSetDockedMode,
@@ -123,6 +124,10 @@ export function DynamicIsland() {
   const selectedMonitorId = useUiStore((s) => s.selectedMonitorId);
   const autoHideOnFullscreen = useUiStore((s) => s.autoHideOnFullscreen);
   const ideProcessNames = useUiStore((s) => s.ideProcessNames);
+  const replaceNativeVolumeOsd = useUiStore((s) => s.replaceNativeVolumeOsd);
+  const zeroOsdBrightnessHotkeys = useUiStore(
+    (s) => s.zeroOsdBrightnessHotkeys,
+  );
   const setLastForegroundExe = useUiStore((s) => s.setLastForegroundExe);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
@@ -197,6 +202,14 @@ export function DynamicIsland() {
   useEffect(() => {
     void setMonitorRouting(monitorMode, selectedMonitorId).catch(() => {});
   }, [monitorMode, selectedMonitorId]);
+
+  // Hydrate & sync Native Windows Volume OSD Replacement + Zero-OSD Brightness Hotkeys hook
+  useEffect(() => {
+    void setNativeOsdReplacement(
+      replaceNativeVolumeOsd,
+      zeroOsdBrightnessHotkeys,
+    ).catch(() => {});
+  }, [replaceNativeVolumeOsd, zeroOsdBrightnessHotkeys]);
 
   // Listen to Rust `context:state` for IDE -> Auto Pomodoro (15s cooldown & non-destructive guard)
   useEffect(() => {
