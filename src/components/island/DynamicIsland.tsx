@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { motion } from "motion/react";
 import { useDynamicTrackPalette } from "../../hooks/useDynamicTrackPalette";
@@ -8,10 +9,14 @@ import { useNotchBehavior } from "../../hooks/useNotchBehavior";
 import { usePetTelemetry } from "../../hooks/usePetTelemetry";
 import {
   FFT_BAND_COUNT,
+  setContextRules,
+  setIslandInteractionBusy,
   setIslandTopEdgeOffset,
+  setMonitorRouting,
   subscribeFftChannel,
   systemGetPcTelemetry,
   windowSetDockedMode,
+  type ContextStateEvent,
 } from "../../ipc";
 import {
   initDownloadStoreListener,
@@ -114,6 +119,11 @@ export function DynamicIsland() {
   const topEdgeOffsetX = useUiStore((s) => s.topEdgeOffsetX);
   const setTopEdgeOffsetX = useUiStore((s) => s.setTopEdgeOffsetX);
   const liveActivitiesEnabled = useUiStore((s) => s.liveActivitiesEnabled);
+  const monitorMode = useUiStore((s) => s.monitorMode);
+  const selectedMonitorId = useUiStore((s) => s.selectedMonitorId);
+  const autoHideOnFullscreen = useUiStore((s) => s.autoHideOnFullscreen);
+  const ideProcessNames = useUiStore((s) => s.ideProcessNames);
+  const setLastForegroundExe = useUiStore((s) => s.setLastForegroundExe);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
   const ecoModeActive = useUiStore((s) => s.ecoModeActive);
@@ -168,10 +178,61 @@ export function DynamicIsland() {
     ? (liveActivities[0] ?? null)
     : null;
 
+  const lastIdeActiveRef = useRef<boolean>(false);
+  const lastIdeAutoStartRef = useRef<number>(0);
+
   useEffect(() => {
     initDownloadStoreListener();
     initLiveActivityStoreListener();
   }, []);
+
+  // Hydrate & sync Context Rules (`autoHideOnFullscreen` + `ideProcessNames`) into Rust
+  useEffect(() => {
+    void setContextRules(autoHideOnFullscreen, ideProcessNames).catch(() => {});
+  }, [autoHideOnFullscreen, ideProcessNames]);
+
+  // Hydrate & sync Multi-Monitor routing (`fixed` vs `follow_cursor`) into Rust
+  useEffect(() => {
+    void setMonitorRouting(monitorMode, selectedMonitorId).catch(() => {});
+  }, [monitorMode, selectedMonitorId]);
+
+  // Listen to Rust `context:state` for IDE -> Auto Pomodoro (15s cooldown & non-destructive guard)
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    void listen<ContextStateEvent>("context:state", (event) => {
+      const payload = event.payload;
+      if (!payload) return;
+      setLastForegroundExe(payload.foregroundExe);
+
+      const wasIde = lastIdeActiveRef.current;
+      lastIdeActiveRef.current = payload.isIdeActive;
+
+      if (
+        useUiStore.getState().ideAutoPomodoroEnabled &&
+        payload.isIdeActive &&
+        !wasIde
+      ) {
+        const now = Date.now();
+        if (now - lastIdeAutoStartRef.current >= 15_000) {
+          const prod = useProductivityStore.getState();
+          if (prod.timerStatus === "IDLE" || prod.timerStatus === "FINISHED") {
+            lastIdeAutoStartRef.current = now;
+            const cleanIde = payload.foregroundExe.replace(/\.exe$/i, "");
+            prod.setTimerPreset(25);
+            prod.setTimerLabel(cleanIde ? `Focus · ${cleanIde}` : "IDE Focus");
+            prod.startTimer();
+          }
+        }
+      }
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [setLastForegroundExe]);
 
   const [compactStopwatchSecMs, setCompactStopwatchSecMs] = useState(0);
   const [isHelloIntroActive, setIsHelloIntroActive] = useState<boolean>(() =>
@@ -240,6 +301,13 @@ export function DynamicIsland() {
   const [isHovered, setIsHovered] = useState(false);
   const [pointerDownInsideIsland, setPointerDownInsideIsland] = useState(false);
   const [isDraggingTopEdge, setIsDraggingTopEdge] = useState(false);
+
+  // Pause Follow Cursor monitor switching while expanded, dragging, or dropping files
+  useEffect(() => {
+    const busy =
+      islandState !== "COMPACT" || isDraggingTopEdge || isDragHovering;
+    void setIslandInteractionBusy(busy).catch(() => {});
+  }, [islandState, isDraggingTopEdge, isDragHovering]);
   const dragSessionRef = useRef<{
     pointerId: number;
     startScreenX: number;
@@ -386,7 +454,8 @@ export function DynamicIsland() {
     isHovered,
     hasActiveToast,
     hasActiveCountdown,
-    pointerDownInsideIsland: pointerDownInsideIsland || isDraggingTopEdge,
+    pointerDownInsideIsland:
+      pointerDownInsideIsland || isDraggingTopEdge || isDragHovering,
   });
   const { isTucked, isGhostDodge } = notchBehavior;
 
@@ -1218,7 +1287,7 @@ export function DynamicIsland() {
               </div>
             )}
 
-            {/* Luminous OS Drag-Drop Halo ("Drop to Shelf") */}
+            {/* Luminous OS Smart Drag-Drop Halo (strictly pointer-events-none) */}
             {isDragHovering && (
               <div
                 aria-hidden="true"
@@ -1226,10 +1295,20 @@ export function DynamicIsland() {
                   borderColor: palette.primary,
                   boxShadow: `inset 0 0 24px ${palette.primary}55`,
                 }}
-                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] border-2 border-dashed bg-slate-950/70 backdrop-blur-sm"
+                className={`pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] border-2 border-dashed backdrop-blur-sm ${
+                  themeMode === "light" ? "bg-white/80" : "bg-slate-950/75"
+                }`}
               >
-                <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold tracking-tight text-white">
-                  Drop to Shelf
+                <span
+                  className={`rounded-full px-3 py-1 text-[10.5px] font-semibold tracking-tight ${
+                    themeMode === "light"
+                      ? "bg-slate-900/10 text-slate-900"
+                      : "bg-white/15 text-white"
+                  }`}
+                >
+                  {islandState === "COMPACT"
+                    ? "Drop Images · Compress / PDF / Shelf"
+                    : "Drop images to Compress · PNG/WebP · Merge PDF — or drop any file to Shelf"}
                 </span>
               </div>
             )}

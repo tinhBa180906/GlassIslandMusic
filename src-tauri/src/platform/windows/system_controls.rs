@@ -673,9 +673,6 @@ pub fn is_cursor_in_top_reveal_zone(
 
 #[cfg(target_os = "windows")]
 pub fn get_notch_environment(island_hwnd_raw: isize) -> NotchEnvironment {
-    type GetForegroundWindowFn = unsafe extern "system" fn() -> HWND;
-    type IsZoomedFn = unsafe extern "system" fn(HWND) -> i32;
-    type GetClassNameWFn = unsafe extern "system" fn(HWND, *mut u16, i32) -> i32;
     type GetAsyncKeyStateFn = unsafe extern "system" fn(i32) -> i16;
     type GetCursorPosFn = unsafe extern "system" fn(*mut WinPoint) -> i32;
     type GetWindowRectFn = unsafe extern "system" fn(HWND, *mut WinRect) -> i32;
@@ -683,44 +680,30 @@ pub fn get_notch_environment(island_hwnd_raw: isize) -> NotchEnvironment {
     const VK_LBUTTON: i32 = 0x01;
     const VK_MENU: i32 = 0x12;
 
-    // SAFETY: All queried `user32.dll` procedures (`GetForegroundWindow`, `IsZoomed`,
-    // `GetClassNameW`, `GetAsyncKeyState`, `GetCursorPos`, `GetWindowRect`) are read-only
-    // Win32 queries operating on stack-allocated POD buffers.
+    // Unified DWM-accurate classifier: triggers Silent Bar on Maximized, 50/50 Split-Screen
+    // (`Win+Left`/`Win+Right`), AND direct top-bezel overlapping windows (`FEAT-3.9.0`).
+    let (notch_mode, _, _) =
+        crate::platform::windows::fullscreen::detect_foreground_window_notch_mode(
+            island_hwnd_raw,
+            None,
+        );
+    let foreground_maximized = matches!(
+        notch_mode,
+        crate::platform::windows::fullscreen::WindowNotchMode::SilentBar
+            | crate::platform::windows::fullscreen::WindowNotchMode::Fullscreen
+    );
+
+    // SAFETY: All queried `user32.dll` procedures (`GetAsyncKeyState`, `GetCursorPos`,
+    // `GetWindowRect`) are read-only Win32 queries operating on stack-allocated POD buffers.
     unsafe {
         let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else {
             return NotchEnvironment {
-                foreground_maximized: false,
+                foreground_maximized,
                 alt_held: false,
                 left_button_held: false,
                 cursor_at_top_reveal: false,
             };
         };
-
-        let mut foreground_maximized = false;
-        if let (Some(fg_addr), Some(zoomed_addr), Some(class_addr)) = (
-            GetProcAddress(user32, s!("GetForegroundWindow")),
-            GetProcAddress(user32, s!("IsZoomed")),
-            GetProcAddress(user32, s!("GetClassNameW")),
-        ) {
-            let get_fg: GetForegroundWindowFn = std::mem::transmute(fg_addr);
-            let is_zoomed: IsZoomedFn = std::mem::transmute(zoomed_addr);
-            let get_class_name: GetClassNameWFn = std::mem::transmute(class_addr);
-
-            let fg_hwnd = get_fg();
-            let fg_raw = fg_hwnd.0 as isize;
-            if fg_raw != 0 && fg_raw != island_hwnd_raw && is_zoomed(fg_hwnd) != 0 {
-                let mut buf = [0u16; 128];
-                let len = get_class_name(fg_hwnd, buf.as_mut_ptr(), buf.len() as i32);
-                let class_name = if len > 0 {
-                    String::from_utf16_lossy(&buf[..len as usize])
-                } else {
-                    String::new()
-                };
-                if !is_desktop_shell_class(&class_name) {
-                    foreground_maximized = true;
-                }
-            }
-        }
 
         let (mut alt_held, mut left_button_held) = (false, false);
         if let Some(key_addr) = GetProcAddress(user32, s!("GetAsyncKeyState")) {

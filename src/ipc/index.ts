@@ -10,6 +10,7 @@ export * from "./playback";
 export * from "./productivityV2";
 export * from "./search";
 export * from "./settings";
+export * from "./smartDrop";
 export * from "./system";
 export * from "./todos";
 export * from "./weather";

@@ -1,7 +1,21 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::RwLock;
 
-/// Lock-free runtime visibility and power/session state shared across Win32 workers,
-/// hit-testing, and future DXGI capture (`FR-A04`, `FR-B05`, `NFR-05`).
+pub const DEFAULT_IDE_PROCESS_NAMES: &[&str] = &[
+    "Code.exe",
+    "Cursor.exe",
+    "idea64.exe",
+    "rider64.exe",
+    "pycharm64.exe",
+    "webstorm64.exe",
+    "clion64.exe",
+    "devenv.exe",
+    "zed.exe",
+    "antigravity.exe",
+];
+
+/// Lock-free runtime visibility, context rules, and multi-monitor routing state shared across
+/// Win32 workers, hit-testing, and DXGI capture (`FR-A04`, `FR-B05`, `NFR-05`, `FEAT-3.9.0`).
 #[derive(Debug)]
 pub struct PlatformRuntimeFlags {
     is_fullscreen_hidden: AtomicBool,
@@ -11,6 +25,13 @@ pub struct PlatformRuntimeFlags {
     is_display_off: AtomicBool,
     is_battery_saver: AtomicBool,
     is_ghost_mode: AtomicBool,
+    is_interaction_busy: AtomicBool,
+    saved_docked_mode: AtomicBool,
+    saved_top_margin_px: AtomicI32,
+    monitor_mode: RwLock<String>,
+    active_monitor_id: RwLock<String>,
+    ide_process_names: RwLock<Vec<String>>,
+    saved_top_edge_offset_x: RwLock<f64>,
 }
 
 impl Default for PlatformRuntimeFlags {
@@ -29,6 +50,18 @@ impl PlatformRuntimeFlags {
             is_display_off: AtomicBool::new(false),
             is_battery_saver: AtomicBool::new(false),
             is_ghost_mode: AtomicBool::new(false),
+            is_interaction_busy: AtomicBool::new(false),
+            saved_docked_mode: AtomicBool::new(true),
+            saved_top_margin_px: AtomicI32::new(8),
+            monitor_mode: RwLock::new("fixed".to_owned()),
+            active_monitor_id: RwLock::new("PRIMARY".to_owned()),
+            ide_process_names: RwLock::new(
+                DEFAULT_IDE_PROCESS_NAMES
+                    .iter()
+                    .map(|s| (*s).to_owned())
+                    .collect(),
+            ),
+            saved_top_edge_offset_x: RwLock::new(0.0),
         }
     }
 
@@ -87,6 +120,97 @@ impl PlatformRuntimeFlags {
 
     pub fn is_ghost_mode(&self) -> bool {
         self.is_ghost_mode.load(Ordering::Acquire)
+    }
+
+    pub fn set_interaction_busy(&self, busy: bool) {
+        self.is_interaction_busy.store(busy, Ordering::Release);
+    }
+
+    pub fn is_interaction_busy(&self) -> bool {
+        self.is_interaction_busy.load(Ordering::Acquire)
+    }
+
+    pub fn set_saved_docked_mode(&self, docked: bool) {
+        self.saved_docked_mode.store(docked, Ordering::Release);
+    }
+
+    pub fn saved_docked_mode(&self) -> bool {
+        self.saved_docked_mode.load(Ordering::Acquire)
+    }
+
+    pub fn set_saved_top_margin_px(&self, margin_px: i32) {
+        self.saved_top_margin_px.store(margin_px, Ordering::Release);
+    }
+
+    pub fn saved_top_margin_px(&self) -> i32 {
+        self.saved_top_margin_px.load(Ordering::Acquire)
+    }
+
+    pub fn set_monitor_mode(&self, mode: &str) {
+        let normalized = if mode.eq_ignore_ascii_case("follow_cursor") {
+            "follow_cursor"
+        } else {
+            "fixed"
+        };
+        if let Ok(mut guard) = self.monitor_mode.write() {
+            *guard = normalized.to_owned();
+        }
+    }
+
+    pub fn monitor_mode(&self) -> String {
+        self.monitor_mode
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| "fixed".to_owned())
+    }
+
+    pub fn set_active_monitor_id(&self, id: String) {
+        let clean = id.trim();
+        if let Ok(mut guard) = self.active_monitor_id.write() {
+            *guard = if clean.is_empty() {
+                "PRIMARY".to_owned()
+            } else {
+                clean.to_owned()
+            };
+        }
+    }
+
+    pub fn active_monitor_id(&self) -> String {
+        self.active_monitor_id
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| "PRIMARY".to_owned())
+    }
+
+    pub fn set_ide_process_names(&self, names: Vec<String>) {
+        let clean: Vec<String> = names
+            .into_iter()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if let Ok(mut guard) = self.ide_process_names.write() {
+            *guard = clean;
+        }
+    }
+
+    pub fn ide_process_names(&self) -> Vec<String> {
+        self.ide_process_names
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn set_saved_top_edge_offset_x(&self, offset_x: f64) {
+        if let Ok(mut guard) = self.saved_top_edge_offset_x.write() {
+            *guard = if offset_x.is_finite() { offset_x } else { 0.0 };
+        }
+    }
+
+    pub fn saved_top_edge_offset_x(&self) -> f64 {
+        self.saved_top_edge_offset_x
+            .read()
+            .map(|g| *g)
+            .unwrap_or(0.0)
     }
 
     /// Returns `true` whenever the Island window must remain hidden and hit-testing should pause.

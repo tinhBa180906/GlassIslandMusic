@@ -269,21 +269,26 @@ pub fn window_set_docked_mode(
         .map_err(AppError::from)?;
 
     let prefs = hydrate_startup_preferences(&state.db);
+    state.runtime_flags.set_saved_docked_mode(docked);
+    state
+        .runtime_flags
+        .set_saved_top_margin_px(prefs.top_margin_px);
     let effective_margin = effective_top_margin_px(docked, prefs.top_margin_px);
+    let active_mon = state.runtime_flags.active_monitor_id();
 
     #[cfg(target_os = "windows")]
     if let Some(island) = app.get_webview_window("island") {
         if let Ok(hwnd) = island.hwnd() {
             configure_island_window_for_monitor(
                 hwnd_from_raw(hwnd.0 as isize),
-                &prefs.target_monitor_id,
+                &active_mon,
                 effective_margin,
             )
             .map_err(AppError::from)?;
         }
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (&app, effective_margin);
+    let _ = (&app, effective_margin, active_mon);
 
     Ok(())
 }
@@ -298,23 +303,27 @@ pub fn set_island_top_edge_offset(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> AppResult<f64> {
-    let prefs = hydrate_startup_preferences(&state.db);
+    let active_mon = state.runtime_flags.active_monitor_id();
     #[cfg(target_os = "windows")]
     if let Some(island) = app.get_webview_window("island") {
         if let Ok(hwnd) = island.hwnd() {
-            return move_island_top_edge_horizontal(
+            let applied = move_island_top_edge_horizontal(
                 hwnd_from_raw(hwnd.0 as isize),
-                &prefs.target_monitor_id,
+                &active_mon,
                 offset_x,
                 visible_width,
             )
-            .map_err(AppError::from);
+            .map_err(AppError::from)?;
+            state.runtime_flags.set_saved_top_edge_offset_x(applied);
+            return Ok(applied);
         }
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (&app, &prefs, visible_width);
+    let _ = (&app, &active_mon, visible_width);
 
-    Ok(if offset_x.is_finite() { offset_x } else { 0.0 })
+    let safe = if offset_x.is_finite() { offset_x } else { 0.0 };
+    state.runtime_flags.set_saved_top_edge_offset_x(safe);
+    Ok(safe)
 }
 
 /// Toggles Ghost Click-Through mode (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`) on the Island HWND,
@@ -400,6 +409,140 @@ pub async fn list_monitors() -> AppResult<Vec<MonitorInfo>> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn get_monitors() -> AppResult<Vec<MonitorInfo>> {
     enumerate_monitors_dto().await
+}
+
+/// Switches multi-monitor routing between `"fixed"` (pinned to `monitor_id` with Primary fallback)
+/// and `"follow_cursor"` (gliding with 350ms dwell hysteresis) (`FEAT-3.9.0`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_monitor_routing(
+    mode: String,
+    monitor_id: Option<String>,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<MonitorInfo> {
+    let normalized_mode = if mode.trim().eq_ignore_ascii_case("follow_cursor") {
+        "follow_cursor"
+    } else {
+        "fixed"
+    };
+    state.runtime_flags.set_monitor_mode(normalized_mode);
+
+    let requested_id = monitor_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("PRIMARY")
+        .to_owned();
+
+    if normalized_mode == "fixed" {
+        let _ = SettingsRepository::new(&state.db).upsert(
+            "target_monitor_id",
+            &requested_id,
+            SettingCategory::Ui,
+        );
+    }
+
+    let prefs = hydrate_startup_preferences(&state.db);
+    state.runtime_flags.set_saved_docked_mode(prefs.docked_mode);
+    state
+        .runtime_flags
+        .set_saved_top_margin_px(prefs.top_margin_px);
+    let effective_margin = effective_top_margin_px(prefs.docked_mode, prefs.top_margin_px);
+
+    #[cfg(target_os = "windows")]
+    {
+        let descriptors = tokio::task::spawn_blocking(
+            crate::platform::windows::monitors::enumerate_physical_monitors,
+        )
+        .await
+        .map_err(|err| {
+            AppError::from(CoreError::Internal(format!("spawn_blocking failed: {err}")))
+        })?
+        .map_err(AppError::from)?;
+
+        let target_lookup = if normalized_mode == "follow_cursor" {
+            crate::platform::windows::monitors::get_cursor_monitor_id()
+                .unwrap_or_else(|| requested_id.clone())
+        } else {
+            requested_id.clone()
+        };
+
+        let resolved = crate::platform::windows::monitors::resolve_target_monitor(
+            &descriptors,
+            &target_lookup,
+        )
+        .cloned()
+        .ok_or_else(|| AppError::from(CoreError::Win32("No displays detected".to_owned())))?;
+
+        state
+            .runtime_flags
+            .set_active_monitor_id(resolved.info.monitor_id.clone());
+
+        if let Some(island) = app.get_webview_window("island") {
+            if let Ok(hwnd) = island.hwnd() {
+                let native_hwnd = hwnd_from_raw(hwnd.0 as isize);
+                configure_island_window_for_monitor(
+                    native_hwnd,
+                    &resolved.info.monitor_id,
+                    effective_margin,
+                )
+                .map_err(AppError::from)?;
+                let saved_offset = state.runtime_flags.saved_top_edge_offset_x();
+                if saved_offset.abs() > 0.5 {
+                    let _ = move_island_top_edge_horizontal(
+                        native_hwnd,
+                        &resolved.info.monitor_id,
+                        saved_offset,
+                        280.0,
+                    );
+                }
+            }
+        }
+        Ok(resolved.info)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (&app, effective_margin);
+        Ok(MonitorInfo {
+            monitor_id: requested_id,
+            name: "Display 1 (Primary)".to_owned(),
+            width_px: 1920,
+            height_px: 1080,
+            dpi_scale: 1.0,
+            is_primary: true,
+        })
+    }
+}
+
+/// Updates live context-aware auto rules (`autoHideOnFullscreen` and `ideProcessNames`) (`FEAT-3.9.0`).
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_context_rules(
+    auto_hide_on_fullscreen: bool,
+    ide_process_names: Vec<String>,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    state
+        .runtime_flags
+        .set_fullscreen_hide_enabled(auto_hide_on_fullscreen);
+    state.runtime_flags.set_ide_process_names(ide_process_names);
+    let _ = SettingsRepository::new(&state.db).upsert(
+        "fullscreen_hide",
+        if auto_hide_on_fullscreen {
+            "true"
+        } else {
+            "false"
+        },
+        SettingCategory::Ui,
+    );
+    Ok(())
+}
+
+/// Pauses `follow_cursor` monitor switching while the Island is expanded or being dragged (`FEAT-3.9.0`).
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_island_interaction_busy(busy: bool, state: State<'_, AppState>) -> AppResult<()> {
+    state.runtime_flags.set_interaction_busy(busy);
+    Ok(())
 }
 
 /// Shows, unminimizes, and focuses the Settings window cleanly from the Dynamic Island.
