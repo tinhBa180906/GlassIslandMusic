@@ -334,6 +334,7 @@ pub fn run() {
             commands::window::set_monitor_routing,
             commands::window::set_context_rules,
             commands::window::set_island_interaction_busy,
+            commands::window::set_native_osd_replacement,
             commands::window::open_settings,
             commands::window::fetch_artwork_bytes,
             commands::audio::subscribe_fft_channel,
@@ -449,6 +450,8 @@ pub fn run() {
         Ok(app) => {
             app.run(|app_handle, event| {
                 if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
+                    #[cfg(target_os = "windows")]
+                    crate::platform::windows::osd_key_hook::shutdown();
                     if let Some(state) = app_handle.try_state::<AppState>() {
                         state.orchestrator.shutdown_flush();
                         state.shutdown_token.cancel();

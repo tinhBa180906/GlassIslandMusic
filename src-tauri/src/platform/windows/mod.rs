@@ -12,6 +12,7 @@ pub mod media_session;
 pub mod monitors;
 pub mod notification_monitor;
 pub mod ocr;
+pub mod osd_key_hook;
 pub mod pc_telemetry;
 pub mod power;
 pub mod recording_writer;

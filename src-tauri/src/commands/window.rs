@@ -367,6 +367,29 @@ pub fn window_set_ghost_mode(
     Ok(())
 }
 
+/// Configures the on-demand Windows `WH_KEYBOARD_LL` OSD replacement hook (`FEAT-3.8.0`).
+/// When both flags are `false`, the hook is completely uninstalled with zero keyboard interception.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_native_osd_replacement(
+    replace_volume_osd: bool,
+    brightness_hotkey_enabled: bool,
+    app: AppHandle,
+) -> AppResult<()> {
+    #[cfg(target_os = "windows")]
+    {
+        crate::platform::windows::osd_key_hook::configure(
+            &app,
+            replace_volume_osd,
+            brightness_hotkey_enabled,
+        )
+        .map_err(AppError::from)?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (&app, replace_volume_osd, brightness_hotkey_enabled);
+
+    Ok(())
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub fn set_glass_mode(
     mode: GlassMode,
