@@ -1,43 +1,26 @@
-import { listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
 import {
-  Activity,
   BatteryCharging,
-  Check,
   CircleDot,
   Clock,
   CloudSun,
-  Copy,
   Droplets,
   LayoutPanelTop,
   Monitor,
   Moon,
   Palette,
   Play,
-  Plus,
   RefreshCw,
   RotateCcw,
   Sparkles,
   StickyNote,
   Sun,
-  Terminal,
   X,
 } from "lucide-react";
 import {
-  clipboardWriteText,
-  getMonitors,
-  liveActivitiesGetState,
-  liveActivitiesSetEnabled,
-  liveActivitiesUpsert,
-  setContextRules,
   setGlassMode,
   setIslandTopEdgeOffset,
-  setMonitorRouting,
   windowSetDockedMode,
-  type ContextStateEvent,
-  type LiveActivitiesStateSnapshot,
 } from "../../ipc";
-import type { MonitorInfo } from "../../types";
 import {
   useSettingsStore,
   useUiStore,
@@ -119,13 +102,6 @@ export function AppearanceTab() {
   const startupHelloEnabled = useUiStore((s) => s.startupHelloEnabled);
   const topEdgeDragEnabled = useUiStore((s) => s.topEdgeDragEnabled);
   const topEdgeOffsetX = useUiStore((s) => s.topEdgeOffsetX);
-  const liveActivitiesEnabled = useUiStore((s) => s.liveActivitiesEnabled);
-  const monitorMode = useUiStore((s) => s.monitorMode);
-  const selectedMonitorId = useUiStore((s) => s.selectedMonitorId);
-  const autoHideOnFullscreen = useUiStore((s) => s.autoHideOnFullscreen);
-  const ideAutoPomodoroEnabled = useUiStore((s) => s.ideAutoPomodoroEnabled);
-  const ideProcessNames = useUiStore((s) => s.ideProcessNames);
-  const lastForegroundExe = useUiStore((s) => s.lastForegroundExe);
 
   const setThemeMode = useUiStore((s) => s.setThemeMode);
   const setLiquidWaveEnabled = useUiStore((s) => s.setLiquidWaveEnabled);
@@ -149,174 +125,6 @@ export function AppearanceTab() {
   );
   const setTopEdgeDragEnabled = useUiStore((s) => s.setTopEdgeDragEnabled);
   const resetTopEdgePosition = useUiStore((s) => s.resetTopEdgePosition);
-  const setLiveActivitiesEnabled = useUiStore(
-    (s) => s.setLiveActivitiesEnabled,
-  );
-  const setMonitorMode = useUiStore((s) => s.setMonitorMode);
-  const setSelectedMonitorId = useUiStore((s) => s.setSelectedMonitorId);
-  const setAutoHideOnFullscreen = useUiStore((s) => s.setAutoHideOnFullscreen);
-  const setIdeAutoPomodoroEnabled = useUiStore(
-    (s) => s.setIdeAutoPomodoroEnabled,
-  );
-  const setIdeProcessNames = useUiStore((s) => s.setIdeProcessNames);
-  const setLastForegroundExe = useUiStore((s) => s.setLastForegroundExe);
-
-  const [detectedMonitors, setDetectedMonitors] = useState<MonitorInfo[]>([]);
-  const [monitorsLoading, setMonitorsLoading] = useState(false);
-  const [newIdeInput, setNewIdeInput] = useState("");
-  const [apiSnap, setApiSnap] = useState<LiveActivitiesStateSnapshot | null>(
-    null,
-  );
-  const [copiedKey, setCopiedKey] = useState<"endpoint" | "cli" | null>(null);
-  const [demoBusy, setDemoBusy] = useState(false);
-
-  const refreshDetectedMonitors = () => {
-    setMonitorsLoading(true);
-    void getMonitors()
-      .then((list) => setDetectedMonitors(list))
-      .catch(() => {})
-      .finally(() => setMonitorsLoading(false));
-  };
-
-  useEffect(() => {
-    refreshDetectedMonitors();
-    void liveActivitiesGetState()
-      .then((snap) => setApiSnap(snap))
-      .catch(() => {});
-
-    let unlisten: (() => void) | null = null;
-    void listen<ContextStateEvent>("context:state", (evt) => {
-      if (evt.payload) {
-        setLastForegroundExe(evt.payload.foregroundExe);
-      }
-    })
-      .then((fn) => {
-        unlisten = fn;
-      })
-      .catch(() => {});
-    return () => {
-      if (unlisten) unlisten();
-    };
-  }, [setLastForegroundExe]);
-
-  const handleMonitorModeChange = (nextMode: "fixed" | "follow_cursor") => {
-    setMonitorMode(nextMode);
-    void setMonitorRouting(nextMode, selectedMonitorId).catch(() => {});
-  };
-
-  const handleSelectMonitor = (id: string) => {
-    setSelectedMonitorId(id);
-    if (monitorMode === "fixed") {
-      void setMonitorRouting("fixed", id).catch(() => {});
-    }
-  };
-
-  const handleToggleAutoHideFullscreen = (next: boolean) => {
-    setAutoHideOnFullscreen(next);
-    void setContextRules(next, ideProcessNames).catch(() => {});
-  };
-
-  const handleAddIdeProcess = () => {
-    const clean = newIdeInput.trim();
-    if (!clean) return;
-    const next = [...ideProcessNames, clean];
-    setIdeProcessNames(next);
-    setNewIdeInput("");
-    void setContextRules(autoHideOnFullscreen, next).catch(() => {});
-  };
-
-  const handleRemoveIdeProcess = (target: string) => {
-    const next = ideProcessNames.filter(
-      (item) => item.toLowerCase() !== target.toLowerCase(),
-    );
-    setIdeProcessNames(next);
-    void setContextRules(autoHideOnFullscreen, next).catch(() => {});
-  };
-
-  const handleToggleLiveApi = (next: boolean) => {
-    setLiveActivitiesEnabled(next);
-    void liveActivitiesSetEnabled(next)
-      .then((snap) => setApiSnap(snap))
-      .catch(() => {});
-  };
-
-  const handleCopySnippet = (key: "endpoint" | "cli", text: string) => {
-    void clipboardWriteText(text)
-      .then(() => {
-        setCopiedKey(key);
-        window.setTimeout(() => {
-          setCopiedKey((prev) => (prev === key ? null : prev));
-        }, 1400);
-      })
-      .catch(() => {});
-  };
-
-  const handleSendDemoActivity = () => {
-    if (demoBusy) return;
-    setDemoBusy(true);
-    const demoId = "settings-demo-build";
-    const steps: ReadonlyArray<{
-      delayMs: number;
-      progress: number;
-      statusText: string;
-      state: "active" | "success";
-      title: string;
-      ttlSeconds: number;
-    }> = [
-      {
-        delayMs: 0,
-        progress: 18,
-        statusText: "18%",
-        state: "active",
-        title: "Vite Production Build",
-        ttlSeconds: 12,
-      },
-      {
-        delayMs: 1100,
-        progress: 54,
-        statusText: "54%",
-        state: "active",
-        title: "Vite Production Build",
-        ttlSeconds: 12,
-      },
-      {
-        delayMs: 2200,
-        progress: 86,
-        statusText: "86%",
-        state: "active",
-        title: "Bundling Assets...",
-        ttlSeconds: 12,
-      },
-      {
-        delayMs: 3300,
-        progress: 100,
-        statusText: "Done",
-        state: "success",
-        title: "Build Complete",
-        ttlSeconds: 4,
-      },
-    ];
-    for (const step of steps) {
-      window.setTimeout(() => {
-        void liveActivitiesUpsert({
-          id: demoId,
-          source: "vscode",
-          title: step.title,
-          subtitle: "GlassIsland Music v3.8.0",
-          statusText: step.statusText,
-          progress: step.progress,
-          state: step.state,
-          icon: "terminal",
-          accentColor: step.state === "success" ? "#30D158" : "#38BDF8",
-          priority: 80,
-          ttlSeconds: step.ttlSeconds,
-        }).catch(() => {});
-        if (step.state === "success") {
-          setDemoBusy(false);
-        }
-      }, step.delayMs);
-    }
-  };
 
   const isDocked = notchStyle === "docked";
   const isPitchBlack = surfaceStyle === "pitch_black";
@@ -708,30 +516,30 @@ export function AppearanceTab() {
               any surface style.
             </p>
           </div>
-          <div className="inline-flex rounded-full border border-white/10 bg-black/30 p-0.5">
+          <div className="inline-flex shrink-0 rounded-full border border-white/10 bg-black/30 p-0.5">
             <button
               type="button"
               onClick={() => setThemeMode("dark")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
                 themeMode === "dark"
-                  ? "bg-white/15 text-white shadow-sm"
+                  ? "bg-[#4F6AF5] text-white shadow-sm"
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              <Moon className="h-3 w-3" />
-              Obsidian
+              <Moon className="h-3 w-3 shrink-0" />
+              <span>Obsidian</span>
             </button>
             <button
               type="button"
               onClick={() => setThemeMode("light")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
                 themeMode === "light"
-                  ? "bg-white/15 text-white shadow-sm"
+                  ? "bg-[#4F6AF5] text-white shadow-sm"
                   : "text-slate-400 hover:text-white"
               }`}
             >
-              <Sun className="h-3 w-3" />
-              Porcelain Light
+              <Sun className="h-3 w-3 shrink-0" />
+              <span>Light</span>
             </button>
           </div>
         </div>
@@ -863,7 +671,7 @@ export function AppearanceTab() {
               onClick={() => setIdleShowSeconds(!idleShowSeconds)}
               className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
                 idleShowSeconds
-                  ? "border-sky-300/60 bg-sky-500/80"
+                  ? "border-[#4F6AF5]/60 bg-[#4F6AF5]"
                   : "border-white/15 bg-white/10"
               }`}
             >
@@ -1295,263 +1103,6 @@ export function AppearanceTab() {
           ) : null}
         </div>
       </section>
-
-      {/* Context Rules & Smart Multi-Monitor (`FEAT-3.9.0`) */}
-      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
-        <div className="flex items-start justify-between gap-4 p-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <Monitor className="h-4 w-4 text-sky-300" />
-              <h3 className="text-sm font-medium text-white">
-                Context Rules &amp; Multi-Monitor
-              </h3>
-              {lastForegroundExe && (
-                <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-slate-300">
-                  Detected: {lastForegroundExe}
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-              Route GlassIsland across displays, auto-hide during fullscreen
-              games/video, and auto-surface Pomodoro focus in your IDE.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={refreshDetectedMonitors}
-            disabled={monitorsLoading}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 transition-colors hover:bg-white/[0.1] disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`h-3 w-3 ${monitorsLoading ? "animate-spin" : ""}`}
-            />
-            <span>Refresh</span>
-          </button>
-        </div>
-
-        {/* Multi-Monitor Mode & Display Selector */}
-        <div className="flex flex-col gap-3 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-white">
-                Multi-Monitor Routing
-              </p>
-              <p className="text-[11px] text-slate-400">
-                Pin to a single display or glide smoothly to whichever monitor
-                holds your cursor (350ms anti-jitter dwell).
-              </p>
-            </div>
-            <div className="inline-flex rounded-full border border-white/10 bg-black/30 p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => handleMonitorModeChange("fixed")}
-                className={`cursor-pointer rounded-full px-3 py-1 font-medium transition-colors ${
-                  monitorMode === "fixed"
-                    ? "bg-white text-slate-950"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                Fixed Display
-              </button>
-              <button
-                type="button"
-                onClick={() => handleMonitorModeChange("follow_cursor")}
-                className={`cursor-pointer rounded-full px-3 py-1 font-medium transition-colors ${
-                  monitorMode === "follow_cursor"
-                    ? "bg-white text-slate-950"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                Follow Cursor
-              </button>
-            </div>
-          </div>
-
-          {detectedMonitors.length > 0 && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {detectedMonitors.map((mon) => {
-                const isSelected =
-                  selectedMonitorId.toLowerCase() ===
-                    mon.monitor_id.toLowerCase() ||
-                  (selectedMonitorId === "PRIMARY" && mon.is_primary);
-                return (
-                  <button
-                    key={mon.monitor_id}
-                    type="button"
-                    onClick={() => handleSelectMonitor(mon.monitor_id)}
-                    className={`flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-left transition-colors ${
-                      isSelected && monitorMode === "fixed"
-                        ? "border-sky-400/50 bg-sky-500/15 text-white"
-                        : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-medium">{mon.name}</p>
-                      <p className="font-mono text-[10px] text-slate-400">
-                        {mon.width_px}×{mon.height_px} ·{" "}
-                        {Math.round(mon.dpi_scale * 100)}%
-                      </p>
-                    </div>
-                    {isSelected && monitorMode === "fixed" && (
-                      <Check className="h-3.5 w-3.5 shrink-0 text-sky-300" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Context-Aware Auto Rules */}
-        <ToggleRow
-          title="Auto-Hide in Fullscreen Games & Video"
-          description="Automatically hide the island when a borderless/fullscreen game or video plays on the island's monitor, restoring on Alt+Tab."
-          checked={autoHideOnFullscreen}
-          onChange={handleToggleAutoHideFullscreen}
-        />
-
-        <ToggleRow
-          title="Auto-Show Pomodoro in IDE"
-          description="Automatically start a 25-minute Focus Pomodoro when switching to a configured IDE (only when no timer is already running; 15s cooldown)."
-          checked={ideAutoPomodoroEnabled}
-          onChange={setIdeAutoPomodoroEnabled}
-        />
-
-        <div className="flex flex-col gap-2.5 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-slate-300">
-              Configured IDE Executables
-            </span>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={newIdeInput}
-                onChange={(e) => setNewIdeInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleAddIdeProcess();
-                  }
-                }}
-                placeholder="e.g. nvim-qt.exe"
-                className="h-7 w-36 rounded-lg border border-white/12 bg-black/30 px-2 font-mono text-[10.5px] text-white placeholder:text-slate-500 focus:border-sky-400/60 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleAddIdeProcess}
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-white/12 bg-white/10 px-2 text-[10.5px] font-medium text-white hover:bg-white/20"
-              >
-                <Plus className="h-3 w-3" />
-                <span>Add</span>
-              </button>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {ideProcessNames.map((exe) => (
-              <span
-                key={exe}
-                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] text-slate-200"
-              >
-                <span>{exe}</span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveIdeProcess(exe)}
-                  aria-label={`Remove ${exe}`}
-                  className="cursor-pointer rounded-full text-slate-400 hover:text-white"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Live Activities Local API (`FEAT-3.8.0`) */}
-      <section className="studio-card flex flex-col divide-y divide-white/[0.07] rounded-2xl">
-        <div className="flex items-start justify-between gap-4 p-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <Activity className="h-4 w-4 text-sky-300" />
-              <h3 className="text-sm font-medium text-white">
-                Live Activities API
-              </h3>
-              <span
-                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] ${
-                  apiSnap?.running
-                    ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
-                    : "border-white/10 bg-white/[0.05] text-slate-300"
-                }`}
-              >
-                {apiSnap?.running ? "Listening · 127.0.0.1:17845" : "Stopped"}
-              </span>
-            </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-              Push real-time build progress, CI jobs, or meeting countdowns to
-              the notch over loopback HTTP/WebSocket or CLI.
-            </p>
-          </div>
-        </div>
-
-        <ToggleRow
-          title="Local Live Activities API (127.0.0.1:17845)"
-          description="Loopback-only HTTP & WebSocket server for CLI scripts, VS Code tasks, and local automations."
-          checked={liveActivitiesEnabled}
-          onChange={handleToggleLiveApi}
-        />
-
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                handleCopySnippet(
-                  "endpoint",
-                  `${apiSnap?.endpointHttp ?? "http://127.0.0.1:17845"}/v1/activities/upsert  |  ${apiSnap?.endpointWs ?? "ws://127.0.0.1:17845/v1/ws"}`,
-                )
-              }
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.12] hover:text-white"
-            >
-              {copiedKey === "endpoint" ? (
-                <Check className="h-3 w-3 text-emerald-300" />
-              ) : (
-                <Copy className="h-3 w-3" />
-              )}
-              <span>
-                {copiedKey === "endpoint" ? "Copied!" : "Copy HTTP/WS Endpoint"}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                handleCopySnippet(
-                  "cli",
-                  `node tools/glassisland-cli/glassisland.mjs run --title "Build" -- npm run build`,
-                )
-              }
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-slate-200 hover:bg-white/[0.12] hover:text-white"
-            >
-              {copiedKey === "cli" ? (
-                <Check className="h-3 w-3 text-emerald-300" />
-              ) : (
-                <Terminal className="h-3 w-3" />
-              )}
-              <span>
-                {copiedKey === "cli" ? "Copied!" : "Copy CLI Command"}
-              </span>
-            </button>
-          </div>
-          <button
-            type="button"
-            disabled={demoBusy || !liveActivitiesEnabled}
-            onClick={handleSendDemoActivity}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-sky-300/40 bg-sky-400/18 px-3 py-1 text-[11px] font-semibold text-sky-100 transition-colors hover:bg-sky-400/28 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <Play className="h-2.5 w-2.5 fill-current" />
-            <span>{demoBusy ? "Sending Demo..." : "Send Demo Activity"}</span>
-          </button>
-        </div>
-      </section>
     </div>
   );
 }
@@ -1565,33 +1116,27 @@ interface ToggleRowProps {
 
 function ToggleRow({ title, description, checked, onChange }: ToggleRowProps) {
   return (
-    <div className="flex items-center justify-between gap-4 p-4">
-      <div>
-        <p className="text-xs font-medium text-white">{title}</p>
-        <p className="mt-0.5 text-[11px] text-slate-400">{description}</p>
+    <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+      <div className="min-w-0">
+        <p className="text-[12.5px] font-medium text-white">{title}</p>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+          {description}
+        </p>
       </div>
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        style={
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
           checked
-            ? {
-                background: "linear-gradient(135deg, #8B5CF6 0%, #38BDF8 100%)",
-                boxShadow: "0 0 14px -2px rgba(139, 92, 246, 0.55)",
-              }
-            : undefined
-        }
-        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 ${
-          checked
-            ? "border-white/25"
-            : "border-white/10 bg-white/[0.08] hover:bg-white/[0.12]"
+            ? "bg-[#4F6AF5]"
+            : "bg-white/15 hover:bg-white/20"
         }`}
       >
         <span
-          className={`inline-block h-4 w-4 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] transition-transform duration-200 ${
-            checked ? "translate-x-6" : "translate-x-1"
+          className={`inline-block h-4 w-4 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.4)] transition-transform duration-200 ${
+            checked ? "translate-x-[18px]" : "translate-x-0.5"
           }`}
         />
       </button>

@@ -54,11 +54,13 @@ function persistColors(colors: string[]): void {
 interface ShelfAndCaptureStoreState {
   files: ShelfFileItem[];
   isDragHovering: boolean;
+  dragHoverPathsCount: number;
+  dragHoverImageCount: number;
   recentColors: string[];
   lastScreenshot: ScreenshotResult | null;
   eyedropperAutoStart: boolean;
 
-  setDragHovering: (hovering: boolean) => void;
+  setDragHovering: (hovering: boolean, paths?: readonly string[]) => void;
   addFilePaths: (paths: string[]) => Promise<number>;
   pickAndAddFiles: () => Promise<number>;
   removeFile: (path: string) => void;
@@ -73,11 +75,34 @@ interface ShelfAndCaptureStoreState {
 export const useShelfStore = create<ShelfAndCaptureStoreState>((set, get) => ({
   files: loadStoredShelf(),
   isDragHovering: false,
+  dragHoverPathsCount: 0,
+  dragHoverImageCount: 0,
   recentColors: loadStoredColors(),
   lastScreenshot: null,
   eyedropperAutoStart: false,
 
-  setDragHovering: (isDragHovering) => set({ isDragHovering }),
+  setDragHovering: (isDragHovering, paths) => {
+    if (!isDragHovering) {
+      set({
+        isDragHovering: false,
+        dragHoverPathsCount: 0,
+        dragHoverImageCount: 0,
+      });
+      return;
+    }
+    if (paths && paths.length > 0) {
+      const imageCount = paths.filter((p) =>
+        /\.(png|jpe?g|webp)$/i.test(p.trim()),
+      ).length;
+      set({
+        isDragHovering: true,
+        dragHoverPathsCount: paths.length,
+        dragHoverImageCount: imageCount,
+      });
+    } else {
+      set({ isDragHovering: true });
+    }
+  },
 
   addFilePaths: async (paths) => {
     if (paths.length === 0) return 0;

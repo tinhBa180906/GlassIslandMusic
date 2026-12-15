@@ -167,6 +167,8 @@ export function DynamicIsland() {
   const hydrateWeather = useWeatherStore((s) => s.hydrateWeather);
   const stagedFilesCount = useShelfStore((s) => s.files.length);
   const isDragHovering = useShelfStore((s) => s.isDragHovering);
+  const dragHoverImageCount = useShelfStore((s) => s.dragHoverImageCount);
+  const dragHoverPathsCount = useShelfStore((s) => s.dragHoverPathsCount);
   const recordingStatus = useRecorderStore((s) => s.status);
   const recordingKind = useRecorderStore((s) => s.kind);
   const recordingElapsedMs = useRecorderStore((s) => s.elapsedMs);
@@ -1306,9 +1308,13 @@ export function DynamicIsland() {
                       : "bg-white/15 text-white"
                   }`}
                 >
-                  {islandState === "COMPACT"
-                    ? "Drop Images · Compress / PDF / Shelf"
-                    : "Drop images to Compress · PNG/WebP · Merge PDF — or drop any file to Shelf"}
+                  {dragHoverImageCount > 0
+                    ? `Drop ${dragHoverImageCount} image${dragHoverImageCount === 1 ? "" : "s"} to Compress · Convert · Merge PDF`
+                    : dragHoverPathsCount > 0
+                      ? `Drop ${dragHoverPathsCount} file${dragHoverPathsCount === 1 ? "" : "s"} to Shelf`
+                      : islandState === "COMPACT"
+                        ? "Drop Images · Compress / PDF / Shelf"
+                        : "Drop images to Compress · PNG/WebP · Merge PDF — or drop any file to Shelf"}
                 </span>
               </div>
             )}

@@ -272,33 +272,25 @@ function HudToggleRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 p-4">
-      <div>
-        <p className="text-xs font-medium text-white">{title}</p>
-        <p className="mt-0.5 text-[11px] text-slate-400">{description}</p>
+    <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+      <div className="min-w-0">
+        <p className="text-[12.5px] font-medium text-white">{title}</p>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+          {description}
+        </p>
       </div>
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        style={
-          checked
-            ? {
-                background: "linear-gradient(135deg, #8B5CF6 0%, #38BDF8 100%)",
-                boxShadow: "0 0 14px -2px rgba(139, 92, 246, 0.55)",
-              }
-            : undefined
-        }
-        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 ${
-          checked
-            ? "border-white/25"
-            : "border-white/10 bg-white/[0.08] hover:bg-white/[0.12]"
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
+          checked ? "bg-[#4F6AF5]" : "bg-white/15 hover:bg-white/20"
         }`}
       >
         <span
-          className={`inline-block h-4 w-4 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] transition-transform duration-200 ${
-            checked ? "translate-x-6" : "translate-x-1"
+          className={`inline-block h-4 w-4 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.4)] transition-transform duration-200 ${
+            checked ? "translate-x-[18px]" : "translate-x-0.5"
           }`}
         />
       </button>

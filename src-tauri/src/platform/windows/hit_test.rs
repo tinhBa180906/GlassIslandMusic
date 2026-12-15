@@ -23,6 +23,8 @@ use crate::platform::windows::win32_window::{
 #[cfg(target_os = "windows")]
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 #[cfg(target_os = "windows")]
+use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+#[cfg(target_os = "windows")]
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 #[cfg(target_os = "windows")]
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -43,6 +45,29 @@ static SUBCLASS_HIT_TEST_STATE: OnceLock<(Arc<AtomicIslandBounds>, Arc<PlatformR
 /// is outside the active visible pill rect — even if `needs_focus` is true!
 pub fn compute_desired_click_through(ghost_mode: bool, cursor_inside_pill: bool) -> bool {
     ghost_mode || !cursor_inside_pill
+}
+
+/// Pure hit-test click-through decision with OS Drag-and-Drop override (`HOTFIX-3.9.1`):
+/// When the user is actively dragging a file from Explorer/Desktop into the top drop-catch zone
+/// (`in_os_drag_zone == true`), we MUST clear `WS_EX_TRANSPARENT` even if Ghost Dodge was active,
+/// because Windows OLE `IDropTarget` (WebView2) ignores any HWND with `WS_EX_TRANSPARENT` set.
+pub fn compute_desired_click_through_with_drag(
+    ghost_mode: bool,
+    cursor_inside_pill: bool,
+    in_os_drag_zone: bool,
+) -> bool {
+    if in_os_drag_zone {
+        false
+    } else {
+        compute_desired_click_through(ghost_mode, cursor_inside_pill)
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn is_left_mouse_button_down() -> bool {
+    const VK_LBUTTON: i32 = 0x01;
+    // SAFETY: `GetAsyncKeyState` is a read-only Win32 key-state query.
+    unsafe { (GetAsyncKeyState(VK_LBUTTON) as u16 & 0x8000) != 0 }
 }
 
 /// Pure Win32 `GWL_EXSTYLE` drift detector (`HOTFIX-3.6.1`):
@@ -113,23 +138,33 @@ unsafe extern "system" fn island_nc_subclass_proc(
         WM_NCACTIVATE => LRESULT(1),
         WM_NCHITTEST => {
             if let Some((bounds, flags)) = SUBCLASS_HIT_TEST_STATE.get() {
-                if flags.is_ghost_mode() {
-                    return LRESULT(HT_TRANSPARENT);
-                }
                 let (cx, cy) = unpack_lparam_screen_point(lparam.0);
                 if let Ok((win_x, win_y, dpi_scale)) = get_window_rect_and_dpi(hwnd) {
-                    let inside = is_cursor_inside_pill(
-                        cx,
-                        cy,
-                        win_x,
-                        win_y,
-                        dpi_scale,
-                        &bounds.snapshot(),
-                        HIT_TEST_MARGIN_LOGICAL_PX,
-                    );
-                    if !inside {
-                        return LRESULT(HT_TRANSPARENT);
+                    let snap = bounds.snapshot();
+                    let os_drag_active = is_left_mouse_button_down();
+                    let in_drag_zone = os_drag_active
+                        && is_cursor_in_drag_drop_catch_zone(
+                            cx, cy, win_x, win_y, dpi_scale, &snap,
+                        );
+                    if !in_drag_zone {
+                        if flags.is_ghost_mode() {
+                            return LRESULT(HT_TRANSPARENT);
+                        }
+                        let inside = is_cursor_inside_pill(
+                            cx,
+                            cy,
+                            win_x,
+                            win_y,
+                            dpi_scale,
+                            &snap,
+                            HIT_TEST_MARGIN_LOGICAL_PX,
+                        );
+                        if !inside {
+                            return LRESULT(HT_TRANSPARENT);
+                        }
                     }
+                } else if flags.is_ghost_mode() {
+                    return LRESULT(HT_TRANSPARENT);
                 }
             }
             // SAFETY: Forwarding inside-pill hit tests to `DefSubclassProc` preserves normal WebView2 input.
@@ -168,6 +203,8 @@ pub fn install_frameless_nc_subclass(hwnd: HWND) -> Result<(), CoreError> {
 
 pub const HIT_TEST_MARGIN_LOGICAL_PX: f64 = 2.0;
 pub const HIT_TEST_POLL_INTERVAL_MS: u64 = 16;
+pub const DRAG_DROP_MARGIN_X_LOGICAL_PX: f64 = 40.0;
+pub const DRAG_DROP_MIN_HEIGHT_LOGICAL_PX: f64 = 52.0;
 
 /// Lock-free atomic store for the active Dynamic Island interactive pill bounds.
 pub struct AtomicIslandBounds {
@@ -298,6 +335,52 @@ pub fn is_cursor_inside_pill(
     cx >= left && cx <= right && cy >= top && cy <= bottom
 }
 
+/// Generous top-edge OS drag-and-drop catch zone (`HOTFIX-3.9.1`):
+/// Active ONLY while the left mouse button is held during an external Explorer/Desktop drag.
+/// Expands the drop target horizontally by `±40px` around the active pill and down to at least
+/// `52px` from the top edge so collapsed `thin_line` (`8px`) and `Silent Bar` (`10px`) states
+/// reliably catch dropped files and clear `WS_EX_TRANSPARENT` for WebView2 `IDropTarget`.
+pub fn is_cursor_in_drag_drop_catch_zone(
+    cursor_phys_x: i32,
+    cursor_phys_y: i32,
+    win_origin_x: i32,
+    win_origin_y: i32,
+    dpi_scale: f64,
+    bounds: &IslandBounds,
+) -> bool {
+    if !bounds.width.is_finite()
+        || !bounds.height.is_finite()
+        || bounds.width <= 0.0
+        || bounds.height <= 0.0
+    {
+        return false;
+    }
+
+    let scale = if dpi_scale.is_finite() && dpi_scale > 0.0 {
+        dpi_scale
+    } else {
+        1.0
+    };
+
+    let expanded_left_logical = (bounds.x - DRAG_DROP_MARGIN_X_LOGICAL_PX).max(0.0);
+    let expanded_right_logical =
+        (bounds.x + bounds.width + DRAG_DROP_MARGIN_X_LOGICAL_PX).min(ISLAND_WINDOW_LOGICAL_WIDTH);
+    let expanded_bottom_logical = (bounds.y + bounds.height + 16.0).clamp(
+        DRAG_DROP_MIN_HEIGHT_LOGICAL_PX,
+        ISLAND_WINDOW_LOGICAL_HEIGHT,
+    );
+
+    let left = f64::from(win_origin_x) + expanded_left_logical * scale;
+    let top = f64::from(win_origin_y);
+    let right = f64::from(win_origin_x) + expanded_right_logical * scale;
+    let bottom = f64::from(win_origin_y) + expanded_bottom_logical * scale;
+
+    let cx = f64::from(cursor_phys_x);
+    let cy = f64::from(cursor_phys_y);
+
+    cx >= left && cx <= right && cy >= top && cy <= bottom
+}
+
 #[cfg(target_os = "windows")]
 pub fn spawn_hit_test_worker(
     hwnd_raw: isize,
@@ -335,9 +418,16 @@ pub fn spawn_hit_test_worker(
                             &snapshot,
                             HIT_TEST_MARGIN_LOGICAL_PX,
                         );
+                        let in_os_drag_zone = is_left_mouse_button_down()
+                            && is_cursor_in_drag_drop_catch_zone(
+                                cx, cy, win_x, win_y, dpi_scale, &snapshot,
+                            );
                         let ghost_mode = runtime_flags.is_ghost_mode();
-                        let desired_click_through =
-                            compute_desired_click_through(ghost_mode, inside);
+                        let desired_click_through = compute_desired_click_through_with_drag(
+                            ghost_mode,
+                            inside,
+                            in_os_drag_zone,
+                        );
 
                         // `set_click_through` inspects the live `GWL_EXSTYLE` bit directly,
                         // eliminating any possibility of stale local state desync after
@@ -586,5 +676,45 @@ mod tests {
         assert_eq!(focused_style & LAYERED, LAYERED);
         assert_eq!(focused_style & NOACTIVATE, 0);
         assert_eq!(focused_style & TRANSPARENT, 0);
+    }
+
+    #[test]
+    fn os_drag_drop_catch_zone_clears_click_through_over_thin_bar_without_normal_regression() {
+        // Collapsed thin_line / Silent Bar (132x8 at top-center of 600x360 window at x=660, y=0)
+        let thin_bar = IslandBounds {
+            x: 234.0,
+            y: 0.0,
+            width: 132.0,
+            height: 8.0,
+            needs_focus: false,
+        };
+
+        // Cursor at y=28px below monitor top, horizontally centered (x=960)
+        let normal_inside = is_cursor_inside_pill(960, 28, 660, 0, 1.0, &thin_bar, 2.0);
+        assert!(!normal_inside);
+
+        // Normal non-drag cursor at y=28px remains click-through (HOTFIX-3.6.1 preserved!)
+        assert!(compute_desired_click_through_with_drag(
+            false,
+            normal_inside,
+            false
+        ));
+
+        // Active Explorer file drag entering y=28px is caught by the drop zone and clears
+        // WS_EX_TRANSPARENT even when Ghost Dodge was active!
+        let in_drag_zone = is_cursor_in_drag_drop_catch_zone(960, 28, 660, 0, 1.0, &thin_bar);
+        assert!(in_drag_zone);
+        assert!(!compute_desired_click_through_with_drag(
+            true,
+            normal_inside,
+            in_drag_zone
+        ));
+
+        // Far below the drop-catch zone (y=120px) stays click-through even while dragging
+        let far_below = is_cursor_in_drag_drop_catch_zone(960, 120, 660, 0, 1.0, &thin_bar);
+        assert!(!far_below);
+        assert!(compute_desired_click_through_with_drag(
+            true, false, far_below
+        ));
     }
 }
