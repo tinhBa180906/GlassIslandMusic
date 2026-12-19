@@ -134,11 +134,17 @@ export function ExpandedView({
         ? "Shuffle On"
         : "Shuffle Off";
 
+  const leftStageSurfaceClass = isLight
+    ? "border-slate-900/[0.07] bg-white/45"
+    : isPureLiquid
+      ? "border-white/[0.12] bg-black/26"
+      : "border-white/[0.08] bg-black/22";
+
   const rightStageSurfaceClass = isLight
     ? "border-slate-900/[0.07] bg-white/45"
     : isPureLiquid
-      ? "border-white/[0.12] bg-black/25"
-      : "border-white/[0.08] bg-black/20";
+      ? "border-white/[0.12] bg-black/26"
+      : "border-white/[0.08] bg-black/22";
 
   const controlDeckSurfaceClass = isLight
     ? "border-slate-900/[0.08] bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]"
@@ -153,9 +159,9 @@ export function ExpandedView({
       : `linear-gradient(180deg, ${secondaryColor} 0%, ${primaryColor} 100%)`;
 
   const transportControls = (
-    <div className="flex items-center justify-between gap-1">
-      {/* Stationary Far-Left Anchor: Lyrics ON/OFF Toggle + Shuffle */}
-      <div className="flex items-center gap-0.5">
+    <div className="flex items-center justify-between gap-1.5">
+      {/* Stationary Far-Left Anchor: Luminous Glass Lyrics Toggle + Shuffle */}
+      <div className="flex items-center gap-1">
         <div
           className="relative"
           onPointerEnter={() => setHoveredControl("lyrics")}
@@ -168,14 +174,14 @@ export function ExpandedView({
             onClick={onToggleSyncedLyrics}
             aria-pressed={syncedLyricsEnabled}
             aria-label={syncedLyricsEnabled ? "Hide Lyrics" : "Show Lyrics"}
-            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-95 ${
+            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border transition-all duration-150 active:scale-95 ${
               syncedLyricsEnabled
                 ? isLight
-                  ? "bg-slate-900 text-white shadow-[0_2px_10px_rgba(15,23,42,0.22)]"
-                  : "bg-white text-[#08080A] shadow-[0_2px_10px_rgba(255,255,255,0.22)]"
+                  ? "border-[#4F6AF5]/35 bg-[#4F6AF5]/15 text-[#3B52D9] shadow-[0_0_8px_rgba(79,106,245,0.18)]"
+                  : "border-white/30 bg-white/[0.18] text-white shadow-[0_0_10px_rgba(255,255,255,0.16)]"
                 : isLight
-                  ? "bg-slate-900/[0.07] text-slate-600 hover:bg-slate-900/[0.12] hover:text-slate-900"
-                  : "bg-white/[0.07] text-white/50 hover:bg-white/14 hover:text-white/90"
+                  ? "border-transparent bg-slate-900/[0.06] text-slate-600 hover:bg-slate-900/[0.12] hover:text-slate-900"
+                  : "border-transparent bg-white/[0.06] text-white/50 hover:bg-white/14 hover:text-white/90"
             }`}
           >
             <MessageSquareQuote className="h-3 w-3" strokeWidth={2} />
@@ -382,15 +388,15 @@ export function ExpandedView({
   );
 
   return (
-    <div className="flex h-full w-full items-stretch gap-3 px-4 py-3">
-      {/* Left Column: 50% when Right Stage ON, expands cleanly to 100% when hidden */}
+    <div className="flex h-full w-full items-stretch gap-2.5 px-3.5 py-2.5">
+      {/* Left Column: Optical Depth Music Stage aligned 1:1 with Right Card */}
       <div
-        className={`relative flex min-w-0 flex-col justify-between ${
-          syncedLyricsEnabled ? "w-[50%] shrink-0 pr-0.5" : "w-full"
+        className={`relative my-0 flex min-w-0 flex-col justify-between rounded-2xl border px-3.5 py-3 backdrop-blur-md ${leftStageSurfaceClass} ${
+          syncedLyricsEnabled ? "w-[51%] shrink-0" : "w-full"
         }`}
       >
-        {/* Hero Vinyl (`96px`, subtle play/pause scale) + Metadata + Harmonious Weather Chip */}
-        <div className="flex items-start gap-3.5 pt-0.5">
+        {/* Hero Vinyl (`96px`, subtle play/pause scale) + Single-Line Title + Harmonious Weather Chip */}
+        <div className="flex items-center gap-3">
           <div
             className="shrink-0 transition-transform duration-300 ease-out"
             style={{ transform: isPlaying ? "scale(1)" : "scale(0.95)" }}
@@ -414,14 +420,15 @@ export function ExpandedView({
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-1 flex-col pt-0.5">
-            <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex items-center justify-between gap-2">
               <div
                 key={media.track_key || "idle-media"}
                 className="track-meta-enter min-w-0 flex-1"
               >
                 <h2
-                  className={`line-clamp-2 text-[14.5px] leading-snug font-semibold tracking-tight ${
+                  title={hasTrack ? media.title : undefined}
+                  className={`truncate text-[14.5px] leading-tight font-semibold tracking-tight ${
                     isLight ? "text-slate-900" : "text-white"
                   }`}
                 >
@@ -430,7 +437,7 @@ export function ExpandedView({
               </div>
 
               {visualizerEnabled && isPlaying && (
-                <div className="shrink-0 pt-1 opacity-90">
+                <div className="shrink-0 opacity-90">
                   <FftVisualizer
                     variant="compact"
                     colorHex={isPureLiquid ? "#FFFFFF" : primaryColor}
@@ -521,7 +528,7 @@ export function ExpandedView({
       {/* Right Column: Optical Inner Stage — Synced Lyrics OR Harmonic Crystal Spectrum */}
       {syncedLyricsEnabled && (
         <div
-          className={`relative flex min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-2xl border px-3.5 py-2.5 backdrop-blur-md ${rightStageSurfaceClass}`}
+          className={`relative my-0 flex min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-2xl border px-3.5 py-3 backdrop-blur-md ${rightStageSurfaceClass}`}
         >
           {hasTrack && liveLyrics.hasLyrics && !liveLyrics.isInstrumental && (
             <button
@@ -558,7 +565,7 @@ export function ExpandedView({
             liveLyrics.activeLine &&
             !liveLyrics.isInstrumental ? (
             <div
-              className="flex flex-col justify-center gap-2 py-1 pr-3"
+              className="flex h-full flex-col justify-center gap-2 pr-3"
               style={{
                 maskImage:
                   "linear-gradient(to bottom, transparent 0%, black 16%, black 84%, transparent 100%)",

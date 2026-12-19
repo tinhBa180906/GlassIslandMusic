@@ -520,7 +520,7 @@ export function MusicScrubber({
         )}
       </div>
 
-      {/* Timestamps + 1-Click Scrubber Style Cycler */}
+      {/* Timestamps + Right-Anchored Scrubber Style Micro-Pill */}
       <div className="flex items-center justify-between gap-2">
         <span
           ref={elapsedRef}
@@ -531,33 +531,32 @@ export function MusicScrubber({
           {formatScrubTimestamp(clampedInitialMs / 1000)}
         </span>
 
-        <button
-          type="button"
-          onClick={onCycleStyle}
-          title={`Scrubber: ${MUSIC_SCRUBBER_STYLE_LABELS[style]} (Click to switch)`}
-          aria-label={`Scrubber style: ${MUSIC_SCRUBBER_STYLE_LABELS[style]}. Click to switch.`}
-          className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-medium transition-colors ${
-            isLight
-              ? "text-slate-500 hover:bg-slate-900/[0.08] hover:text-slate-900"
-              : "text-white/40 hover:bg-white/10 hover:text-white/85"
-          }`}
-        >
-          {styleIcon}
-          <span className="hidden sm:inline">
-            {MUSIC_SCRUBBER_STYLE_LABELS[style]}
+        <div className="flex items-center gap-1.5">
+          <span
+            ref={remainingRef}
+            className={`font-mono text-[9.5px] font-medium tabular-nums ${
+              isLight ? "text-slate-600" : "text-white/55"
+            }`}
+          >
+            {hasKnownDuration
+              ? `-${formatScrubTimestamp(Math.max(0, safeDurationMs - clampedInitialMs) / 1000)}`
+              : "--:--"}
           </span>
-        </button>
 
-        <span
-          ref={remainingRef}
-          className={`font-mono text-[9.5px] font-medium tabular-nums ${
-            isLight ? "text-slate-600" : "text-white/55"
-          }`}
-        >
-          {hasKnownDuration
-            ? `-${formatScrubTimestamp(Math.max(0, safeDurationMs - clampedInitialMs) / 1000)}`
-            : "--:--"}
-        </span>
+          <button
+            type="button"
+            onClick={onCycleStyle}
+            title={`Scrubber: ${MUSIC_SCRUBBER_STYLE_LABELS[style]} (Click to switch)`}
+            aria-label={`Scrubber style: ${MUSIC_SCRUBBER_STYLE_LABELS[style]}. Click to switch.`}
+            className={`inline-flex cursor-pointer items-center justify-center rounded-md px-1.5 py-0.5 transition-colors ${
+              isLight
+                ? "bg-slate-900/[0.06] text-slate-600 hover:bg-slate-900/[0.12] hover:text-slate-950"
+                : "bg-white/[0.06] text-white/55 hover:bg-white/[0.12] hover:text-white"
+            }`}
+          >
+            {styleIcon}
+          </button>
+        </div>
       </div>
     </div>
   );
