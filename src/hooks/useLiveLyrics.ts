@@ -17,6 +17,7 @@ export interface LiveLyricsState {
   activeLineDurationMs: number | null;
   nextLine: string | null;
   next2Line: string | null;
+  retry: () => void;
 }
 
 export interface LiveLyricsInput {
@@ -50,6 +51,14 @@ export function useLiveLyrics({
   const [lyrics, setLyrics] = useState<LyricsData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [retryNonce, setRetryNonce] = useState(0);
+
+  const retry = () => {
+    if (trackKey) {
+      liveLyricsCache.delete(trackKey);
+    }
+    setRetryNonce((n) => n + 1);
+  };
 
   const requestSeqRef = useRef(0);
   const anchorRef = useRef({
@@ -124,7 +133,7 @@ export function useLiveLyrics({
         setLyrics(null);
         setIsLoading(false);
       });
-  }, [enabled, trackKey, title, artist, album, durationMs]);
+  }, [enabled, trackKey, title, artist, album, durationMs, retryNonce]);
 
   useEffect(() => {
     if (!enabled || !isPlaying || !lyrics?.synced || lyrics.lines.length === 0) {
@@ -159,6 +168,7 @@ export function useLiveLyrics({
       activeLineDurationMs: null,
       nextLine: null,
       next2Line: null,
+      retry,
     };
   }
 
@@ -173,6 +183,7 @@ export function useLiveLyrics({
       activeLineDurationMs: null,
       nextLine: null,
       next2Line: null,
+      retry,
     };
   }
 
@@ -187,6 +198,7 @@ export function useLiveLyrics({
       activeLineDurationMs: null,
       nextLine: null,
       next2Line: null,
+      retry,
     };
   }
 
@@ -201,6 +213,7 @@ export function useLiveLyrics({
       activeLineDurationMs: null,
       nextLine: null,
       next2Line: null,
+      retry,
     };
   }
 
@@ -222,6 +235,7 @@ export function useLiveLyrics({
       activeLineDurationMs: lyrics.synced ? tri.activeDurationMs : null,
       nextLine: tri.next,
       next2Line,
+      retry,
     };
   }
 
@@ -235,5 +249,6 @@ export function useLiveLyrics({
     activeLineDurationMs: null,
     nextLine: null,
     next2Line: null,
+    retry,
   };
 }

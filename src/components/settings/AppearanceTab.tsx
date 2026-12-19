@@ -1,10 +1,12 @@
 import {
+  AudioLines,
   BatteryCharging,
   CircleDot,
   Clock,
   CloudSun,
   Droplets,
   LayoutPanelTop,
+  Minus,
   Monitor,
   Moon,
   Palette,
@@ -14,6 +16,7 @@ import {
   Sparkles,
   StickyNote,
   Sun,
+  Waves,
   X,
 } from "lucide-react";
 import {
@@ -31,6 +34,7 @@ import {
   resolveActiveIdleWidgets,
   type IdleWidgetKind,
 } from "../../utils/idleDisplayLogic";
+import type { MusicScrubberStyle } from "../../utils/musicScrubberLogic";
 import {
   ACCENT_PRESETS,
   computeNotchSurfaceAppearance,
@@ -102,8 +106,10 @@ export function AppearanceTab() {
   const startupHelloEnabled = useUiStore((s) => s.startupHelloEnabled);
   const topEdgeDragEnabled = useUiStore((s) => s.topEdgeDragEnabled);
   const topEdgeOffsetX = useUiStore((s) => s.topEdgeOffsetX);
+  const musicScrubberStyle = useUiStore((s) => s.musicScrubberStyle);
 
   const setThemeMode = useUiStore((s) => s.setThemeMode);
+  const setMusicScrubberStyle = useUiStore((s) => s.setMusicScrubberStyle);
   const setLiquidWaveEnabled = useUiStore((s) => s.setLiquidWaveEnabled);
   const togglePetEnabled = useUiStore((s) => s.togglePetEnabled);
   const setNotchStyle = useUiStore((s) => s.setNotchStyle);
@@ -541,6 +547,44 @@ export function AppearanceTab() {
               <Sun className="h-3 w-3 shrink-0" />
               <span>Light</span>
             </button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-white">
+              Music Progress Style
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              Choose between an animated Liquid Wave, deterministic acoustic
+              Waveform, or Minimal scrubber.
+            </p>
+          </div>
+          <div className="inline-flex shrink-0 rounded-full border border-white/10 bg-black/30 p-0.5">
+            {(
+              [
+                { id: "liquid_wave", label: "Liquid Wave", Icon: Waves },
+                { id: "waveform", label: "Waveform", Icon: AudioLines },
+                { id: "minimal", label: "Minimal", Icon: Minus },
+              ] as ReadonlyArray<{
+                id: MusicScrubberStyle;
+                label: string;
+                Icon: typeof Waves;
+              }>
+            ).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setMusicScrubberStyle(id)}
+                className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium transition-all ${
+                  musicScrubberStyle === id
+                    ? "bg-[#4F6AF5] text-white shadow-sm"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                <Icon className="h-3 w-3 shrink-0" />
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
         </div>
         <ToggleRow

@@ -136,6 +136,8 @@ export function DynamicIsland() {
   const probeNetworkAlwaysShow = useUiStore((s) => s.probeNetworkAlwaysShow);
   const probeDockerEnabled = useUiStore((s) => s.probeDockerEnabled);
   const probeRenderEnabled = useUiStore((s) => s.probeRenderEnabled);
+  const musicScrubberStyle = useUiStore((s) => s.musicScrubberStyle);
+  const cycleMusicScrubberStyle = useUiStore((s) => s.cycleMusicScrubberStyle);
   const setLastForegroundExe = useUiStore((s) => s.setLastForegroundExe);
   const eyedropperActive = useUiStore((s) => s.eyedropperActive);
   const isSearchFocused = useUiStore((s) => s.isSearchFocused);
@@ -1284,6 +1286,9 @@ export function DynamicIsland() {
                         syncedLyricsEnabled={syncedLyricsEnabled}
                         visualizerEnabled={visualizerEnabled}
                         themeMode={effectiveThemeMode}
+                        surfaceStyle={surfaceStyle}
+                        musicScrubberStyle={musicScrubberStyle}
+                        onCycleMusicScrubberStyle={cycleMusicScrubberStyle}
                         bandsRef={fftBandsRef}
                         hasLiveSignalRef={hasLiveFftRef}
                         onToggleSyncedLyrics={() =>
