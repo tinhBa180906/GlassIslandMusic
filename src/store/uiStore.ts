@@ -9,6 +9,12 @@ import {
   type IdleWidgetKind,
 } from "../utils/idleDisplayLogic";
 import {
+  DEFAULT_MUSIC_SCRUBBER_STYLE,
+  cycleMusicScrubberStyle as nextMusicScrubberStyle,
+  isMusicScrubberStyle,
+  type MusicScrubberStyle,
+} from "../utils/musicScrubberLogic";
+import {
   DEFAULT_APPEARANCE_CONFIG,
   clampGlowIntensity,
   nextSurfaceStyle,
@@ -99,6 +105,16 @@ const PROBE_NETWORK_ALWAYS_SHOW_KEY =
   "glassisland.ui.probe_network_always_show.v1";
 const PROBE_DOCKER_ENABLED_KEY = "glassisland.ui.probe_docker_enabled.v1";
 const PROBE_RENDER_ENABLED_KEY = "glassisland.ui.probe_render_enabled.v1";
+const MUSIC_SCRUBBER_STYLE_KEY = "glassisland.ui.music_scrubber_style.v1";
+
+function loadStoredMusicScrubberStyle(): MusicScrubberStyle {
+  try {
+    const raw = window.localStorage.getItem(MUSIC_SCRUBBER_STYLE_KEY);
+    return isMusicScrubberStyle(raw) ? raw : DEFAULT_MUSIC_SCRUBBER_STYLE;
+  } catch {
+    return DEFAULT_MUSIC_SCRUBBER_STYLE;
+  }
+}
 
 function loadStoredProbeThreshold(): number {
   try {
@@ -373,6 +389,7 @@ interface UiStoreState {
   probeNetworkAlwaysShow: boolean;
   probeDockerEnabled: boolean;
   probeRenderEnabled: boolean;
+  musicScrubberStyle: MusicScrubberStyle;
   lastForegroundExe: string;
   eyedropperActive: boolean;
   isSearchFocused: boolean;
@@ -434,6 +451,8 @@ interface UiStoreState {
   setProbeNetworkAlwaysShow: (alwaysShow: boolean) => void;
   setProbeDockerEnabled: (enabled: boolean) => void;
   setProbeRenderEnabled: (enabled: boolean) => void;
+  setMusicScrubberStyle: (style: MusicScrubberStyle) => void;
+  cycleMusicScrubberStyle: () => void;
   setLastForegroundExe: (exe: string) => void;
   setEyedropperActive: (active: boolean) => void;
   setSearchFocused: (focused: boolean) => void;
@@ -490,6 +509,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   probeNetworkAlwaysShow: loadStoredBool(PROBE_NETWORK_ALWAYS_SHOW_KEY, false),
   probeDockerEnabled: loadStoredBool(PROBE_DOCKER_ENABLED_KEY, true),
   probeRenderEnabled: loadStoredBool(PROBE_RENDER_ENABLED_KEY, true),
+  musicScrubberStyle: loadStoredMusicScrubberStyle(),
   lastForegroundExe: "",
   eyedropperActive: false,
   isSearchFocused: false,
@@ -809,6 +829,18 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set({ probeRenderEnabled });
   },
 
+  setMusicScrubberStyle: (musicScrubberStyle) => {
+    persistStorage(MUSIC_SCRUBBER_STYLE_KEY, musicScrubberStyle);
+    set({ musicScrubberStyle });
+  },
+
+  cycleMusicScrubberStyle: () =>
+    set((state) => {
+      const next = nextMusicScrubberStyle(state.musicScrubberStyle);
+      persistStorage(MUSIC_SCRUBBER_STYLE_KEY, next);
+      return { musicScrubberStyle: next };
+    }),
+
   setLastForegroundExe: (lastForegroundExe) => set({ lastForegroundExe }),
 
   setEyedropperActive: (eyedropperActive) => set({ eyedropperActive }),
@@ -1039,6 +1071,13 @@ if (typeof window !== "undefined") {
       case PROBE_RENDER_ENABLED_KEY:
         useUiStore.setState({
           probeRenderEnabled: event.newValue !== "false",
+        });
+        break;
+      case MUSIC_SCRUBBER_STYLE_KEY:
+        useUiStore.setState({
+          musicScrubberStyle: isMusicScrubberStyle(event.newValue)
+            ? event.newValue
+            : DEFAULT_MUSIC_SCRUBBER_STYLE,
         });
         break;
     }

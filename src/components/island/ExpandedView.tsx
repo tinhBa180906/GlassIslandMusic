@@ -1,11 +1,11 @@
-import { useState, type RefObject } from "react";
+import { useState, type CSSProperties, type RefObject } from "react";
 import {
   Maximize2,
   MessageSquareQuote,
   Mic2,
-  Music2,
   Pause,
   Play,
+  RefreshCw,
   Repeat,
   Repeat1,
   RotateCcw,
@@ -16,10 +16,16 @@ import {
 } from "lucide-react";
 import type { LiveLyricsState } from "../../hooks/useLiveLyrics";
 import type { SystemMediaState } from "../../ipc";
-import { useWeatherStore, type IslandPanelTab, type ThemeMode } from "../../store";
+import {
+  useWeatherStore,
+  type IslandPanelTab,
+  type ThemeMode,
+} from "../../store";
+import type { MusicScrubberStyle } from "../../utils/musicScrubberLogic";
+import type { SurfaceStyle } from "../../utils/themeSurfaceLogic";
 import { wmoCodeToVisual } from "../../utils/weatherLogic";
+import { MusicScrubber } from "../panels/MusicScrubber";
 import { FftVisualizer } from "../player/FftVisualizer";
-import { SmoothProgressBar } from "./SmoothProgressBar";
 import { VinylArtwork } from "./VinylArtwork";
 
 interface ExpandedViewProps {
@@ -31,6 +37,9 @@ interface ExpandedViewProps {
   syncedLyricsEnabled: boolean;
   visualizerEnabled: boolean;
   themeMode: ThemeMode;
+  surfaceStyle: SurfaceStyle;
+  musicScrubberStyle: MusicScrubberStyle;
+  onCycleMusicScrubberStyle: () => void;
   bandsRef: RefObject<Float32Array>;
   hasLiveSignalRef: RefObject<boolean>;
   onToggleSyncedLyrics: () => void;
@@ -44,11 +53,23 @@ interface ExpandedViewProps {
   onSelectTab: (panel: IslandPanelTab) => void;
 }
 
+// 24 symmetrical acoustic bar weights (edges soft, center harmonic crest)
+const SPECTRUM_BAR_CONFIG = Array.from({ length: 24 }, (_, idx) => {
+  const norm = idx / 23;
+  const bell = Math.sin(Math.PI * norm);
+  const harmonic = 0.28 + 0.72 * Math.pow(bell, 1.15);
+  const maxHeightPx = Math.round(14 + harmonic * 44);
+  const durationMs = 820 + ((idx * 137) % 520);
+  const delayMs = -((idx * 113) % 900);
+  return { maxHeightPx, durationMs, delayMs };
+});
+
 /**
- * Refined 2-Column Split Music + Synced Lyrics / Zen Context Stage (`HOTFIX-3.5.2`).
- * - Rendered inside `DynamicIsland`'s single persistent open shell (`TopStatusHeader` + `BottomDockBar` never remount).
- * - Dedicated `48px` Visualizer Stage strictly inside the fixed `w-[50%]` left column (0% overlap over Lyrics or controls).
- * - Preserves `HOTFIX-3.4.1`: stationary far-left `MessageSquareQuote` Lyrics toggle never shifts horizontally.
+ * Elevated Studio-Grade Expanded Music Stage (`FEAT-4.1.0`):
+ * - Hero Vinyl with subtle play/pause scale + harmoniously integrated weather chip.
+ * - Multi-style `<MusicScrubber />` (`liquid_wave` / `waveform` / `minimal`) + floating `MM:SS` preview.
+ * - Tactile frosted transport control deck preserving `HOTFIX-3.4.1` stationary far-left Lyrics toggle.
+ * - Right optical stage with 5-line vertical-masked synced lyrics OR 24-bar GPU Harmonic Crystal Spectrum fallback.
  */
 export function ExpandedView({
   media,
@@ -58,6 +79,9 @@ export function ExpandedView({
   syncedLyricsEnabled,
   visualizerEnabled,
   themeMode,
+  surfaceStyle,
+  musicScrubberStyle,
+  onCycleMusicScrubberStyle,
   bandsRef,
   hasLiveSignalRef,
   onToggleSyncedLyrics,
@@ -82,6 +106,7 @@ export function ExpandedView({
 
   const [hoveredControl, setHoveredControl] = useState<string | null>(null);
   const isLight = themeMode === "light";
+  const isPureLiquid = surfaceStyle === "liquid" && !isLight;
 
   const weatherReport = useWeatherStore((s) => s.report);
   const weatherCity = useWeatherStore((s) => s.location.name);
@@ -91,8 +116,8 @@ export function ExpandedView({
 
   const tooltipClass = `pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 rounded-full border px-2 py-0.5 text-[9.5px] font-medium whitespace-nowrap shadow-md backdrop-blur-md ${
     isLight
-      ? "border-black/10 bg-white/92 text-slate-900"
-      : "border-white/14 bg-slate-950/90 text-white/92"
+      ? "border-black/10 bg-white/95 text-slate-900"
+      : "border-white/14 bg-slate-950/92 text-white/92"
   }`;
 
   const repeatLabel =
@@ -109,9 +134,27 @@ export function ExpandedView({
         ? "Shuffle On"
         : "Shuffle Off";
 
+  const rightStageSurfaceClass = isLight
+    ? "border-slate-900/[0.07] bg-white/45"
+    : isPureLiquid
+      ? "border-white/[0.12] bg-black/25"
+      : "border-white/[0.08] bg-black/20";
+
+  const controlDeckSurfaceClass = isLight
+    ? "border-slate-900/[0.08] bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]"
+    : isPureLiquid
+      ? "border-white/[0.13] bg-black/28 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+      : "border-white/[0.09] bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]";
+
+  const spectrumBarFill = isLight
+    ? "linear-gradient(180deg, #4F6AF5 0%, #1E293B 100%)"
+    : isPureLiquid
+      ? "linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(226,232,240,0.28) 100%)"
+      : `linear-gradient(180deg, ${secondaryColor} 0%, ${primaryColor} 100%)`;
+
   const transportControls = (
-    <div className="flex items-center justify-between gap-0.5">
-      {/* Fixed Left-Side Anchor: Lyrics ON/OFF Toggle + Shuffle */}
+    <div className="flex items-center justify-between gap-1">
+      {/* Stationary Far-Left Anchor: Lyrics ON/OFF Toggle + Shuffle */}
       <div className="flex items-center gap-0.5">
         <div
           className="relative"
@@ -125,14 +168,14 @@ export function ExpandedView({
             onClick={onToggleSyncedLyrics}
             aria-pressed={syncedLyricsEnabled}
             aria-label={syncedLyricsEnabled ? "Hide Lyrics" : "Show Lyrics"}
-            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-90 ${
+            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all duration-150 active:scale-95 ${
               syncedLyricsEnabled
                 ? isLight
                   ? "bg-slate-900 text-white shadow-[0_2px_10px_rgba(15,23,42,0.22)]"
                   : "bg-white text-[#08080A] shadow-[0_2px_10px_rgba(255,255,255,0.22)]"
                 : isLight
                   ? "bg-slate-900/[0.07] text-slate-600 hover:bg-slate-900/[0.12] hover:text-slate-900"
-                  : "bg-white/[0.06] text-white/45 hover:bg-white/12 hover:text-white/85"
+                  : "bg-white/[0.07] text-white/50 hover:bg-white/14 hover:text-white/90"
             }`}
           >
             <MessageSquareQuote className="h-3 w-3" strokeWidth={2} />
@@ -144,7 +187,6 @@ export function ExpandedView({
           )}
         </div>
 
-        {/* Shuffle */}
         <div
           className="relative"
           onPointerEnter={() => setHoveredControl("shuffle")}
@@ -157,8 +199,8 @@ export function ExpandedView({
             onClick={onToggleShuffle}
             disabled={!canShuffle}
             aria-label={shuffleLabel}
-            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-30 ${
-              isLight ? "hover:bg-slate-900/[0.08]" : "hover:bg-white/15"
+            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-95 disabled:cursor-default disabled:opacity-30 ${
+              isLight ? "hover:bg-slate-900/[0.08]" : "hover:bg-white/14"
             } ${
               isShuffleActive && canShuffle
                 ? isLight
@@ -166,7 +208,7 @@ export function ExpandedView({
                   : "text-sky-300"
                 : isLight
                   ? "text-slate-600"
-                  : "text-white/60"
+                  : "text-white/62"
             }`}
           >
             <Shuffle className="h-3 w-3" strokeWidth={1.85} />
@@ -179,17 +221,19 @@ export function ExpandedView({
         </div>
       </div>
 
-      {/* Center Transport Cluster: Prev · -10s · Play/Pause · +10s · Next */}
-      <div className="flex items-center gap-0.5">
+      {/* Tactile Inner Frosted Transport Capsule: Prev · -10s · Play/Pause · +10s · Next */}
+      <div
+        className={`flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 backdrop-blur-md ${controlDeckSurfaceClass}`}
+      >
         <button
           type="button"
           onClick={onPrev}
           disabled={!canPrev}
           aria-label="Previous track"
-          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-90 disabled:cursor-default disabled:opacity-30 ${
+          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-95 disabled:cursor-default disabled:opacity-30 ${
             isLight
               ? "text-slate-800 hover:bg-slate-900/[0.08]"
-              : "text-white/90 hover:bg-white/15"
+              : "text-white/90 hover:bg-white/14"
           }`}
         >
           <SkipBack className="h-3.5 w-3.5 fill-current" strokeWidth={1.6} />
@@ -207,10 +251,10 @@ export function ExpandedView({
             onClick={() => onSeekRelativeMs(-10_000)}
             disabled={!canSeek}
             aria-label="Back 10s"
-            className={`relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-90 disabled:cursor-default disabled:opacity-30 ${
+            className={`relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-95 disabled:cursor-default disabled:opacity-30 ${
               isLight
                 ? "text-slate-700 hover:bg-slate-900/[0.08] hover:text-slate-950"
-                : "text-white/75 hover:bg-white/15 hover:text-white"
+                : "text-white/78 hover:bg-white/14 hover:text-white"
             }`}
           >
             <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} />
@@ -233,10 +277,10 @@ export function ExpandedView({
           onClick={onTogglePlay}
           disabled={!hasTrack}
           aria-label={isPlaying ? "Pause" : "Play"}
-          className={`island-play-btn mx-0.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-90 disabled:cursor-default disabled:opacity-35 disabled:hover:scale-100 ${
+          className={`island-play-btn mx-0.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-95 disabled:cursor-default disabled:opacity-35 disabled:hover:scale-100 ${
             isLight
-              ? "bg-slate-900 text-white shadow-[0_4px_14px_rgba(15,23,42,0.22)]"
-              : "bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28)]"
+              ? "bg-slate-900 text-white shadow-[0_4px_14px_rgba(15,23,42,0.24),inset_0_1px_0_rgba(255,255,255,0.2)]"
+              : "bg-white text-slate-950 shadow-[0_4px_14px_rgba(255,255,255,0.28),inset_0_1px_0_rgba(255,255,255,0.9)]"
           }`}
         >
           {isPlaying ? (
@@ -261,10 +305,10 @@ export function ExpandedView({
             onClick={() => onSeekRelativeMs(10_000)}
             disabled={!canSeek}
             aria-label="Forward 10s"
-            className={`relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-90 disabled:cursor-default disabled:opacity-30 ${
+            className={`relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-95 disabled:cursor-default disabled:opacity-30 ${
               isLight
                 ? "text-slate-700 hover:bg-slate-900/[0.08] hover:text-slate-950"
-                : "text-white/75 hover:bg-white/15 hover:text-white"
+                : "text-white/78 hover:bg-white/14 hover:text-white"
             }`}
           >
             <RotateCw className="h-3.5 w-3.5" strokeWidth={1.8} />
@@ -287,10 +331,10 @@ export function ExpandedView({
           onClick={onNext}
           disabled={!canNext}
           aria-label="Next track"
-          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-90 disabled:cursor-default disabled:opacity-30 ${
+          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-95 disabled:cursor-default disabled:opacity-30 ${
             isLight
               ? "text-slate-800 hover:bg-slate-900/[0.08]"
-              : "text-white/90 hover:bg-white/15"
+              : "text-white/90 hover:bg-white/14"
           }`}
         >
           <SkipForward className="h-3.5 w-3.5 fill-current" strokeWidth={1.6} />
@@ -310,8 +354,8 @@ export function ExpandedView({
           onClick={onCycleRepeat}
           disabled={!hasTrack}
           aria-label={repeatLabel}
-          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-30 ${
-            isLight ? "hover:bg-slate-900/[0.08]" : "hover:bg-white/15"
+          className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-all active:scale-95 disabled:cursor-default disabled:opacity-30 ${
+            isLight ? "hover:bg-slate-900/[0.08]" : "hover:bg-white/14"
           } ${
             normalizedRepeat !== "off"
               ? isLight
@@ -319,7 +363,7 @@ export function ExpandedView({
                 : "text-sky-300"
               : isLight
                 ? "text-slate-600"
-                : "text-white/60"
+                : "text-white/62"
           }`}
         >
           {normalizedRepeat === "one" ? (
@@ -338,24 +382,38 @@ export function ExpandedView({
   );
 
   return (
-    <div className="flex h-full w-full items-stretch gap-3.5 px-4 py-3.5">
-      {/* Left Column: 50% when Lyrics ON, expands smoothly to 100% when Lyrics OFF (keeping bottom-left Lyrics toggle stationary at exact same (x,y)) */}
+    <div className="flex h-full w-full items-stretch gap-3 px-4 py-3">
+      {/* Left Column: 50% when Right Stage ON, expands cleanly to 100% when hidden */}
       <div
         className={`relative flex min-w-0 flex-col justify-between ${
           syncedLyricsEnabled ? "w-[50%] shrink-0 pr-0.5" : "w-full"
         }`}
       >
-        {/* Hero Vinyl (`96px`) + Crisp Track Metadata + Classic Subtle 5-Bar FFT Indicator */}
-        <div className="flex items-start gap-3.5 pt-1">
-          <VinylArtwork
-            size="hero"
-            artworkUrl={media.artwork_data_url}
-            title={hasTrack ? media.title : "No Media Playing"}
-            dominantColor={primaryColor}
-            artGradient={artGradient}
-            isPlaying={isPlaying}
-            isBuffering={false}
-          />
+        {/* Hero Vinyl (`96px`, subtle play/pause scale) + Metadata + Harmonious Weather Chip */}
+        <div className="flex items-start gap-3.5 pt-0.5">
+          <div
+            className="shrink-0 transition-transform duration-300 ease-out"
+            style={{ transform: isPlaying ? "scale(1)" : "scale(0.95)" }}
+          >
+            <div
+              className={`rounded-full p-[1.5px] ${
+                isLight
+                  ? "ring-1 ring-slate-900/10"
+                  : "ring-1 ring-white/[0.14]"
+              }`}
+            >
+              <VinylArtwork
+                size="hero"
+                artworkUrl={media.artwork_data_url}
+                title={hasTrack ? media.title : "No Media Playing"}
+                dominantColor={primaryColor}
+                artGradient={artGradient}
+                isPlaying={isPlaying}
+                isBuffering={false}
+              />
+            </div>
+          </div>
+
           <div className="flex min-w-0 flex-1 flex-col pt-0.5">
             <div className="flex items-start justify-between gap-2">
               <div
@@ -363,7 +421,7 @@ export function ExpandedView({
                 className="track-meta-enter min-w-0 flex-1"
               >
                 <h2
-                  className={`line-clamp-2 text-[15px] leading-snug font-semibold tracking-tight ${
+                  className={`line-clamp-2 text-[14.5px] leading-snug font-semibold tracking-tight ${
                     isLight ? "text-slate-900" : "text-white"
                   }`}
                 >
@@ -375,8 +433,10 @@ export function ExpandedView({
                 <div className="shrink-0 pt-1 opacity-90">
                   <FftVisualizer
                     variant="compact"
-                    colorHex={primaryColor}
-                    secondaryColorHex={secondaryColor}
+                    colorHex={isPureLiquid ? "#FFFFFF" : primaryColor}
+                    secondaryColorHex={
+                      isPureLiquid ? "#CBD5E1" : secondaryColor
+                    }
                     isPlaying={isPlaying}
                     bandsRef={bandsRef}
                     hasLiveSignalRef={hasLiveSignalRef}
@@ -386,7 +446,7 @@ export function ExpandedView({
             </div>
 
             <p
-              className={`mt-1.5 truncate text-[12.5px] font-medium ${
+              className={`mt-1 truncate text-[12px] font-medium ${
                 isLight ? "text-slate-600" : "text-slate-200/82"
               }`}
             >
@@ -396,69 +456,60 @@ export function ExpandedView({
             </p>
             {hasTrack && media.album && (
               <p
-                className={`mt-0.5 truncate text-[11px] ${
+                className={`mt-0.5 truncate text-[10.5px] ${
                   isLight ? "text-slate-500" : "text-white/48"
                 }`}
               >
                 {media.album}
               </p>
             )}
+
+            {/* Harmonious Inline Weather Micro-Chip tucked inside the metadata column */}
+            {weatherReport && weatherVisual && (
+              <div className="mt-2 flex items-center">
+                <button
+                  type="button"
+                  onClick={() => onSelectTab("WEATHER")}
+                  aria-label={`Open Weather: ${Math.round(weatherReport.temp_c)}° ${weatherVisual.label} in ${weatherCity}`}
+                  className={`inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-colors ${
+                    isLight
+                      ? "border-slate-900/[0.08] bg-white/55 text-slate-800 hover:bg-white/80"
+                      : "border-white/[0.10] bg-white/[0.06] text-white/80 hover:bg-white/[0.12]"
+                  }`}
+                >
+                  <span aria-hidden="true" className="text-[11px] leading-none">
+                    {weatherVisual.emoji}
+                  </span>
+                  <span className="font-mono font-semibold tabular-nums">
+                    {Math.round(weatherReport.temp_c)}°
+                  </span>
+                  <span
+                    className={`truncate ${
+                      isLight ? "text-slate-600" : "text-white/60"
+                    }`}
+                  >
+                    {weatherCity}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Compact Weather Micro-Strip positioned cleanly below Vinyl Artwork & above Progress Bar */}
-        {weatherReport && weatherVisual && (
-          <div className="flex items-center">
-            <button
-              type="button"
-              onClick={() => onSelectTab("WEATHER")}
-              aria-label={`Open Weather: ${Math.round(weatherReport.temp_c)}° ${weatherVisual.label} in ${weatherCity}`}
-              className={`inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
-                isLight
-                  ? "border-slate-900/[0.09] bg-slate-900/[0.045] text-slate-800 hover:bg-slate-900/[0.08]"
-                  : "border-white/[0.08] bg-white/[0.05] text-white/82 hover:bg-white/[0.10]"
-              }`}
-            >
-              <span aria-hidden="true" className="text-[12px] leading-none">
-                {weatherVisual.emoji}
-              </span>
-              <span className="font-mono font-semibold tabular-nums">
-                {Math.round(weatherReport.temp_c)}°
-              </span>
-              <span
-                className={`truncate ${
-                  isLight ? "text-slate-600" : "text-white/60"
-                }`}
-              >
-                {weatherVisual.label}
-              </span>
-              <span
-                aria-hidden="true"
-                className={isLight ? "text-slate-400" : "text-white/30"}
-              >
-                ·
-              </span>
-              <span
-                className={`truncate ${
-                  isLight ? "text-slate-600" : "text-white/65"
-                }`}
-              >
-                {weatherCity}
-              </span>
-            </button>
-          </div>
-        )}
-
-        {/* Bottom Progress Bar + Stationary Transport Row */}
-        <div className="flex flex-col gap-2.5">
-          <SmoothProgressBar
+        {/* Bottom Scrubber + Tactile Transport Deck */}
+        <div className="flex flex-col gap-2">
+          <MusicScrubber
             trackId={media.track_key || null}
+            trackSeed={`${media.title} ${media.artist}`.trim()}
             positionMs={media.position_ms}
             durationMs={media.duration_ms}
-            status={isPlaying ? "PLAYING" : hasTrack ? "PAUSED" : "STOPPED"}
+            isPlaying={isPlaying}
+            style={musicScrubberStyle}
+            onCycleStyle={onCycleMusicScrubberStyle}
+            themeMode={themeMode}
+            surfaceStyle={surfaceStyle}
             accentColor={primaryColor}
             secondaryColor={secondaryColor}
-            showRemaining
             disabled={!canSeek}
             onSeekMs={onSeekMs}
           />
@@ -467,123 +518,186 @@ export function ExpandedView({
         </div>
       </div>
 
-      {/* Right Column: Strictly Lyrics Only (hidden cleanly when syncedLyricsEnabled === false) */}
+      {/* Right Column: Optical Inner Stage — Synced Lyrics OR Harmonic Crystal Spectrum */}
       {syncedLyricsEnabled && (
-        <>
-          <div
-            aria-hidden="true"
-            className={`my-1.5 w-[1px] shrink-0 bg-gradient-to-b from-transparent to-transparent ${
-              isLight ? "via-slate-900/12" : "via-white/12"
-            }`}
-          />
+        <div
+          className={`relative flex min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-2xl border px-3.5 py-2.5 backdrop-blur-md ${rightStageSurfaceClass}`}
+        >
+          {hasTrack && liveLyrics.hasLyrics && !liveLyrics.isInstrumental && (
+            <button
+              type="button"
+              onClick={() => onSelectTab("LYRICS")}
+              aria-label="Open Full Synced Lyrics"
+              className={`absolute top-2 right-2 z-20 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                isLight
+                  ? "text-slate-500 hover:bg-slate-900/[0.08] hover:text-slate-900"
+                  : "text-white/45 hover:bg-white/15 hover:text-white"
+              }`}
+            >
+              <Maximize2 className="h-2.5 w-2.5" strokeWidth={2} />
+            </button>
+          )}
 
-          <div className="relative flex min-w-0 flex-1 flex-col justify-center overflow-hidden pl-0.5">
-            {hasTrack && liveLyrics.hasLyrics && !liveLyrics.isInstrumental && (
-              <button
-                type="button"
-                onClick={() => onSelectTab("LYRICS")}
-                aria-label="Open Full Synced Lyrics"
-                className={`absolute top-0 right-0 z-20 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors ${
-                  isLight
-                    ? "text-slate-500 hover:bg-slate-900/[0.08] hover:text-slate-900"
-                    : "text-white/45 hover:bg-white/15 hover:text-white"
+          {liveLyrics.isLoading ? (
+            <div className="flex flex-col items-center justify-center gap-1.5 text-center">
+              <Mic2
+                className={`h-4 w-4 animate-pulse ${
+                  isLight ? "text-slate-500" : "text-white/50"
+                }`}
+                strokeWidth={1.7}
+              />
+              <p
+                className={`text-[11px] font-medium ${
+                  isLight ? "text-slate-600" : "text-white/60"
                 }`}
               >
-                <Maximize2 className="h-2.5 w-2.5" strokeWidth={2} />
-              </button>
-            )}
-
-            {liveLyrics.isLoading ? (
-              <div className="flex flex-col items-center justify-center gap-1.5 text-center">
-                <Mic2
-                  className={`h-4 w-4 animate-pulse ${
-                    isLight ? "text-slate-500" : "text-white/45"
-                  }`}
-                  strokeWidth={1.7}
-                />
-                <p
-                  className={`text-[11px] ${
-                    isLight ? "text-slate-600" : "text-white/55"
-                  }`}
-                >
-                  Syncing lyrics...
-                </p>
-              </div>
-            ) : liveLyrics.hasLyrics &&
-              liveLyrics.activeLine &&
-              !liveLyrics.isInstrumental ? (
-              <div
-                className="flex flex-col justify-center gap-2.5 py-2 pr-4"
-                style={{
-                  maskImage:
-                    "linear-gradient(180deg, transparent 0%, black 18%, black 82%, transparent 100%)",
-                  WebkitMaskImage:
-                    "linear-gradient(180deg, transparent 0%, black 18%, black 82%, transparent 100%)",
-                }}
+                Syncing lyrics...
+              </p>
+            </div>
+          ) : liveLyrics.hasLyrics &&
+            liveLyrics.activeLine &&
+            !liveLyrics.isInstrumental ? (
+            <div
+              className="flex flex-col justify-center gap-2 py-1 pr-3"
+              style={{
+                maskImage:
+                  "linear-gradient(to bottom, transparent 0%, black 16%, black 84%, transparent 100%)",
+                WebkitMaskImage:
+                  "linear-gradient(to bottom, transparent 0%, black 16%, black 84%, transparent 100%)",
+              }}
+            >
+              <p
+                className={`line-clamp-1 text-[10.5px] font-medium transition-all duration-300 ${
+                  isLight ? "text-slate-400/80" : "text-white/28"
+                }`}
               >
-                <p
-                  className={`line-clamp-1 text-[11px] font-medium transition-all duration-300 ${
-                    isLight ? "text-slate-400/75" : "text-white/26"
-                  }`}
-                >
-                  {liveLyrics.prev2Line ?? "\u00A0"}
-                </p>
-                <p
-                  className={`line-clamp-1 text-[12px] font-medium transition-all duration-300 ${
-                    isLight ? "text-slate-500" : "text-white/44"
-                  }`}
-                >
-                  {liveLyrics.prevLine ?? "\u00A0"}
-                </p>
-                <p
-                  key={liveLyrics.activeLine}
-                  style={
+                {liveLyrics.prev2Line ?? "\u00A0"}
+              </p>
+              <p
+                className={`line-clamp-1 text-[12px] font-medium transition-all duration-300 ${
+                  isLight ? "text-slate-500" : "text-white/48"
+                }`}
+              >
+                {liveLyrics.prevLine ?? "\u00A0"}
+              </p>
+              <p
+                key={liveLyrics.activeLine}
+                style={
+                  isLight || isPureLiquid
+                    ? undefined
+                    : { textShadow: `0 0 18px ${primaryColor}70` }
+                }
+                className={`dock-panel-enter line-clamp-2 text-[14.5px] leading-snug font-bold tracking-tight ${
+                  isLight ? "text-slate-900" : "text-white"
+                }`}
+              >
+                {liveLyrics.activeLine}
+              </p>
+              <p
+                className={`line-clamp-1 text-[12px] font-medium transition-all duration-300 ${
+                  isLight ? "text-slate-500" : "text-white/52"
+                }`}
+              >
+                {liveLyrics.nextLine ?? "\u00A0"}
+              </p>
+              <p
+                className={`line-clamp-1 text-[10.5px] font-medium transition-all duration-300 ${
+                  isLight ? "text-slate-400/80" : "text-white/30"
+                }`}
+              >
+                {liveLyrics.next2Line ?? "\u00A0"}
+              </p>
+            </div>
+          ) : (
+            /* Atmospheric Harmonic Crystal Spectrum Fallback (0% idle CPU when paused) */
+            <div className="flex h-full flex-col items-center justify-between py-2">
+              <div className="flex w-full items-center justify-between">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9.5px] font-medium ${
                     isLight
-                      ? undefined
-                      : { textShadow: `0 0 18px ${primaryColor}70` }
-                  }
-                  className={`dock-panel-enter line-clamp-2 text-[15px] leading-snug font-bold tracking-tight ${
-                    isLight ? "text-slate-900" : "text-white"
+                      ? "border-slate-900/[0.08] bg-white/60 text-slate-600"
+                      : "border-white/[0.10] bg-white/[0.06] text-white/65"
                   }`}
                 >
-                  {liveLyrics.activeLine}
-                </p>
-                <p
-                  className={`line-clamp-1 text-[12px] font-medium transition-all duration-300 ${
-                    isLight ? "text-slate-500" : "text-white/48"
-                  }`}
-                >
-                  {liveLyrics.nextLine ?? "\u00A0"}
-                </p>
-                <p
-                  className={`line-clamp-1 text-[11px] font-medium transition-all duration-300 ${
-                    isLight ? "text-slate-400/75" : "text-white/28"
-                  }`}
-                >
-                  {liveLyrics.next2Line ?? "\u00A0"}
-                </p>
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isPlaying
+                        ? isLight
+                          ? "bg-[#4F6AF5]"
+                          : "bg-white"
+                        : isLight
+                          ? "bg-slate-400"
+                          : "bg-white/35"
+                    }`}
+                  />
+                  <span>
+                    {liveLyrics.isInstrumental
+                      ? "Instrumental · Spectrum"
+                      : "Live Spectrum"}
+                  </span>
+                </span>
+
+                {hasTrack && !liveLyrics.isInstrumental && (
+                  <button
+                    type="button"
+                    onClick={liveLyrics.retry}
+                    title="Retry synced lyrics lookup"
+                    aria-label="Retry synced lyrics lookup"
+                    className={`flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                      isLight
+                        ? "text-slate-500 hover:bg-slate-900/[0.08] hover:text-slate-900"
+                        : "text-white/45 hover:bg-white/12 hover:text-white"
+                    }`}
+                  >
+                    <RefreshCw className="h-2.5 w-2.5" strokeWidth={2} />
+                  </button>
+                )}
               </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center gap-2 px-4 text-center">
-                <Music2
-                  className={`h-4 w-4 ${
-                    isLight ? "text-slate-400" : "text-white/30"
+
+              {/* 24 Symmetrical Crystal Frequency Bars + Subtle Optical Floor Reflection */}
+              <div className="relative flex w-full flex-1 flex-col items-center justify-center px-1">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none flex h-[62px] w-full items-end justify-center gap-[3.5px]"
+                >
+                  {SPECTRUM_BAR_CONFIG.map((bar, idx) => (
+                    <span
+                      key={idx}
+                      style={
+                        {
+                          height: `${bar.maxHeightPx}px`,
+                          background: spectrumBarFill,
+                          animationPlayState: isPlaying ? "running" : "paused",
+                          transform: isPlaying ? undefined : "scaleY(0.14)",
+                          opacity: isPlaying ? 0.92 : 0.38,
+                          "--spec-dur": `${bar.durationMs}ms`,
+                          "--spec-delay": `${bar.delayMs}ms`,
+                        } as CSSProperties
+                      }
+                      className="music-spectrum-bar w-[3px] rounded-full transition-opacity duration-300"
+                    />
+                  ))}
+                </div>
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none mt-1 h-[1px] w-[88%] rounded-full bg-gradient-to-r from-transparent to-transparent ${
+                    isLight ? "via-slate-900/18" : "via-white/22"
                   }`}
-                  strokeWidth={1.7}
                 />
-                <p
-                  className={`text-[11.5px] font-medium ${
-                    isLight ? "text-slate-500" : "text-white/45"
-                  }`}
-                >
-                  {liveLyrics.isInstrumental
-                    ? "Instrumental"
-                    : "No synced lyrics available"}
-                </p>
               </div>
-            )}
-          </div>
-        </>
+
+              <p
+                className={`text-[10px] font-medium ${
+                  isLight ? "text-slate-500" : "text-white/45"
+                }`}
+              >
+                {liveLyrics.isInstrumental
+                  ? "Instrumental track"
+                  : "No synced lyrics · Live Spectrum"}
+              </p>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
